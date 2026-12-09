@@ -27,7 +27,7 @@ jobs:
       - name: Install test dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libturbojpeg0 build-essential
+          sudo apt-get install -y --no-install-recommends libturbojpeg build-essential
           python -m pip install "homeassistant==${{ matrix.core }}" -r tools/test-requirements.txt
           python tools/test_requirements.py > "$RUNNER_TEMP/ha-test-deps.txt"
           python -m pip install -r "$RUNNER_TEMP/ha-test-deps.txt"
@@ -48,7 +48,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
-      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+      - name: Validate public repository with HACS
+        if: github.event.repository.visibility == 'public'
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
         with:
           category: integration
   secrets:
