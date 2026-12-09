@@ -1,0 +1,80 @@
+"""Shared contracts and resource limits."""
+
+DOMAIN = "jarvis_local"
+PANEL = "jarvis-local"
+VERSION = "0.1.0"
+MAX_INDEX = 10_000
+MAX_GROUP = 24
+MAX_SESSIONS = 32
+MAX_REQUEST_BYTES = 8192
+MAX_RESPONSE_BYTES = 256 * 1024
+MAX_JOBS = {"timer": 32, "reminder": 200}
+CONTROL_DOMAINS = frozenset({"light", "switch", "fan"})
+ROLES = (
+    "temperature",
+    "carbon_dioxide",
+    "humidity",
+    "power",
+    "weather",
+    "ventilation",
+    "sleep",
+    "dnd",
+    "gps",
+    "router",
+    "todo",
+)
+DEFAULTS = {
+    "language": "auto",
+    "context_ttl": 120,
+    "honorific": "sir",
+    "formal": True,
+    "profile_name": "",
+    "diagnostic_trace": False,
+    "resource_guard": False,
+    "quiet_timer_level": 0,
+    "quiet_player": "",
+    "quiet_player_identity": "",
+    "humor": 35,
+    "length": 40,
+    "formality": 85,
+    "initiative": 25,
+    "satellite": "",
+    "satellite_identity": "",
+    "satellite_device_id": "",
+    "voice_followup": False,
+    "followup_seconds": 10,
+    "handoff": False,
+    "extra_satellite_pins": {},
+    "extra_player_pins": {},
+    "room_timers": False,
+    "weather_locations": {},
+    "location_tracker": {},
+    "quiet_tts": {},
+    "reply_gain": 10,
+    "wake_script": {},
+    "wake_base": "",
+    "wake_grants": {},
+    "shared_timers": False,
+    "voice_delivery": False,
+    "private_voice": False,
+    "guest_user": "",
+    "private_notify": "",
+    "presence_enabled": False,
+    "jobs": False,
+    "todo_write": False,
+    "local_url": "",
+    "local_model": "",
+    "local_token": "",
+    "paid_model": "",
+    "paid_token": "",
+    "paid_input_price": 0.0,
+    "paid_output_price": 0.0,
+    "paid_budget": 0.0,
+    "cold": False,
+    "cold_timeout": 45,
+    "cold_idle_minutes": 5,
+    "complex_model": "",
+    "local_context_limit": 8192,
+    "quiet_start": "",
+    "quiet_end": "",
+}

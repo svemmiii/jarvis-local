@@ -1,0 +1,87 @@
+name: Validate JARVIS Local
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["2026.11.0", "2026.12.1", "2026.12.0b7"]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libturbojpeg0 build-essential
+          python -m pip install "homeassistant==${{ matrix.core }}" -r tools/test-requirements.txt
+          python tools/test_requirements.py > "$RUNNER_TEMP/ha-test-deps.txt"
+          python -m pip install -r "$RUNNER_TEMP/ha-test-deps.txt"
+      - name: Coding checks and isolated HA tests
+        run: |
+          python -m ruff check .
+          python tools/check_package.py
+          python -m mypy custom_components/jarvis_local/model.py
+          python -m pytest -q -s --ignore=tests/test_responsiveness.py --cov=custom_components.jarvis_local --cov-branch --cov-report=term-missing --cov-fail-under=90
+          python -m coverage report --precision=2 --fail-under=100 --include="*/jarvis_local/access.py,*/jarvis_local/admin.py,*/jarvis_local/config_flow.py"
+      - name: Measure event-loop responsiveness without instrumentation
+        run: python -m pytest -qs -p no:cov tests/test_responsiveness.py
+  marketplace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
+      - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
+        with:
+          category: integration
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked history for credentials
+        run: |
+          url=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --location --silent --show-error "$url" -o "$RUNNER_TEMP/gitleaks.tgz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48
+  permissions-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Test the permission panel in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/jarvis-ui" --no-package-lock --ignore-scripts --no-audit playwright-core@1.65.2
+          node "$RUNNER_TEMP/jarvis-ui/node_modules/playwright-core/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/jarvis-ui/node_modules" node tests/ui/rights.cjs

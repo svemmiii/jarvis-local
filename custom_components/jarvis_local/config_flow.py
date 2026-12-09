@@ -1,0 +1,466 @@
+"""Native setup and option dialogs. All household rights initially disabled."""
+
+import math
+import re
+
+import probatio as vol
+from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import selector as sel
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from .bindings import current_wake_grants, device_options, weather_options
+from .const import DEFAULTS, DOMAIN
+from .messages import Messages
+from .model import Rejected
+from .provider import Provider, local_base
+
+
+def select(options):
+    return sel.SelectSelector(
+        sel.SelectSelectorConfig(options=options, mode=sel.SelectSelectorMode.DROPDOWN)
+    )
+
+
+def field(defaults, key, validator):
+    return {vol.Optional(key, default=defaults[key]): validator}
+
+
+def slider():
+    return sel.NumberSelector(
+        sel.NumberSelectorConfig(min=0, max=100, step=5, mode=sel.NumberSelectorMode.SLIDER)
+    )
+
+
+def num(lo, hi):
+    return vol.All(vol.Coerce(int), vol.Range(min=lo, max=hi))
+
+
+PASSWORD = sel.TextSelector(sel.TextSelectorConfig(type=sel.TextSelectorType.PASSWORD))
+SHORT = vol.All(str, vol.Length(max=160))
+URL = vol.All(str, vol.Length(max=512))
+
+
+class JarvisFlow(config_entries.ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    def __init__(self):
+        self.initial = {}
+        self.models = []
+
+    async def async_step_user(self, user_input=None):
+        if user_input is not None:
+            owner = await self.hass.auth.async_get_owner()
+            if owner is None:
+                return self.async_abort(reason="owner_missing")
+            self.initial = {**user_input, "owner": owner.id}
+            if user_input.get("use_model"):
+                return await self.async_step_provider()
+            return self.finish()
+        return self.async_show_form(
+            step_id="user",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("name", default="JARVIS Local"): vol.All(str, vol.Length(min=1, max=80)),
+                    vol.Required("language", default="auto"): select(["auto", "de", "en"]),
+                    vol.Optional("use_model", default=False): bool,
+                }
+            ),
+        )
+
+    def finish(self):
+        data = {k: v for k, v in self.initial.items() if k not in {"use_model", "name"}}
+        return self.async_create_entry(title=self.initial["name"], data=data)
+
+    async def async_step_provider(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            try:
+                base = local_base(user_input["local_url"])
+                self.initial.update(user_input, local_url=base)
+                if not user_input.get("manual_model"):
+                    self.models = await Provider(lambda: async_get_clientsession(self.hass)).models(
+                        base, user_input.get("local_token", "")
+                    )
+                return await self.async_step_model()
+            except Rejected as err:
+                errors["base"] = err.key
+        return self.async_show_form(
+            step_id="provider",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("local_url"): URL,
+                    vol.Optional("local_token", default=""): PASSWORD,
+                    vol.Optional("manual_model", default=False): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    async def async_step_model(self, user_input=None):
+        manual = not self.models
+        errors = {}
+        if user_input is not None:
+            self.initial["local_model"] = user_input["local_model"]
+            if manual and not user_input.get("test_local"):
+                errors["test_local"] = "test_required"
+            elif manual:
+                try:
+                    settings = {**DEFAULTS, **self.initial}
+                    await Provider(lambda: async_get_clientsession(self.hass)).answer(
+                        settings, "What is two plus two?", "en"
+                    )
+                except Rejected as err:
+                    errors["base"] = err.key
+            if not errors:
+                self.initial.pop("manual_model", None)
+                return self.finish()
+        schema = {
+            vol.Required("local_model"): select(self.models)
+            if self.models
+            else vol.All(str, vol.Length(min=1, max=160))
+        }
+        if manual:
+            schema[vol.Required("test_local", default=False)] = bool
+        return self.async_show_form(step_id="model", data_schema=vol.Schema(schema), errors=errors)
+
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        if user_input is not None:
+            return self.async_update_reload_and_abort(entry, title=user_input["name"])
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {vol.Required("name", default=entry.title): vol.All(str, vol.Length(min=1, max=80))}
+            ),
+        )
+
+    async def async_step_reauth(self, entry_data):
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(self, user_input=None):
+        entry = self._get_reauth_entry()
+        data = {**entry.data, **entry.options}
+        errors = {}
+        if user_input is not None:
+            try:
+                client = Provider(lambda: async_get_clientsession(self.hass))
+                await client.models(data["local_url"], user_input["local_token"])
+                return self.async_update_reload_and_abort(entry, options={**entry.options, **user_input})
+            except Rejected as err:
+                errors["base"] = err.key
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=vol.Schema({vol.Required("local_token"): PASSWORD}),
+            errors=errors,
+        )
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return Options()
+
+
+class Options(config_entries.OptionsFlowWithReload):
+    async def async_step_init(self, user_input=None):
+        return self.async_show_menu(
+            step_id="init", menu_options=["general", "profiles", "devices", "weather", "model", "paid"]
+        )
+
+    @property
+    def current(self):
+        return {**DEFAULTS, **self.config_entry.data, **self.config_entry.options}
+
+    def save(self, data):
+        options = {**self.config_entry.options, **data}
+        options["wake_grants"] = current_wake_grants({**self.current, **options})
+        return self.async_create_entry(data=options)
+
+    async def async_step_general(self, user_input=None):
+        d = {**self.current, **getattr(self, "_style_draft", {})}
+        if user_input is not None:
+            data = dict(user_input)
+            if data.pop("preview", False):
+                self._style_draft = data
+                return await self.async_step_general_preview()
+            return self.save(data)
+        schema = {}
+        for key, validator in {
+            "language": select(["auto", "de", "en"]),
+            "formal": bool,
+            "honorific": vol.All(str, vol.Length(max=30)),
+            "profile_name": vol.All(str, vol.Length(max=30)),
+            "diagnostic_trace": bool,
+            "resource_guard": bool,
+            "humor": slider(),
+            "length": slider(),
+            "formality": slider(),
+            "initiative": slider(),
+            "context_ttl": num(30, 600),
+        }.items():
+            schema.update(field(d, key, validator))
+        schema[vol.Optional("preview", default=False)] = bool
+        return self.async_show_form(step_id="general", data_schema=vol.Schema(schema))
+
+    async def async_step_general_preview(self, user_input=None):
+        from .personality import style_preview
+
+        if user_input is not None:
+            if user_input.get("apply"):
+                return self.save(self._style_draft)
+            return await self.async_step_general()
+        settings = {**self.current, **self._style_draft}
+        language = settings["language"]
+        if language == "auto":
+            language = self.hass.config.language.split("-")[0]
+        if language not in {"de", "en"}:
+            language = "de"
+        rt = self.config_entry.runtime_data
+        # The configured language may itself be part of the uncommitted draft.
+        msg = Messages(language, rt.tables[language], settings)
+        return self.async_show_form(
+            step_id="general_preview",
+            description_placeholders={"sample": style_preview(msg, settings)},
+            data_schema=vol.Schema({vol.Required("apply", default=True): bool}),
+        )
+
+    async def async_step_profiles(self, user_input=None):
+        d = self.current
+        errors = {}
+        if user_input is not None:
+            for key in ("quiet_start", "quiet_end"):
+                if user_input[key] and not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", user_input[key]):
+                    errors[key] = "clock"
+            if bool(user_input["quiet_start"]) != bool(user_input["quiet_end"]):
+                errors["quiet_end"] = "clock"
+            sid = user_input.get("satellite", "")
+            user_input["satellite_identity"] = ""
+            user_input["satellite_device_id"] = ""
+            if sid:
+                item = self.config_entry.runtime_data.catalog.live(sid)
+                reg_entry = er.async_get(self.hass).async_get(sid)
+                if (
+                    not item
+                    or item.excluded
+                    or item.domain != "assist_satellite"
+                    or not reg_entry
+                    or not reg_entry.device_id
+                ):
+                    errors["satellite"] = "bound_device"
+                else:
+                    user_input["satellite_identity"] = item.identity
+                    user_input["satellite_device_id"] = reg_entry.device_id
+            if user_input.get("shared_timers") and (not sid or not user_input.get("guest_user")):
+                errors["shared_timers"] = "bound_guest"
+            if user_input.get("voice_delivery") and not sid:
+                errors["voice_delivery"] = "bound_device"
+            if user_input.get("private_voice") and not user_input.get("voice_delivery"):
+                errors["private_voice"] = "enable_voice"
+            if user_input.get("quiet_timer_level", 0) not in {0, 5, 10, 15, 20}:
+                errors["quiet_timer_level"] = "enable_quiet_player"
+            else:
+                user_input["quiet_timer_level"] = int(user_input.get("quiet_timer_level", 0))
+            player = user_input.get("quiet_player", "")
+            user_input["quiet_player_identity"] = ""
+            if player:
+                item = self.config_entry.runtime_data.catalog.live(player)
+                reg_entry = er.async_get(self.hass).async_get(player)
+                if (
+                    not sid
+                    or not item
+                    or item.excluded
+                    or item.domain != "media_player"
+                    or not reg_entry
+                    or not reg_entry.device_id
+                    or reg_entry.device_id != user_input["satellite_device_id"]
+                ):
+                    errors["quiet_player"] = "player_binding"
+                else:
+                    user_input["quiet_player_identity"] = item.identity
+            if user_input.get("quiet_timer_level", 0) and (
+                not player or not user_input.get("voice_delivery")
+            ):
+                errors["quiet_timer_level"] = "enable_quiet_player"
+            if not errors:
+                return self.save(user_input)
+        users = [
+            {"value": u.id, "label": u.name or u.id}
+            for u in await self.hass.auth.async_get_users()
+            if u.is_active and not u.is_admin and not u.system_generated
+        ]
+        none = {"value": "", "label": "—"}
+        targets = [
+            none,
+            *[
+                {"value": k, "label": k}
+                for k in sorted(self.hass.services.async_services().get("notify", {}))
+                if k.startswith("mobile_app_")
+            ],
+        ]
+        sats = [
+            none,
+            *[
+                {"value": eid, "label": eid}
+                for eid in self.hass.states.async_entity_ids("assist_satellite")
+            ],
+        ]
+        schema = {}
+        for key, validator in {
+            "guest_user": select([none, *users]),
+            "satellite": select(sats),
+            "private_notify": select(targets),
+            "jobs": bool,
+            "quiet_player": select(
+                [
+                    none,
+                    *[{"value": e, "label": e} for e in self.hass.states.async_entity_ids("media_player")],
+                ]
+            ),
+            "quiet_timer_level": sel.NumberSelector(
+                sel.NumberSelectorConfig(min=0, max=20, step=5, mode=sel.NumberSelectorMode.SLIDER)
+            ),
+            "shared_timers": bool,
+            "voice_delivery": bool,
+            "private_voice": bool,
+            "todo_write": bool,
+            "presence_enabled": bool,
+            "quiet_start": str,
+            "quiet_end": str,
+        }.items():
+            schema.update(field(d, key, validator))
+        return self.async_show_form(step_id="profiles", data_schema=vol.Schema(schema), errors=errors)
+
+    async def async_step_model(self, user_input=None):
+        d = self.current
+        errors = {}
+        if user_input is not None:
+            try:
+                if user_input["local_url"]:
+                    base = local_base(user_input["local_url"])
+                    if not user_input["local_model"]:
+                        raise Rejected("model_missing")
+                    user_input["local_url"] = base
+                    if user_input.pop("test", False):
+                        models = await Provider(lambda: async_get_clientsession(self.hass)).models(
+                            base, user_input["local_token"]
+                        )
+                        if user_input["local_model"] not in models:
+                            raise Rejected("model_missing")
+                return self.save({k: v for k, v in user_input.items() if k != "test"})
+            except Rejected as err:
+                errors["base"] = err.key
+        return self.async_show_form(
+            step_id="model",
+            data_schema=vol.Schema(
+                {
+                    **field(d, "local_url", URL),
+                    **field(d, "local_model", SHORT),
+                    **field(d, "local_token", PASSWORD),
+                    **field(d, "cold", bool),
+                    **field(d, "cold_timeout", num(15, 60)),
+                    **field(d, "cold_idle_minutes", num(1, 120)),
+                    **field(d, "complex_model", SHORT),
+                    **field(d, "local_context_limit", num(512, 131072)),
+                    vol.Optional("test", default=False): bool,
+                }
+            ),
+            errors=errors,
+        )
+
+    def entities(self, domain):
+        return sorted(self.hass.states.async_entity_ids(domain))
+
+    def optional_entity(self, domain):
+        return select([{"value": eid, "label": eid or "—"} for eid in ["", *self.entities(domain)]])
+
+    async def async_step_devices(self, user_input=None):
+        d = self.current
+        errors = {}
+        if user_input is not None:
+            try:
+                return self.save(device_options(self.config_entry.runtime_data, user_input))
+            except Rejected as err:
+                errors["base"] = err.key
+        schema = {}
+        for key, domain, refs in (
+            ("extra_satellites", "assist_satellite", d["extra_satellite_pins"]),
+            ("extra_players", "media_player", d["extra_player_pins"]),
+        ):
+            schema[vol.Optional(key, default=[v["entity"] for v in refs.values()])] = sel.SelectSelector(
+                sel.SelectSelectorConfig(options=self.entities(domain), multiple=True)
+            )
+        schema[vol.Optional("wake_devices", default=sorted(current_wake_grants(d)))] = sel.SelectSelector(
+            sel.SelectSelectorConfig(options=self.entities("assist_satellite"), multiple=True)
+        )
+        for key in ("room_timers", "voice_followup", "handoff"):
+            schema.update(field(d, key, bool))
+        schema.update(field(d, "followup_seconds", num(5, 20)))
+        schema.update(field(d, "reply_gain", num(1, 20)))
+        schema[vol.Optional("source_tts", default=d["quiet_tts"].get("entity", ""))] = self.optional_entity(
+            "tts"
+        )
+        schema[vol.Optional("start_script", default=d["wake_script"].get("entity", ""))] = (
+            self.optional_entity("script")
+        )
+        return self.async_show_form(step_id="devices", data_schema=vol.Schema(schema), errors=errors)
+
+    async def async_step_weather(self, user_input=None):
+        d = self.current
+        errors = {}
+        if user_input is not None:
+            try:
+                return self.save(weather_options(self.config_entry.runtime_data, user_input))
+            except Rejected as err:
+                errors["base"] = err.key
+        schema = {
+            vol.Optional("zone", default="zone.home"): select(
+                sorted({"zone.home", *self.entities("zone"), *d["weather_locations"]})
+            ),
+            vol.Optional(
+                "source_weather",
+                default=d["weather_locations"].get("zone.home", {}).get("weather", {}).get("entity", ""),
+            ): self.optional_entity("weather"),
+            vol.Optional(
+                "gps_tracker", default=d["location_tracker"].get("entity", "")
+            ): self.optional_entity("device_tracker"),
+        }
+        pairs = (
+            ", ".join(f"{key} → {row['weather']['entity']}" for key, row in d["weather_locations"].items())
+            or "—"
+        )
+        return self.async_show_form(
+            step_id="weather",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={"sources": pairs},
+        )
+
+    async def async_step_paid(self, user_input=None):
+        d = self.current
+        errors = {}
+        if user_input is not None:
+            if user_input["paid_model"] and (
+                not user_input["paid_token"]
+                or any(
+                    not math.isfinite(user_input[k]) or user_input[k] <= 0
+                    for k in ("paid_input_price", "paid_output_price", "paid_budget")
+                )
+            ):
+                errors["base"] = "paid_disabled"
+            else:
+                return self.save(user_input)
+        price = vol.All(vol.Coerce(float), vol.Range(min=0, max=10000))
+        return self.async_show_form(
+            step_id="paid",
+            data_schema=vol.Schema(
+                {
+                    **field(d, "paid_model", SHORT),
+                    **field(d, "paid_token", PASSWORD),
+                    **field(d, "paid_input_price", price),
+                    **field(d, "paid_output_price", price),
+                    **field(d, "paid_budget", price),
+                }
+            ),
+            errors=errors,
+        )

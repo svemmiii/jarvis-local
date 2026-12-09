@@ -1,0 +1,184 @@
+/* Standalone browser regression. npm install --no-save playwright-core@1.65.2
+ * Run CHROMIUM_PATH=/path/to/chrome node tests/ui/rights.cjs from the repository.
+ * HA's authenticated WebSocket transport is replaced by a deterministic fixture.
+ */
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { chromium } = require("playwright-core");
+const assets = path.resolve(__dirname, "../../custom_components/jarvis_local/www");
+
+async function main() {
+  const options = { headless: true, executablePath: process.env.CHROMIUM_PATH || undefined };
+  if (process.env.SERVERLESS_CHROMIUM === "1") {
+    const browserPackage = await import(require.resolve("@sparticuz/chromium"));
+    options.args = browserPackage.default.args;
+    options.executablePath = await browserPackage.default.executablePath();
+  }
+  const browser = await chromium.launch(options);
+  try {
+    const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    const pageErrors = [];
+    page.on("pageerror", (e) => pageErrors.push(e.message));
+    await page.route("http://jarvis.test/**", async (route) => {
+      const file = new URL(route.request().url()).pathname.split("/").pop();
+      if (!file)
+        return route.fulfill({
+          contentType: "text/html",
+          body: '<meta charset="utf-8"><jarvis-local-rights></jarvis-local-rights><script type="module" src="/jarvis_local_assets/rights.js"></script>',
+        });
+      if (!["rights.js", "de.json", "en.json"].includes(file)) return route.abort();
+      await route.fulfill({
+        contentType: file.endsWith(".json") ? "application/json" : "text/javascript",
+        body: await fs.readFile(path.join(assets, file)),
+      });
+    });
+    await page.goto("http://jarvis.test/");
+    await page.evaluate(async () => {
+      await customElements.whenDefined("jarvis-local-rights");
+      window.messages = [];
+      const style = {
+        humor: 35,
+        length: 40,
+        formality: 85,
+        initiative: 25,
+        formal: true,
+        honorific: "sir",
+        profile_name: "",
+      };
+      const rows = Array.from({ length: 1000 }, (_, i) => {
+        const domain = i % 2 ? "light" : "sensor";
+        return {
+          id: domain + ".demo_" + i,
+          name: "Fixture " + i,
+          aliases: ["Alias " + i],
+          device: "Device " + i,
+          area: i < 200 ? "Flur" : "Küche",
+          kind: i % 2 ? "" : "temperature",
+          platform: "fixture",
+          domain,
+          labels: i % 4 ? "" : "Markiert",
+          assist: i % 4 === 0,
+          bulk: i !== 100,
+          control: i % 2 === 1,
+          excluded: false,
+          level: 0,
+          shared: 0,
+          role: "",
+          ttl: 30,
+        };
+      });
+      const node = document.querySelector("jarvis-local-rights");
+      node.hass = {
+        language: "de",
+        callWS: async (msg) => {
+          messages.push(structuredClone(msg));
+          if (msg.type.endsWith("/list"))
+            return {
+              items: rows,
+              style,
+              stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
+            };
+          if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
+          if (msg.type.endsWith("/preview")) {
+            const subset =
+              msg.scope === "selected" || msg.scope === "visible"
+                ? rows.filter((r) => msg.ids.includes(r.id))
+                : rows;
+            return {
+              token: "fixture-plan",
+              changed: subset.filter((r) => r.bulk).length,
+              excluded: subset.filter((r) => !r.bulk).length,
+              purposes: msg.purpose ? [msg.purpose] : [],
+              sample: subset
+                .filter((r) => r.bulk)
+                .slice(0, 10)
+                .map((r) => r.id),
+              mode: msg.mode,
+            };
+          }
+          if (msg.type.endsWith("/commit")) return {};
+          throw Error("Unexpected command");
+        },
+      };
+    });
+    const panel = page.locator("jarvis-local-rights");
+    await panel.getByRole("heading", { name: "Entitätsfreigaben" }).waitFor();
+    assert.equal(await panel.locator("tbody tr").count(), 40);
+    assert.ok(await panel.getByRole("button", { name: "Vorschau", exact: true }).isDisabled());
+    await panel.getByRole("button", { name: "Weiter", exact: true }).click();
+    assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / 25");
+    await panel.getByLabel("Bereich", { exact: true }).selectOption("Flur");
+    await panel.getByLabel("Domain", { exact: true }).selectOption("sensor");
+    assert.equal(await panel.locator("main > p").textContent(), "100 Treffer · 0 ausgewählt");
+    await panel.getByRole("button", { name: "Alle Treffer auswählen" }).click();
+    assert.equal(await panel.locator("main > p").textContent(), "100 Treffer · 100 ausgewählt");
+    assert.ok(
+      await panel.getByLabel("Aktion für die Auswahl").locator('option[value="control"]').isDisabled(),
+    );
+    await panel.getByRole("button", { name: "Alle angezeigten lesen erlauben" }).click();
+    let dialog = panel.getByRole("dialog");
+    assert.match(await dialog.innerText(), /99 Änderungen \/ 1 ausgeschlossen/);
+    const msg = await page.evaluate(() => messages.at(-1));
+    assert.deepEqual([msg.scope, msg.mode, msg.ids.length], ["visible", "read", 100]);
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+    await panel.getByRole("button", { name: "Auswahl leeren" }).click();
+    await panel.getByLabel("Domain", { exact: true }).selectOption("light");
+    await panel.getByLabel("Entität suchen").fill("Alias 1");
+    await panel.getByLabel("light.demo_1", { exact: true }).check();
+    await panel.getByLabel("Aktion für die Auswahl").selectOption("control");
+    assert.ok(!(await panel.getByLabel("Frischefrist (Minuten)").isVisible()));
+    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    assert.ok(!(await panel.getByRole("dialog").isVisible()));
+    await panel.getByLabel("Nutzungszweck").selectOption("lighting");
+    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    dialog = panel.getByRole("dialog");
+    assert.match(await dialog.innerText(), /Nutzungszweck · Beleuchtung/);
+    assert.ok(await dialog.getByRole("button", { name: "Bestätigen" }).isDisabled());
+    await dialog.getByRole("checkbox").check();
+    await dialog.getByRole("button", { name: "Bestätigen" }).click();
+    await panel.getByText("Freigaben gespeichert.", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => messages.filter((x) => x.type.endsWith("/commit")).length), 1);
+    assert.equal(await page.evaluate(() => messages.filter((x) => x.type.endsWith("/list")).length), 2);
+    await panel.getByLabel("Aktion für die Auswahl").selectOption("role");
+    assert.ok(await panel.getByLabel("Frischefrist (Minuten)").isVisible());
+    await panel.getByLabel("Sensorrolle", { exact: true }).selectOption("router");
+    assert.equal(await panel.getByLabel("Frischefrist (Minuten)").inputValue(), "5");
+    await panel.getByLabel("Sensorrolle", { exact: true }).selectOption("weather");
+    assert.equal(await panel.getByLabel("Frischefrist (Minuten)").inputValue(), "60");
+    await panel.getByLabel("Frischefrist (Minuten)").fill("0");
+    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    assert.ok(!(await panel.getByRole("dialog").isVisible()));
+    assert.equal(
+      await page.evaluate(() => messages.filter((x) => x.type.endsWith("/style_preview")).length),
+      0,
+    );
+    await panel.getByText("Lokale Stilvorschau", { exact: true }).click();
+    await panel.getByText("Fixture 35", { exact: true }).last().waitFor();
+    await panel.getByLabel("Humor", { exact: true }).fill("75");
+    await panel.locator("details output").filter({ hasText: "Fixture 75" }).waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    );
+    await page.evaluate(() => {
+      const node = document.querySelector("jarvis-local-rights");
+      node.hass = { ...node.ha, language: "en" };
+    });
+    await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
+    assert.deepEqual(pageErrors, []);
+    console.log(
+      "Passed: Chromium " +
+        browser.version() +
+        "; 1,000 entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout.",
+    );
+  } finally {
+    await browser.close();
+  }
+}
+main().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});

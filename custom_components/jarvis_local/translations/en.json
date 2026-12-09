@@ -1,0 +1,268 @@
+{
+  "title": "JARVIS Local",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up JARVIS Local",
+        "description": "Start without a model for fully local device and sensor requests. The personal profile belongs to the HA owner. Grant access afterwards under JARVIS Local in the sidebar.",
+        "data": {
+          "name": "Display name",
+          "language": "Reply language (auto = Assist language)",
+          "use_model": "Configure a local language model"
+        }
+      },
+      "provider": {
+        "title": "Connect a local model",
+        "description": "Use your own server’s OpenAI-compatible endpoint. Listing models does not run inference.",
+        "data": {
+          "local_url": "Local base URL with a private IP address",
+          "local_token": "Optional API key",
+          "manual_model": "Server has no model list. Enter the model ID manually."
+        }
+      },
+      "model": {
+        "title": "Select a model",
+        "description": "The model ID must match the installed model.",
+        "data": {
+          "local_model": "Model ID",
+          "test_local": "Send one short test question to the selected local model"
+        }
+      },
+      "reconfigure": {
+        "title": "Rename entry",
+        "description": "Use Configure to edit the connection and profile.",
+        "data": {
+          "name": "Display name"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Renew local credentials",
+        "description": "The model list is checked using the new key.",
+        "data": {
+          "local_token": "Optional API key"
+        }
+      }
+    },
+    "error": {
+      "url": "Invalid local IP address or base URL.",
+      "offline": "Model server unreachable.",
+      "auth": "Credentials rejected.",
+      "timeout": "Request timed out.",
+      "schema": "Unexpected response format.",
+      "model_missing": "Model or endpoint missing.",
+      "busy": "Model server busy.",
+      "provider_error": "Model server error.",
+      "model_request": "Request rejected.",
+      "clock": "Enter a time using HH:MM.",
+      "paid_disabled": "An API key, prices and budget are required.",
+      "test_required": "A single local test is required when the model list is unavailable."
+    },
+    "abort": {
+      "single_instance_allowed": "An entry already exists.",
+      "owner_missing": "Set up an HA owner account first.",
+      "reconfigure_successful": "Entry updated.",
+      "reauth_successful": "Credentials renewed."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure JARVIS Local",
+        "menu_options": {
+          "general": "Language and conversation",
+          "profiles": "Profile, satellite and delivery",
+          "model": "Local language model",
+          "paid": "Optional paid AI",
+          "devices": "Voice devices and model startup",
+          "weather": "Weather locations"
+        }
+      },
+      "general": {
+        "title": "Language and conversation",
+        "description": "The sliders control conversational style. Access is managed in the sidebar.",
+        "data": {
+          "language": "Reply language (auto = Assist language)",
+          "formal": "Use formal address",
+          "honorific": "Owner form of address (empty to disable)",
+          "humor": "Humor",
+          "length": "Response length",
+          "formality": "Formality",
+          "initiative": "Conversation initiative",
+          "context_ttl": "Follow-up validity in seconds",
+          "profile_name": "Owner name (optional)",
+          "preview": "Preview style using sample data before saving",
+          "diagnostic_trace": "Keep the last 32 content-free request summaries in local diagnostics",
+          "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests"
+        }
+      },
+      "profiles": {
+        "title": "Profile, satellite and delivery",
+        "description": "The satellite requires an active non-admin HA account. Assign satellite access in the entity permissions. Personal timers and reminders are delivered to the selected phone.",
+        "data": {
+          "satellite": "Shared voice satellite",
+          "guest_user": "Restricted HA user for the satellite",
+          "private_notify": "Private phone for due timers and reminders",
+          "jobs": "Allow the owner to manage timers and reminders",
+          "todo_write": "Allow the owner to add to the selected to-do list",
+          "presence_enabled": "Enable owner presence and quiet assessment",
+          "quiet_start": "Quiet window starts (HH:MM, empty to disable)",
+          "quiet_end": "Quiet window ends (HH:MM)",
+          "shared_timers": "Allow shared timers on the bound satellite (private phone as fallback)",
+          "voice_delivery": "Allow announcements on bound voice devices. Personal reminders require confirmed presence. Recent local interaction or probable presence may suffice for a shared timer.",
+          "private_voice": "Allow private reminder text to be spoken on the bound satellite",
+          "quiet_player": "Player on the same satellite device for quiet timer audio",
+          "quiet_timer_level": "Locally checked quiet timer clip (0 = off; signal amplitude as % of reference, room level depends on the device)"
+        }
+      },
+      "model": {
+        "title": "Local language model",
+        "description": "An empty URL disables the local model. The connection test only fetches the model list.",
+        "data": {
+          "local_url": "Local base URL with a private IP address",
+          "local_model": "Model ID",
+          "local_token": "Optional API key",
+          "cold": "Allow longer local cold-start requests on demand",
+          "test": "Check the model list when saving",
+          "cold_timeout": "Overall cold-start deadline in seconds",
+          "cold_idle_minutes": "Idle interval before checking on demand, in minutes",
+          "complex_model": "Local model for explicitly complex questions (empty = default)",
+          "local_context_limit": "Available local model context window in tokens"
+        }
+      },
+      "paid": {
+        "title": "Optional paid AI",
+        "description": "Only for approved general knowledge questions in owner chat. Enter and maintain current prices. No test request runs automatically.",
+        "data": {
+          "paid_model": "OpenAI model ID (empty to disable)",
+          "paid_token": "OpenAI API key",
+          "paid_input_price": "Maximum USD per million input tokens",
+          "paid_output_price": "Maximum USD per million output tokens",
+          "paid_budget": "USD budget per confirmed question"
+        }
+      },
+      "general_preview": {
+        "title": "Style preview",
+        "description": "Example using fictional data: {sample}",
+        "data": {
+          "apply": "Save settings (clear to continue editing)"
+        }
+      },
+      "devices": {
+        "title": "Voice devices and model startup",
+        "description": "Additional satellites share the configured guest account. For quiet replies, select JARVIS as the text-to-speech engine in the relevant Assist pipeline.",
+        "data": {
+          "extra_satellites": "Additional shared Assist satellites",
+          "extra_players": "Associated media players for quiet timers",
+          "voice_followup": "Allow natural follow-ups on bound devices with a verified listening window",
+          "followup_seconds": "Follow-up deadline after the agent reply (5–20 s). The device controls its microphone window.",
+          "room_timers": "Manage new shared room timers on all devices in this group",
+          "handoff": "Resume the owner’s unambiguous topic on their next personal device",
+          "reply_gain": "Quiet Piper signal level in percent (1–20)",
+          "source_tts": "Local Wyoming TTS entity for the dedicated Assist output",
+          "wake_devices": "Bound voice devices allowed to run the startup script on model requests",
+          "start_script": "Dedicated HA script to start the local model server"
+        }
+      },
+      "weather": {
+        "title": "Weather locations",
+        "description": "Edit one zone at a time. Grant read access to a weather entity that covers that location. Saved sources: {sources}",
+        "data": {
+          "zone": "HA zone to edit",
+          "source_weather": "Weather source for this zone (empty removes the mapping)",
+          "gps_tracker": "Owner’s location tracker with JARVIS read access and the GPS role"
+        }
+      }
+    },
+    "error": {
+      "url": "Invalid local IP address or base URL.",
+      "offline": "Model server unreachable.",
+      "auth": "Credentials rejected.",
+      "timeout": "Request timed out.",
+      "schema": "Unexpected response format.",
+      "model_missing": "Model or endpoint missing.",
+      "busy": "Model server busy.",
+      "provider_error": "Model server error.",
+      "model_request": "Request rejected.",
+      "clock": "Enter a time using HH:MM.",
+      "paid_disabled": "An API key, prices and budget are required.",
+      "bound_device": "Select a registered satellite associated with an HA device.",
+      "bound_guest": "Bind both a satellite and a restricted user.",
+      "enable_voice": "Enable voice delivery for due notifications first.",
+      "player_binding": "Select a registered media player on the same physical device as the satellite.",
+      "enable_quiet_player": "Quiet timer clips require voice delivery, a bound player and a level of 5, 10, 15 or 20%.",
+      "invalid_binding": "Invalid binding or replaced device. Remove the old binding, save, then bind the new device.",
+      "wake_requires_local": "Configure a local model server with cold starts first.",
+      "wake_device_binding": "Select a bound voice device with a guest account and a dedicated startup script.",
+      "wake_rebind": "Clear and save the old startup script before binding it to a different server address."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "presence": {
+        "name": "Presence",
+        "state": {
+          "present": "Present",
+          "away": "Away",
+          "probably_present": "Probably present",
+          "probably_away": "Probably away",
+          "unknown": "Unknown"
+        }
+      },
+      "rest": {
+        "name": "Rest state",
+        "state": {
+          "awake": "Awake",
+          "asleep": "Asleep",
+          "quiet": "Quiet",
+          "unknown": "Unknown"
+        }
+      },
+      "last_presence": {
+        "name": "Last confirmed presence"
+      },
+      "presence_reason": {
+        "name": "Presence assessment reason",
+        "state": {
+          "manual": "Manual declaration",
+          "gps": "Fresh location observation",
+          "router": "Fresh network observation",
+          "companion": "Fresh companion observation",
+          "conflict": "Conflicting observations",
+          "no_evidence": "No usable observation"
+        }
+      },
+      "confirmed_count": {
+        "name": "Confirmed present count"
+      },
+      "expected_count": {
+        "name": "Expected present count"
+      },
+      "local_model_status": {
+        "name": "Local model status",
+        "state": {
+          "disabled": "Disabled",
+          "untested": "Not checked yet",
+          "starting": "Loading",
+          "idle_unloaded": "Unloaded",
+          "ready": "Ready",
+          "busy": "Busy",
+          "offline": "Offline",
+          "error": "Error"
+        }
+      }
+    },
+    "binary_sensor": {
+      "sleeping": {
+        "name": "Someone asleep"
+      },
+      "quiet": {
+        "name": "Quiet mode"
+      }
+    },
+    "tts": {
+      "quiet_speech": {
+        "name": "JARVIS – local quiet speech"
+      }
+    }
+  }
+}

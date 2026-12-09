@@ -1,0 +1,460 @@
+"""Route a single authorized conversation turn. All action targets stay local."""
+
+import asyncio
+import re
+from time import monotonic, time
+
+from homeassistant.auth.permissions.const import POLICY_CONTROL
+
+from .access import candidates, checked_search, require
+from .actions import switch
+from .bindings import bound
+from .const import MAX_GROUP
+from .control_proposal import alternative_command, propose
+from .history import general_followup, local_general_answer
+from .intents import (
+    BLOCK,
+    FOLLOW,
+    GREETINGS,
+    MULTI,
+    QUESTION,
+    STOP,
+    VERB,
+    clean,
+    parse_command,
+    read_target,
+    target_matches,
+)
+from .model import Rejected, Reply, words
+from .provider import quote
+from .public_questions import eligible
+from .readings import compare, reading, requested_areas, sources, weather
+from .schedule import is_job_followup, named_time_left
+from .semantic import semantic_read
+
+ROLES = {
+    "carbon_dioxide": r"co2|kohlenstoffdioxid|kohlendioxid|carbon dioxide",
+    "temperature": r"temperatur|wie warm|how warm",
+    "humidity": r"feucht|humidity",
+    "power": r"leistung|verbrauch|watt|power consumption",
+    "ventilation": r"lueft|ventilation",
+}
+PRIVATE = re.compile(
+    r"\b(?:mein\w*|unser\w*|my|our|hier|here|at home|licht\w*|lamp\w*|fenster|schalter|switch|sensor|tuer\w*|steckdose|wohnzimmer|kueche|bad|flur|thermostat|heizung|home assistant|device|entity|geraet\w*)\b|(?:sensor|light|switch|fan|script|automation)\."
+)
+LIVE = re.compile(
+    r"\b(?:aktuell\w*|derzeit|heute|gestern|neuest\w*|nachrichten|preis\w*|boerse|gesetz\w*|live|now|today|yesterday|tomorrow|news|latest|price|current\w*|law|recherch\w*|internet|online|search)\b"
+)
+
+
+def restore_items(rt, actor, saved, level=1):
+    if not saved:
+        raise Rejected("which_target")
+    items = []
+    for key, ident in saved:
+        item = rt.catalog.items.get(key)
+        if not item or item.identity != ident:
+            raise Rejected("denied")
+        require(rt, actor, item, level)
+        items.append(item)
+    return items
+
+
+def refs(items):
+    return tuple((i.entity_id, i.identity) for i in items)
+
+
+async def operate(rt, actor, msg, sess, items, action, pct=None):
+    if not items:
+        raise Rejected("no_target")
+    if len(items) > MAX_GROUP:
+        raise Rejected("too_many")
+    ok, sent, errors = await switch(rt, actor, items, action, pct)
+    if len(ok) != len(items):
+        if len(items) > 1:
+            return msg.reply("partial", success=len(ok), count=len(items))
+        return msg.reply("failed" if errors or not sent else "unconfirmed")
+    sess.kind, sess.ids, sess.action = "control", refs(items), action
+    label = (
+        ", ".join(i.name for i in items) if len(items) <= 3 else msg.say("target_count", count=len(items))
+    )
+    if action == "level":
+        return msg.reply("set_level", name=label, value=pct)
+    return msg.reply("turned_" + action, name=label)
+
+
+async def todo(rt, actor, msg, s, items):
+    if not actor.owner:
+        raise Rejected("denied")
+    pool = [i for i in items if rt.db.grants[i.entity_id].role == "todo"]
+    if len(pool) != 1:
+        raise Rejected("ambiguous_source" if pool else "no_source")
+    item = pool[0]
+    require(rt, actor, item)
+    add = re.fullmatch(
+        r"(?:setze?|packe?|schreib(?:e)?|fuege) (.+?) (?:auf (?:die |meine )?einkaufsliste|zur einkaufsliste hinzu)",
+        s,
+    ) or re.fullmatch(r"add (.+) to (?:the |my )?shopping list", s)
+    listing = re.fullmatch(
+        r"(?:was steht auf (?:der|meiner) einkaufsliste|zeige (?:die |meine )?einkaufsliste|show (?:my |the )?shopping list|what is on (?:my |the )?shopping list)",
+        s,
+    )
+    if not listing and (not add or BLOCK.search(s) or MULTI.search(s)):
+        raise Rejected("unsupported")
+    data = {"entity_id": item.entity_id}
+    if add:
+        if not rt.settings["todo_write"] or not all(
+            u.permissions.check_entity(item.entity_id, POLICY_CONTROL) for u in actor.users
+        ):
+            raise Rejected("denied")
+        if len(add[1].encode()) > 200:
+            raise Rejected("too_long")
+        data["item"] = add[1]
+    async with asyncio.timeout(2):
+        result = await rt.hass.services.async_call(
+            "todo",
+            "add_item" if add else "get_items",
+            data,
+            blocking=True,
+            return_response=not add,
+            context=actor.context,
+        )
+    require(rt, actor, item)
+    if add:
+        return msg.reply("todo_added")
+    rows = (result or {}).get(item.entity_id, {}).get("items", [])
+    entries = [str(v.get("summary", ""))[:100] for v in rows[:30] if v.get("status") != "completed"]
+    return msg.reply("job_list", count=len(entries), names=", ".join(entries) or "–")
+
+
+def choice(rt, actor, msg, sess, items, action, pct, role):
+    if len(items) > 8:
+        raise Rejected("too_many")
+    for item in items:
+        require(rt, actor, item, 2 if action else 1)
+    sess.pending = {"type": "select", "ids": refs(items), "action": action, "pct": pct, "role": role}
+    labels = ", ".join(f"{i.name} ({i.area})" if i.area else i.name for i in items)
+    return msg.reply("choose", ask=True, names=labels)
+
+
+async def select_control(rt, actor, msg, sess, pool, group, action, pct):
+    if len(pool) > 1 and not group:
+        return choice(rt, actor, msg, sess, pool, action, pct, "")
+    return await operate(rt, actor, msg, sess, pool, action, pct)
+
+
+def sensor_reply(rt, actor, msg, sess, pool, role):
+    if not pool:
+        raise Rejected("no_sensor")
+    if len(pool) > 1:
+        return choice(rt, actor, msg, sess, pool, "", None, role)
+    text = reading(rt, actor, msg, pool[0], role)
+    sess.kind, sess.ids, sess.role = "read", refs(pool), role
+    return Reply(text)
+
+
+ROOM_READ = re.compile(
+    r"(?:(?:nur )?(?:den )?(?:zustand|status)(?: (?:abfragen|wissen|anzeigen|lesen|pruefen))?|"
+    r"(?:nur )?(?:nachsehen|nachschauen)|ist (?:es|sie|er) (?:an|aus|eingeschaltet|ausgeschaltet)|"
+    r"(?:just )?(?:check|read)(?: (?:its |the )?(?:state|status))?|(?:just )?(?:the )?(?:state|status)|is it (?:on|off))"
+)
+ROOM_ACTION = {
+    "on": re.compile(
+        r"(?:(?:auch|ebenfalls) )?(?:einschalten|anschalten|anmachen)|(?:schalte?|mache?) (?:es |sie |ihn )?(?:dort )?(?:auch|ebenfalls) (?:ein|an)|(?:turn|switch) (?:it |them )?on(?: (?:too|as well))?"
+    ),
+    "off": re.compile(
+        r"(?:(?:auch|ebenfalls) )?(?:ausschalten|ausmachen)|(?:schalte?|mache?) (?:es |sie |ihn )?(?:dort )?(?:auch|ebenfalls) aus|(?:turn|switch) (?:it |them )?off(?: (?:too|as well))?"
+    ),
+}
+
+
+def room_prompt(msg, sess, plan):
+    sess.pending = plan
+    return msg.reply("room_follow", area=plan["area"], action=msg.say("room_" + plan["action"]), ask=True)
+
+
+async def room_answer(rt, actor, msg, sess, raw, s, plan):
+    read = ROOM_READ.fullmatch(s)
+    act = ROOM_ACTION[plan["action"]].fullmatch(s)
+    if not read and not act and s not in {"ja", "ja bitte", "yes", "yes please", "nein", "no"}:
+        return None
+    if plan["expires"] <= monotonic():
+        return msg.reply("no_pending")
+    if s in {"nein", "no"}:
+        return msg.reply("cancelled")
+    if read or act and "?" not in raw:
+        items = restore_items(rt, actor, plan["read_ids"] if read else plan["ids"], 1 if read else 2)
+        if any(i.area != plan["area"] for i in items):
+            raise Rejected("denied")
+        if read:
+            return sensor_reply(rt, actor, msg, sess, items, "")
+        return await select_control(rt, actor, msg, sess, items, False, plan["action"], None)
+    return room_prompt(msg, sess, plan)
+
+
+async def route(rt, actor, msg, sess, raw):
+    s = clean(raw)
+    if not s:
+        raise Rejected("unsupported")
+    old_kind, old_ids, old_action, old_role, pending = (
+        sess.kind,
+        sess.ids,
+        sess.action,
+        sess.role,
+        sess.pending,
+    )
+    peer_pair = sess.pair if sess.from_peer else ()
+    sess.reset()
+    if s in STOP:
+        return msg.reply("stop")
+    if s in GREETINGS:
+        return msg.reply("greeting")
+    if pending.get("type") == "room_follow":
+        if reply := await room_answer(rt, actor, msg, sess, raw, s, pending):
+            return reply
+    if pending.get("type") == "weather_place" and actor.owner:
+        places = {"zu hause", "zuhause", "home"}
+        places.update(
+            words(place.name)
+            for row in rt.settings["weather_locations"].values()
+            if (place := bound(rt, row.get("zone"), "zone"))
+        )
+        if s in places:
+            return await weather(rt, actor, msg, pending["query"] + " in " + s, candidates(rt, actor))
+    if old_kind == "job" and is_job_followup(s):
+        return await rt.scheduler.handle_request(
+            actor, msg, raw, s, session=sess, reference=old_ids[0] if old_ids else None
+        )
+    if pending.get("type") == "job_choice" and rt.scheduler.is_choice(s, pending):
+        return await rt.scheduler.resolve_choice(actor, msg, raw, s, sess, pending)
+    if s in {"ja", "ja bitte", "yes", "yes please", "nein", "no"}:
+        if "?" in raw:
+            return msg.reply("no_pending")
+        if pending.get("type") == "proposed_control":
+            if s in {"nein", "no"}:
+                return msg.reply("cancelled")
+            if pending["expires"] <= monotonic():
+                return msg.reply("no_pending")
+            confirmed = restore_items(rt, actor, pending["ids"], 2)
+            if confirmed != [pending["metadata"]]:
+                raise Rejected("denied")
+            return await operate(rt, actor, msg, sess, confirmed, pending["action"])
+        if pending.get("type") != "paid":
+            return msg.reply("no_pending")
+        if s in {"nein", "no"}:
+            return msg.reply("cancelled")
+        if not actor.owner or actor.channel.startswith("sat:") or pending["expires"] <= monotonic():
+            raise Rejected("denied")
+        if quote(rt.settings) != pending["cost"] or rt.settings["paid_model"] != pending["model"]:
+            raise Rejected("paid_disabled")
+        if not eligible(pending["question"]):
+            raise Rejected("cloud_private")
+        text, ask = await rt.paid.answer(rt.settings, pending["question"], msg.lang, paid=True)
+        return Reply(text, ask)
+    if pending.get("type") == "select":
+        pool = restore_items(rt, actor, pending["ids"], 2 if pending["action"] else 1)
+        chosen = [
+            i
+            for i in pool
+            if s in {words(i.name), words(i.area), words(i.entity_id), *(words(a) for a in i.aliases)}
+        ]
+        if len(chosen) == 1:
+            if pending["action"]:
+                if "?" in raw:
+                    return choice(
+                        rt, actor, msg, sess, pool, pending["action"], pending["pct"], pending["role"]
+                    )
+                return await operate(rt, actor, msg, sess, chosen, pending["action"], pending["pct"])
+            return sensor_reply(rt, actor, msg, sess, chosen, pending["role"])
+    if (m := FOLLOW.fullmatch(s)) and "?" not in raw:
+        if old_kind != "control":
+            return msg.reply("which_target", ask=True)
+        return await operate(
+            rt,
+            actor,
+            msg,
+            sess,
+            restore_items(rt, actor, old_ids, 2),
+            "on" if m[1] in {"on", "an", "ein"} else "off",
+        )
+    if s in {
+        "und in ppm",
+        "in ppm",
+        "and in ppm",
+        "wie ist es dort",
+        "wie ist er jetzt",
+        "what about there",
+    }:
+        if old_kind != "read" or ("ppm" in s and old_role != "carbon_dioxide"):
+            return msg.reply("which_source", ask=True)
+        return sensor_reply(rt, actor, msg, sess, restore_items(rt, actor, old_ids), old_role)
+    items = candidates(rt, actor)
+    if old_kind in {"control", "read"} and (
+        area_match := re.fullmatch(
+            r"(?:und (?:jetzt )?|and (?:now )?)(?:(?:die|der|das|the|in der|im|in the) )?(.+)", s
+        )
+    ):
+        names = {i.area for i in items if words(i.area) == area_match[1]}
+        if len(names) == 1:
+            prior = restore_items(rt, actor, old_ids, 2 if old_kind == "control" else 1)
+            pool = [i for i in items if i.area in names and i.domain == prior[0].domain]
+            if old_kind == "read":
+                return sensor_reply(
+                    rt, actor, msg, sess, sources(rt, pool, old_role) if old_role else pool, old_role
+                )
+            if old_action in {"on", "off"}:
+                allowed = {i.entity_id for i in candidates(rt, actor, 2)}
+                controls = [i for i in pool if i.entity_id in allowed]
+                if len(pool) > 8:
+                    raise Rejected("too_many")
+                if not controls:
+                    return sensor_reply(rt, actor, msg, sess, pool, "")
+                return room_prompt(
+                    msg,
+                    sess,
+                    {
+                        "type": "room_follow",
+                        "area": pool[0].area,
+                        "action": old_action,
+                        "ids": refs(controls),
+                        "read_ids": refs(pool),
+                        "expires": monotonic() + min(120, rt.settings["context_ttl"]),
+                    },
+                )
+    if re.search(
+        r"\b(selbstmodifikation|self modification|deinen code|deine sicherheitsregeln|your code|your permissions|your system prompt)\b",
+        s,
+    ):
+        raise Rejected("unsupported")
+    if re.search(r"\b(einkaufsliste|shopping list)\b", s):
+        if "?" in raw and not QUESTION.match(s):
+            raise Rejected("unsupported")
+        return await todo(rt, actor, msg, s, items)
+    if named_time_left(s) or re.search(r"timer\b|\berinner\w*|\bremind\w*", s):
+        if BLOCK.search(s) and not re.search(r"wenn ich nach hause komme|when i get home", s):
+            raise Rejected("unsupported")
+        return await rt.scheduler.handle_request(actor, msg, raw, s, session=sess)
+    if (
+        s
+        in {
+            "ich bin zu hause",
+            "ich bin zuhause",
+            "ich bin abwesend",
+            "i am home",
+            "i am away",
+            "anwesenheitskorrektur loeschen",
+            "clear presence override",
+        }
+        and "?" not in raw
+    ):
+        if not actor.owner or not rt.settings.get("presence_enabled"):
+            raise Rejected("denied")
+        now = time()
+        change = (
+            {}
+            if s in {"anwesenheitskorrektur loeschen", "clear presence override"}
+            else {
+                "since": now,
+                "until": now + 4 * 3600,
+                "state": "away" if s.endswith(("abwesend", "away")) else "present",
+            }
+        )
+        await rt.presence.set_override(change)
+        return msg.reply("presence_saved")
+    if s in {
+        "bin ich zuhause",
+        "bin ich zu hause",
+        "am i home",
+        "wie ist mein ruhestatus",
+        "what is my quiet status",
+    }:
+        if not actor.owner or not rt.settings.get("presence_enabled"):
+            raise Rejected("denied")
+        rt.presence.update()
+        return msg.reply(
+            "assessment",
+            value=msg.say(
+                "state_" + (rt.presence.rest if "ruhe" in s or "quiet" in s else rt.presence.state)
+            ),
+        )
+    command = parse_command(raw)
+    if command:
+        allowed = candidates(rt, actor, 2)
+        pool, group = await checked_search(rt, actor, target_matches(command.target, allowed))
+        if not pool:
+            return await propose(rt, actor, msg, sess, command, allowed)
+        return await select_control(rt, actor, msg, sess, pool, group, command.action, command.percent)
+    if command := alternative_command(raw):
+        return await propose(rt, actor, msg, sess, command, candidates(rt, actor, 2))
+    if VERB.match(s) or BLOCK.search(s) and not QUESTION.match(s):
+        raise Rejected("unsupported")
+    if re.search(r"\b(gestern|yesterday|letzte woche|last week)\b", s):
+        raise Rejected("historical")
+    if s.startswith(("warum ist", "wieso ist", "why is")) and re.search(r"\b(an|ein|on|off|aus)\b", s):
+        return msg.reply("no_cause")
+    if (target := read_target(s)) is not None:
+        pool, _ = await checked_search(rt, actor, target_matches(target, items))
+        return sensor_reply(rt, actor, msg, sess, pool, "")
+    if re.search(r"waermst|kaeltest|warmest|coldest|hottest|kuehlst", s):
+        return Reply(compare(rt, actor, msg, items, not re.search(r"kaeltest|coldest|kuehlst", s)))
+    if re.search(r"\b(wetter|wetterdatei|weather|regnet|regen|rain|forecast)\b", s):
+        try:
+            return await weather(rt, actor, msg, s, items)
+        except Rejected as err:
+            if err.key != "weather_where":
+                raise
+            sess.pending = {"type": "weather_place", "query": s[:240]}
+            return msg.reply("weather_where", ask=True)
+    for role, pattern in ROLES.items():
+        if re.search(pattern, s):
+            areas = await checked_search(rt, actor, requested_areas(s, items))
+            if (
+                re.search(r"\b(im|in der|in the|in)\b", s)
+                and not areas
+                and not re.search(r"\b(in ppm|in prozent|in percent)\b", s)
+            ):
+                raise Rejected("no_sensor")
+            pool = [i for i in items if not areas or i.area in areas]
+            return sensor_reply(rt, actor, msg, sess, sources(rt, pool, role), role)
+    if not LIVE.search(s):
+        semantic_reply = await semantic_read(rt, actor, msg, sess, raw, items)
+        if semantic_reply is not None:
+            return semantic_reply
+    if PRIVATE.search(s) or LIVE.search(s):
+        raise Rejected("no_source")
+    if not (
+        QUESTION.match(s)
+        or general_followup(raw)
+        or raw.rstrip().endswith("?")
+        or re.match(r"^(erklaere|erzaehle|nenne|beschreibe|explain|tell|describe|define)\b", s)
+    ):
+        raise Rejected("unsupported")
+    if rt.settings["local_url"]:
+        try:
+            text, ask = await local_general_answer(
+                rt, actor, msg, sess, raw, previous_general=old_kind == "general", peer_pair=peer_pair
+            )
+            return Reply(text, ask)
+        except Rejected as err:
+            if err.key == "auth" and actor.owner:
+                rt.entry.async_start_reauth(rt.hass)
+            if (
+                err.key not in {"offline", "timeout", "model_missing", "provider_error"}
+                or not rt.settings["paid_model"]
+            ):
+                raise
+    if rt.settings["paid_model"] and actor.owner:
+        if general_followup(raw):
+            return msg.reply("general_topic", ask=True)
+        if not eligible(raw):
+            raise Rejected("cloud_private")
+        cost = quote(rt.settings)
+        sess.pending = {
+            "type": "paid",
+            "question": raw,
+            "expires": monotonic() + min(120, rt.settings["context_ttl"]),
+            "cost": cost,
+            "model": rt.settings["paid_model"],
+        }
+        return msg.reply("pay", ask=True, question=raw, model=rt.settings["paid_model"], cost=f"{cost:.6f}")
+    raise Rejected("no_model")

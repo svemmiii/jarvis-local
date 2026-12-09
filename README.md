@@ -1,0 +1,55 @@
+# JARVIS Local
+
+Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im selben Gespräch schaltet „Und jetzt wieder aus“ genau die Geräte aus, deren Einschalten JARVIS zuvor bestätigt hat. Dafür braucht er weder ein Sprachmodell noch einen zusätzlichen Container.
+
+**v0.1.0 · für Testinstallationen ab Home Assistant 2026.11.0.** Die Softwaretests, gemessenen Antwortzeiten und offenen Hardwareprüfungen stehen im [Testbericht](docs/TESTBERICHT.md).
+
+## Erste Schritte
+
+1. Aus diesem Repository den Ordner `custom_components/jarvis_local` in den gleichnamigen Unterordner der HA-Konfiguration kopieren und Home Assistant neu starten.
+2. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **JARVIS Local** suchen. Für den ersten Versuch die Einrichtung ohne Modell abschließen.
+3. In der Seitenleiste **JARVIS Local** öffnen. Eine harmlose Lampe auswählen, „Harmloses Gerät manuell steuern“ wählen, Vorschau und Bestätigung prüfen. Das berechtigt zunächst das Eigentümerkonto.
+4. Eine eigene deutschsprachige Assist-Pipeline anlegen, den Agenten auswählen und **Lokale Behandlung bevorzugen** dort ausschalten. Vorhandenes STT und TTS lassen sich weiterverwenden.
+5. Als HA-Eigentümer im Assist-Textchat „Schalte das Licht im Flur an“ schreiben. **Flur** durch einen tatsächlich zugewiesenen Bereich ersetzen. Direkt im selben Chat „Und jetzt wieder aus“ schreiben.
+
+Für eine erste Probe ohne Schaltvorgang genügt ein einzelner CO₂-Sensor im Bereich Wohnzimmer. Gib ihn zum Lesen frei und frage im Assist-Textchat „Wie hoch ist das CO₂ im Wohnzimmer?“. Für denselben Versuch am Voice PE braucht das gebundene Sprachgerät eine eigene Lesefreigabe. **[Installation, Berechtigungen und Bedienung](docs/INSTALLATION.md)**
+
+## Beispiele
+
+| Eingabe | Verhalten bei passender Freigabe |
+| --- | --- |
+| „Wie hoch ist das CO₂ im Wohnzimmer?“ | Liest die Innenraumkonzentration in ppm. „Und in ppm?“ liest denselben Sensor neu. |
+| „Welcher Raum ist am wärmsten?“ | Vergleicht plausible Raumtemperaturen. Gleichstand und erkannte Datenlücken werden benannt. |
+| „Ist das Licht im Flur an?“ | Liest den Zustand. Ein gleichnamiges Ziel in einem anderen Raum kann über eine Rückfrage aufgelöst werden. |
+| „Schalte das Licht im Wohnzimmer aus.“ → „Und die Küche?“ | JARVIS fragt, ob du den Zustand wissen oder dort ebenfalls ausschalten möchtest. „Nur den Zustand“ liest das Küchenlicht, „Auch ausschalten“ schaltet es. |
+| „Stelle das Flurlicht auf 35 Prozent.“ | Prüft Steuerrecht und Dimmbarkeit und wartet auf die Rückmeldung von HA. |
+| „Regnet es heute Abend?“ | Liest die Stundenprognose für 18 bis 24 Uhr aus der freigegebenen Wetterquelle. Die Antwort nennt Ort, Quelle und verfügbare Niederschlags- und Temperaturwerte. |
+| „Stelle einen Timer für mein Baguette für 7 Minuten.“ | „Wie lange braucht mein Baguette noch?“ nennt die Restzeit. „Verlängere ihn um 1,5 Minuten“ addiert 90 Sekunden. „Mach den Timer aus, JARVIS“ beendet den zugeordneten Timer. |
+| „Erinnere mich morgen um 18:00 an Müll rausbringen.“ | Speichert den Termin. Unklare Ortszeiten beim Wechsel der Sommerzeit führen zu einer Rückmeldung. |
+| „Was meldet der Messfühler neben dem Sofa?“ | Kann das lokale Modell mit einer kleinen Auswahl erlaubter Quellen zum Zuordnen der Frage nutzen. Anschließend wird der Wert frisch aus HA gelesen. |
+| „Wie hoch ist der Mount Everest?“ → „Und in welchem Land liegt er?“ | Das lokale Modell erhält den passenden Gesprächsausschnitt aus dem HA-ChatLog des Eigentümers. |
+| „Bring die Lampe beim Sofa zum Leuchten.“ | Das lokale Modell kann unter freigegebenen Geräten eines vorschlagen. JARVIS nennt das Gerät und wartet auf ein ausdrückliches Ja. |
+| „Hey JARVIS“ | Begrüßt auf Deutsch oder Englisch. Anrede und Antwortstil sind lokal einstellbar. |
+
+Das Eigentümerprofil kann einen Schlaf-Helper, einen DND-Sensor, GPS- oder Routerquellen zuordnen. Eine wochenalte Standortmeldung genügt JARVIS nicht für „anwesend“. Ohne belastbare Beobachtungszeit bleibt die Bewertung unklar.
+
+Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sprachgeräte, gemeinsame Raumtimer, Folgegespräche sowie eine eigene leise Piper-Ausgabe einrichten. Dort kannst du auch auswählen, welcher gebundene Satellit bei einer Modellanfrage dein lokales Startskript auslösen darf. Die Geräteabnahme für Voice PE steht im Testbericht. Unter **Wetterorte** ordnest du HA-Zonen ihre tatsächlichen Wetterquellen zu.
+
+## Projektstand
+
+- [Entwicklungsauftrag](docs/ENTWICKLUNGSAUFTRAG.md)
+- [Architektur und Datenfluss](docs/ARCHITEKTUR.md)
+- [Datenschutz, Berechtigungen und Grenzen](docs/SICHERHEIT.md)
+- [Prüfverfahren und Pi-Messung](docs/PRUEFUNG.md)
+- [Abnahmestand](docs/TESTBERICHT.md)
+- [Änderungen](CHANGELOG.md)
+
+Der Repositoryname in den Manifestlinks ist für `svemmiii/jarvis-local` vorbereitet. Für ein anderes Ziel die URLs und den Codeowner vor dem GitHub-Upload anpassen. Zum Hochladen das Archiv entpacken und den **Inhalt** auf die oberste Ebene des Repositorys legen, einschließlich `.github`.
+
+## Lizenz und Mitarbeit
+
+JARVIS Local ist ein kostenloses Gemeinschaftsprojekt. Für den eigenen Projektcode gilt die **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`). Du darfst ihn privat und für andere von der Lizenz erlaubte nichtkommerzielle Zwecke verwenden, verändern und weitergeben. Bei Weitergabe gehören der Lizenztext oder dessen URL sowie erforderliche Hinweise dazu. Der Verkauf einer abgeleiteten kommerziellen Version braucht eine gesonderte Erlaubnis. Für die in der Lizenz bezeichneten gemeinnützigen und öffentlichen Organisationen gelten deren ausdrückliche Bestimmungen. Das Projekt ist *Source Available*. Separat installierte Projekte wie Home Assistant und Piper behalten ihre eigenen Lizenzen.
+
+**Required Notice: Copyright © 2026 svemmiii, JARVIS Local.**
+
+[Verbindlicher englischer Lizenztext](LICENSE) · [PolyForm-Projekt](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Open Source Definition](https://opensource.org/osd)

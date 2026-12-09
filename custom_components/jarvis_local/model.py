@@ -1,0 +1,98 @@
+"""Immutable entity metadata and permissions used by the local router."""
+
+import re
+import unicodedata
+from dataclasses import dataclass, field
+
+from .const import CONTROL_DOMAINS
+
+
+def norm(text: str) -> str:
+    s = (
+        unicodedata.normalize("NFKC", text.casefold())
+        .replace("ä", "ae")
+        .replace("ö", "oe")
+        .replace("ü", "ue")
+    )
+    return " ".join(re.sub(r"[^\w.]+", " ", s).split())
+
+
+def words(text: str) -> str:
+    return norm(text).replace("_", " ").strip(" .")
+
+
+@dataclass(frozen=True, slots=True)
+class Item:
+    entity_id: str
+    identity: str
+    name: str
+    aliases: tuple[str, ...] = ()
+    area: str = ""
+    area_aliases: tuple[str, ...] = ()
+    device: str = ""
+    platform: str = ""
+    kind: str = ""
+    unit: str = ""
+    labels: tuple[str, ...] = ()
+    restricted: bool = False
+    excluded: bool = False
+    exposed: bool = field(default=False, compare=False)
+
+    @property
+    def domain(self):
+        return self.entity_id.partition(".")[0]
+
+    @property
+    def physical(self):
+        return (
+            self.domain in CONTROL_DOMAINS
+            and not self.restricted
+            and not self.excluded
+            and self.platform
+            not in {
+                "group",
+                "template",
+                "switch_as_x",
+                "homeassistant",
+                "universal",
+                "automation",
+                "script",
+                "rest",
+                "command_line",
+            }
+        )
+
+    @property
+    def bulk(self):
+        return (
+            not self.restricted
+            and not self.excluded
+            and (
+                self.domain in CONTROL_DOMAINS | {"weather"}
+                or self.domain == "sensor"
+                and self.kind in {"temperature", "humidity", "carbon_dioxide", "power"}
+            )
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class Grant:
+    identity: str
+    level: int = 0
+    shared: int = 0
+    role: str = ""
+    fresh_minutes: int = 30
+    purpose: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class Reply:
+    text: str
+    ask: bool = False
+    follow: bool = True
+
+
+class Rejected(Exception):
+    def __init__(self, key):
+        super().__init__(key)
+        self.key = key
