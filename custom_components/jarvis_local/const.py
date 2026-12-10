@@ -1,8 +1,11 @@
 """Shared contracts and resource limits."""
 
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass
+from homeassistant.components.sensor import DEVICE_CLASS_UNITS
+
 DOMAIN = "jarvis_local"
 PANEL = "jarvis-local"
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 MAX_INDEX = 10_000
 MAX_GROUP = 24
 MAX_SESSIONS = 32
@@ -22,6 +25,12 @@ ROLES = (
     "gps",
     "router",
     "todo",
+    *(
+        sorted(
+            ({str(k) for k in DEVICE_CLASS_UNITS} | {str(k) for k in BinarySensorDeviceClass})
+            - {"temperature", "carbon_dioxide", "humidity", "power"}
+        )
+    ),
 )
 DEFAULTS = {
     "language": "auto",

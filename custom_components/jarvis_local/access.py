@@ -7,6 +7,7 @@ from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 
 from .bindings import satellites
+from .metadata import BINARY, NUMERIC, supports_sensor_role
 from .model import Grant, Item, Rejected
 
 PURPOSES = {
@@ -195,8 +196,8 @@ def candidates(rt, actor, level=1):
 def valid_role(item: Item, role: str) -> bool:
     if not role:
         return True
-    if role in {"temperature", "humidity", "power", "carbon_dioxide"}:
-        return item.domain == "sensor" and (not item.kind or item.kind == role)
+    if role in NUMERIC | BINARY:
+        return supports_sensor_role(item, role)
     return item.domain in {
         "weather": {"weather"},
         "todo": {"todo"},
@@ -250,4 +251,7 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
         g.role if role is None else role,
         g.fresh_minutes if minutes is None else minutes,
         category,
+        g.alias,
+        g.room,
+        g.evidence,
     )

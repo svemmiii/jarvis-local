@@ -1,5 +1,13 @@
 # Änderungen
 
+## v0.1.1 · 10. Dezember 2026
+
+- Das Zahnrad unter Geräte & Dienste öffnet die Optionen. Die administrativen Freigaben und die exportierbare Anfragediagnose stehen in der Seitenleiste.
+- Messwerte können durch HA-Metadaten, Einheit und Raumbezug erkannt werden. Die Auswahl unterscheidet Innenraum, Außensensor, weitere Standorte, Prognose, Sollwert und Bewertung. Raumvergleiche und Differenzen verwenden aktuelle Werte und erhalten einen begrenzten Gesprächsbezug.
+- Ein kleiner lokaler Wort- und Zeichengruppenklassifikator erkennt einfache Unterhaltung. JARVIS kann offline Auskunft zu Version, Funktionen, freigegebenen Entitäten und dem bekannten Modellstatus geben.
+- Bestätigte Bezeichnungen und Raumkorrekturen lassen sich im Panel bearbeiten. Die Stilvorschau verwendet die Anrede einmal. Persönliche Timer behalten die Schreibweise ihres Namens bei.
+- Die Lastprüfungen decken bis zu 10.000 indizierte Entitäten ab. Die praktische Abnahme mit Pi, Tablet und Sprachgerät ist im [Testbericht](docs/TESTBERICHT-v0.1.1.md) beschrieben.
+
 ## v0.1.0 · 9. Dezember 2026
 
 Erste zur Veröffentlichung vorbereitete Fassung von JARVIS Local. Die Versionsnummer gilt für das gesamte Paket einschließlich Integrationsmanifest und Diagnose. Der ursprüngliche Entwicklungsauftrag liegt unter [docs/ENTWICKLUNGSAUFTRAG.md](docs/ENTWICKLUNGSAUFTRAG.md).

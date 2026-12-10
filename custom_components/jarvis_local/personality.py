@@ -62,5 +62,5 @@ def style_preview(msg: "Messages", settings: Mapping) -> str:
     """Use exactly the production formatter and fictitious data, with no I/O."""
     style = {**msg.settings, **{k: settings[k] for k in STYLE_KEYS if k in settings}}
     greeting = render(msg.table, style, True, "greeting", {})
-    switch = render(msg.table, style, True, "turned_on", {"name": msg.table["preview_light"]})
+    switch = render(msg.table, style, False, "turned_on", {"name": msg.table["preview_light"]})
     return f"{greeting} {switch}"

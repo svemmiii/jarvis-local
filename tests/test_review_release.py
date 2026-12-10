@@ -147,7 +147,7 @@ async def test_unclear_time_requests_a_complete_new_instruction(installed):
     assert not rt.db.jobs
     await say(hass, entry, owner.id, "Stelle einen Brot-Timer für tausend Sekunden", cid)
     key, job = next(iter(rt.db.jobs.items()))
-    assert job["name"] == "brot" and abs(job["due"] - job["created"] - 1000) < 1
+    assert job["name"] == "Brot" and abs(job["due"] - job["created"] - 1000) < 1
     await say(hass, entry, owner.id, "Verlängere den Brot-Timer um 1.00 Minuten", cid)
     assert rt.db.jobs[key] == job
     await say(hass, entry, owner.id, "Erinnere mich in 1.00 Stunden an Tee", cid)

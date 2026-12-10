@@ -1,0 +1,566 @@
+"""Resolve read-only questions against authorized entities; compute values in Python."""
+
+import asyncio
+import re
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from typing import NamedTuple
+
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import label_registry as lr
+from homeassistant.util.dt import get_default_time_zone
+
+from .access import require
+from .intents import search_items
+from .metadata import (
+    BINARY,
+    HOME,
+    NUMERIC,
+    OUTDOOR,
+    SITE_LABEL,
+    TECHNICAL,
+    alternate_site,
+    contains,
+    description,
+    known_rooms,
+    tags,
+)
+from .model import Item, Rejected, Reply, words
+from .readings import BAD, Sample, measure, numeric, reading
+
+DIFFERENCE = re.compile(r"(?:um )?wie (?:viel|viele grad)(?: .*waermer)?|(?:by )?how much(?: warmer)?")
+COMPARISON = re.compile(
+    r"waermst|kaeltest|kuehlst|warmest|coldest|hottest|am meisten|most (?:power|electricity)|niedrigst|lowest|hoechst|highest|wo ist es waermer|where is it warmer"
+)
+COLD = re.compile(r"kaeltest|kuehlst|coldest|niedrigst|lowest")
+HERE = re.compile(r"\bhier\b|\bhere\b")
+THERE = re.compile(r"\bdort\b|\bthere\b")
+HISTORY = re.compile(r"\b(?:heute|gestern|today|yesterday)\b")
+OTHER_PERIOD = re.compile(
+    r"\b(?:woche|monat|week|month|jahr|year|vorgestern|letzten|frueher|tomorrow|morgen)\b"
+)
+PERIOD = re.compile(
+    r"\b(?:seit|zwischen|from|since|between|uhr|stunden|hours|vormittag|nachmittag|evening)\b"
+)
+FOLLOW_AREA = re.compile(r"^(?:und|and) (?:jetzt |now )?(?:(?:im|in|in der|in the|die|der|das|the) )?(.+)$")
+DEVICE = re.compile(r"\b(?:mein(?:em|en|er|es)?|my|vom|des|of (?:the|my)) ([\w -]+)")
+MAX_SPOKEN = 12
+
+
+class Source(NamedTuple):
+    item: Item
+    area: str
+    names: str
+    priority: int
+    role: str
+
+
+class Observation(NamedTuple):
+    item: Item
+    area: str
+    role: str
+    sample: Sample | None
+    line: str
+    priority: int
+    stale: bool
+
+
+def where(rt, actor, text, previous):
+    known = known_rooms(rt.hass)
+    areas = {area for area, aliases in known.items() if any(contains(text, n) for n in (area, *aliases))}
+    floors = {
+        f.name
+        for f in fr.async_get(rt.hass).async_list_floors()
+        if any(contains(text, n) for n in (f.name, *f.aliases))
+    }
+    if HERE.search(text) and not (areas or floors) and not HOME.search(text):
+        sat = rt.catalog.live(actor.channel.removeprefix("sat:")) if actor.local_voice else None
+        if not sat or not sat.area:
+            raise Rejected("ask_location")
+        areas.add(sat.area)
+    if THERE.search(text) and not areas:
+        if not previous or not previous[2]:
+            raise Rejected("ask_location")
+        areas.add(previous[2])
+    return known, areas, floors
+
+
+def context(items, role, last_area, previous):
+    refs = tuple((item.entity_id, item.identity) for item in items[:MAX_SPOKEN])
+    old = previous[1] if previous and previous[0] == role else ()
+    recent = tuple(dict.fromkeys((*old, *refs)))[-MAX_SPOKEN:]
+    return (role, recent, last_area)
+
+
+def valid_refs(rt, actor, previous):
+    refs = []
+    for eid, identity in previous[1]:
+        item = rt.catalog.items.get(eid)
+        if not item or item.identity != identity:
+            raise Rejected("denied")
+        require(rt, actor, item)
+        refs.append(item)
+    return refs
+
+
+def device_terms(text):
+    match = DEVICE.search(text)
+    if not match:
+        return set()
+    stop = set(
+        "co2 wert werte sensor sensoren wohnung zuhause daheim strom stromverbrauch netzspannung luft luftqualitaet temperatur energie leistung ist so hoch gerade heute verbraucht in im der das the home power current energy battery level room haus".split()
+    )
+    return {t for t in match[1].split() if t not in stop and len(t) > 2}
+
+
+def trace(rt, intent, role="", scope="", count=0):
+    rt.note(intent, role, scope, count)
+
+
+async def energy_history(rt, actor, msg, pool, text):
+    if not pool:
+        raise Rejected("no_sensor")
+    if len(pool) > 1:
+        raise Rejected("choose_meter")
+    item = pool[0]
+    require(rt, actor, item)
+    state = rt.hass.states.get(item.entity_id)
+    if (
+        not state
+        or state.attributes.get("state_class") not in {"total", "total_increasing"}
+        or not rt.hass.services.has_service("recorder", "get_statistics")
+    ):
+        raise Rejected("historical")
+    zone = get_default_time_zone()
+    now = datetime.now(zone)
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    yesterday = bool(re.search(r"gestern|yesterday", text))
+    start, end = (today - timedelta(days=1), today) if yesterday else (today, now)
+    try:
+        async with asyncio.timeout(3):
+            result = await rt.hass.services.async_call(
+                "recorder",
+                "get_statistics",
+                {
+                    "statistic_ids": [item.entity_id],
+                    "period": "hour",
+                    "types": ["change"],
+                    "units": {"energy": "kWh"},
+                    "start_time": start.isoformat(),
+                    "end_time": end.isoformat(),
+                },
+                blocking=True,
+                return_response=True,
+                context=actor.context,
+            )
+    except (TimeoutError, HomeAssistantError) as err:
+        raise Rejected("historical") from err
+    require(rt, actor, item)
+    rows = (result or {}).get("statistics", {}).get(item.entity_id, [])
+    total, cursor = 0.0, start.astimezone(timezone.utc)
+    for row in rows:
+        try:
+            begin, finish = (
+                datetime.fromisoformat(row[k]).astimezone(timezone.utc) for k in ("start", "end")
+            )
+            delta = numeric(row.get("change"))
+        except ValueError, TypeError, KeyError:
+            raise Rejected("historical") from None
+        if begin != cursor or finish <= begin or delta is None:
+            raise Rejected("historical")
+        if finish > end.astimezone(timezone.utc):
+            break
+        total += delta
+        cursor = finish
+    if cursor == start.astimezone(timezone.utc) or yesterday and cursor != end.astimezone(timezone.utc):
+        raise Rejected("historical")
+    return msg.reply(
+        "history_energy",
+        name=item.name,
+        value=msg.number(total),
+        day=start.date().isoformat(),
+        until=cursor.astimezone(zone).strftime("%H:%M"),
+    )
+
+
+async def read_rows(rt, actor, msg, pool, text):
+    now = datetime.now(timezone.utc)
+    rows, skipped = [], set()
+    async for item, area, names, priority, actual in search_items(pool):
+        require(rt, actor, item)
+        state = rt.hass.states.get(item.entity_id)
+        if not state or state.state in BAD:
+            skipped.add(area or item.name)
+            continue
+        if item.domain == "binary_sensor" or actual not in NUMERIC:
+            if (
+                item.domain == "binary_sensor"
+                and re.search(r"offen|open|belegt|occupied|bewegung erkannt", text)
+                and state.state != "on"
+            ):
+                continue
+            age = (now - state.last_reported).total_seconds()
+            states = {
+                "window": ("closed", "open"),
+                "door": ("closed", "open"),
+                "opening": ("closed", "open"),
+                "motion": ("clear", "present"),
+                "occupancy": ("clear", "present"),
+                "connectivity": ("unreachable", "reachable"),
+            }
+            if actual in states and state.state in {"on", "off"}:
+                value = msg.say(
+                    "value",
+                    name=item.name,
+                    value=msg.say("binary_" + states[actual][state.state == "on"]),
+                    unit="",
+                ).strip()
+            else:
+                value = reading(rt, actor, msg, item, "")
+            rows.append(
+                Observation(
+                    item,
+                    area,
+                    actual,
+                    None,
+                    value,
+                    priority,
+                    age < -60 or age > 60 * rt.db.grants[item.entity_id].fresh_minutes,
+                )
+            )
+            continue
+        try:
+            sample = measure(rt, actor, item, actual, now)
+        except Rejected as err:
+            if err.key == "denied" or len(pool) == 1:
+                raise
+            skipped.add(area or item.name)
+            continue
+        line = msg.say("value", name=item.name, value=msg.number(sample.value), unit=sample.unit).strip()
+        rows.append(Observation(item, area, actual, sample, line, priority, sample.stale))
+    return rows, skipped
+
+
+def representatives(rows, role, home, compare):
+    groups = defaultdict(list)
+    for row in rows:
+        item, area, actual, *_ = row
+        key = (
+            (area or "", actual)
+            if role in {"temperature", "humidity", "carbon_dioxide", "air_quality"}
+            else (item.device_id or item.entity_id, actual)
+        )
+        groups[key].append(row)
+    result = []
+    for bucket in groups.values():
+        fresh = [row for row in bucket if not row.stale]
+        choices = fresh or bucket
+        rank = max(r.priority for r in choices)
+        best = [r for r in choices if r.priority == rank]
+        if len(best) > 1:
+            seen = set()
+            for row in best:
+                item, _, _, sample, *_ = row
+                identity = (
+                    item.device_id or item.entity_id,
+                    words(item.name),
+                    sample and (sample.unit, sample.value),
+                )
+                if identity not in seen:
+                    result.append(row)
+                    seen.add(identity)
+        else:
+            result.extend(best)
+    if home and len(result) > 1 and not any(r.area or HOME.search(words(r.item.name)) for r in result):
+        raise Rejected("ask_location")
+    if (home or compare) and any(r.area and not r.stale for r in result):
+        result = [r for r in result if r.area or HOME.search(words(r.item.name))]
+    return result
+
+
+def comparison_reply(msg, role, text, result, difference, skipped, known_areas):
+    fresh = [r for r in result if r.sample and not r.stale]
+    if not fresh:
+        raise Rejected("no_fresh" if any(r.stale for r in result) else "unavailable")
+    if len({r.sample.unit for r in fresh}) != 1:
+        raise Rejected("unit")
+    if role == "temperature":
+        by_area = defaultdict(list)
+        for row in fresh:
+            by_area[row.area].append(row)
+        skipped.update(k for k, group in by_area.items() if len(group) > 1)
+        fresh = [g[0] for g in by_area.values() if len(g) == 1 and g[0].area]
+    if not fresh:
+        raise Rejected("ambiguous_source")
+    low, high = min(r.sample.value for r in fresh), max(r.sample.value for r in fresh)
+    end = low if COLD.search(text) else high
+    winners = [r for r in fresh if abs(r.sample.value - end) < 0.000001]
+    names = ", ".join(sorted({(r.area if role == "temperature" else r.item.name) for r in winners}))
+    focus = winners[0].area if len(winners) == 1 else ""
+    if difference:
+        if len(fresh) != 2:
+            raise Rejected("compare_two")
+        line = msg.say("difference", value=msg.number(high - low), unit=fresh[0].sample.unit)
+    elif role == "temperature":
+        line = msg.say(
+            "one_room" if len(fresh) == 1 else "coldest" if COLD.search(text) else "warmest",
+            name=names,
+            value=msg.number(end),
+        )
+    else:
+        line = msg.say("extreme", name=names, value=msg.number(end), unit=fresh[0].sample.unit)
+    skipped.update(known_areas - {r.area for r in fresh})
+    covered = {r.area for r in fresh}
+    skipped.difference_update(covered)
+    selected = [r.item for r in fresh]
+    return line, focus, selected
+
+
+def value_reply(rt, msg, text, role, result, skipped):
+    selected = [r.item for r in result]
+    focus = result[0].area if len({r.area for r in result}) == 1 else ""
+    lines = []
+    for item, area, actual, sample, value, _, stale in result[:MAX_SPOKEN]:
+        line = f"{area}: {value}" if area and area.casefold() not in item.name.casefold() else value
+        if not area:
+            line += " " + msg.say("unassigned_area")
+        if stale:
+            stamp = sample.updated if sample else rt.hass.states.get(item.entity_id).last_reported
+            line += " " + msg.say(
+                "stale", time=stamp.astimezone(get_default_time_zone()).strftime("%d.%m.%Y %H:%M")
+            )
+        lines.append(line)
+    line = ". ".join(lines)
+    skipped.difference_update(r.area or r.item.name for r in result)
+    if len(result) > MAX_SPOKEN:
+        line += " " + msg.say("more_sources", count=len(result) - MAX_SPOKEN)
+    if role == "air_quality" and len({r.role for r in result}) == 1:
+        line += " " + msg.say("air_partial")
+    if role == "illuminance" and re.search(r"zu dunkel|too dark", text):
+        line += " " + msg.say("light_assessment")
+    if text.startswith(("warum", "wieso", "why")):
+        line += " " + msg.say("co2_cause" if role == "carbon_dioxide" else "reading_cause")
+    return line, focus, selected
+
+
+async def query(rt, actor, msg, sess, text, role, items, previous=()):
+    known, areas, floors = where(rt, actor, text, previous)
+    compare = bool(COMPARISON.search(text))
+    difference = bool(previous and DIFFERENCE.fullmatch(text))
+    follow = FOLLOW_AREA.fullmatch(text) if previous else None
+    if not role and previous and (compare or difference or follow and areas):
+        role = previous[0]
+    if not role:
+        return None
+    compare = compare or difference
+    sites = {
+        words(m[1])
+        for label in lr.async_get(rt.hass).async_list_labels()
+        if (m := SITE_LABEL.match(label.name)) and contains(text, m[1])
+    }
+    if len(sites) > 1:
+        raise Rejected("ask_location")
+    site = next(iter(sites), "") or alternate_site(text)
+    home = bool(HOME.search(text) or contains(text, rt.hass.config.location_name))
+    outdoor = bool(OUTDOOR.search(text))
+    device_words = device_terms(text)
+    history = role == "energy" and HISTORY.search(text)
+    if (
+        OTHER_PERIOD.search(text)
+        or PERIOD.search(text)
+        and history
+        or re.search(r"\b(?:gestern|yesterday)\b", text)
+        and not history
+    ):
+        raise Rejected("historical")
+    restricted_pool = previous and (difference or re.search(r"wo ist es waermer|where is it warmer", text))
+    if restricted_pool:
+        items = valid_refs(rt, actor, previous)
+    roles = (
+        {"carbon_dioxide", "humidity", "aqi", "pm25", "pm10", "volatile_organic_compounds"}
+        if role == "air_quality"
+        else {role}
+    )
+    scope = (
+        "area"
+        if areas
+        else "floor"
+        if floors
+        else "home"
+        if home
+        else "outdoor"
+        if outdoor
+        else "site"
+        if site
+        else "unspecified"
+    )
+    trace(rt, "comparison" if compare else "measurement", role, scope)
+    # A user-specified room may also exist solely as a correction, a floor or a device label.
+    location = re.search(r"\b(?:im|in der|in dem|in the|in) (.+?)(?: jetzt| gerade| heute| today|$)", text)
+    location_term = location[1] if location and not (areas or floors or home or site or outdoor) else ""
+    if location_term in {"ppm", "percent", "prozent"}:
+        location_term = ""
+    pool, conflicts, known_areas = [], False, set()
+    async for item in search_items(items):
+        if role == "availability":
+            if item.domain in {"device_tracker", "person"}:
+                continue
+        elif item.domain not in {"sensor", "binary_sensor"}:
+            continue
+        grant = rt.db.grants[item.entity_id]
+        if (
+            role != "availability"
+            and item.kind
+            and item.kind not in roles
+            and grant.role not in roles
+            and not ("ventilation" in roles or item.kind == "enum")
+        ):
+            continue
+        if floors and item.floor not in floors:
+            continue
+        if areas and item.area and item.area not in areas and not grant.room:
+            continue
+        state = rt.hass.states.get(item.entity_id)
+        info = description(item, grant, state)
+        if role != "availability" and info.role not in roles:
+            continue
+        area, names, source_site, all_names = tags(item, known, grant)
+        requested_site = site or (source_site if contains(text, source_site) else "")
+        if (
+            source_site
+            and source_site != requested_site
+            and not (HOME.search(source_site) or contains(source_site, rt.hass.config.location_name))
+        ):
+            continue
+        if requested_site and source_site != requested_site:
+            continue
+        if role != "availability" and info.conflict:
+            conflicts = True
+            continue
+        if (
+            role not in {"ventilation", "availability"}
+            and info.form != "current"
+            and not (info.form == "equipment" and TECHNICAL.search(text))
+        ):
+            continue
+        if (
+            areas
+            and area not in areas
+            or location_term
+            and not (contains(all_names, location_term) or contains(item.floor, location_term))
+        ):
+            continue
+        if (
+            outdoor
+            and not OUTDOOR.search(all_names)
+            or not outdoor
+            and role in {"temperature", "humidity", "carbon_dioxide", "air_quality"}
+            and OUTDOOR.search(all_names)
+        ):
+            continue
+        if (
+            device_words
+            and not (areas or home)
+            and not any(t in text for t in ("co2", "temperatur", "luftfeucht"))
+            and not any(contains(names, token) for token in device_words)
+            and not (device_words & {"handy", "phone"} and item.platform == "mobile_app")
+        ):
+            continue
+        if (
+            history
+            and re.search(r"einspeis|erzeugung|feed in|export|production|generation", names)
+            and not re.search(r"einspeis|erzeug|export|production|generation", text)
+        ):
+            continue
+        if area:
+            known_areas.add(area)
+        if role == "availability":
+            if state is not None and state.state not in BAD:
+                continue
+        priority = (
+            4 * bool(grant.role) + 2 * bool(area or HOME.search(all_names)) + bool(info.source == "ha")
+        )
+        pool.append(Source(item, area, names, priority, info.role))
+        if len(pool) > 128:
+            trace(rt, "clarify", role, scope, len(pool))
+            sess.pending = {"type": "location", "role": role}
+            return msg.reply("narrow_sources", ask=True)
+    if device_words and role not in {"availability"}:
+        matched = [
+            r
+            for r in pool
+            if any(contains(r.names, token) for token in device_words)
+            or device_words & {"handy", "phone"}
+            and r.item.platform == "mobile_app"
+        ]
+        if (
+            matched
+            or not (areas or home)
+            and not any(t in text for t in ("co2", "temperatur", "luftfeucht"))
+        ):
+            pool = matched
+    trace(rt, "history" if history else "comparison" if compare else "measurement", role, scope, len(pool))
+    if role == "data_size" and re.search(r"frei|free|available|verfuegbar", text):
+        pool = [row for row in pool if re.search(r"frei|free|available|verfuegbar", row.names)]
+    if role == "data_rate" and re.search(r"download|upload", text):
+        pool = [row for row in pool if ("download" if "download" in text else "upload") in row.names]
+    if role == "availability":
+        for item, *_ in pool:
+            require(rt, actor, item)
+        return msg.reply(
+            "availability_list",
+            names=", ".join(r.item.name for r in pool[:MAX_SPOKEN]) or msg.say("none_matched"),
+            count=len(pool),
+        )
+    if not pool:
+        if conflicts:
+            raise Rejected("unit")
+        # Only the owner can administer grants. Use registry metadata here, never a blocked state.
+        if actor.owner and not (site or outdoor or location_term or device_words):
+            async for item in search_items(rt.catalog.items.values()):
+                if (
+                    item.kind in roles
+                    and not item.restricted
+                    and not item.excluded
+                    and item.entity_id not in rt.db.grants
+                    and (not areas or item.area in areas)
+                    and (not floors or item.floor in floors)
+                    and not alternate_site(words(item.name + " " + item.area))
+                    and not any(SITE_LABEL.match(label) for label in item.labels)
+                ):
+                    raise Rejected("read_grant_missing")
+        raise Rejected("no_sensor")
+    if history and 1 < len(pool) <= 8:
+        sess.pending = {
+            "type": "meter",
+            "text": "yesterday" if re.search(r"gestern|yesterday", text) else "today",
+            "ids": tuple((row.item.entity_id, row.item.identity) for row in pool),
+        }
+        return msg.reply("choose", ask=True, names=", ".join(r.item.name for r in pool))
+    if history:
+        return await energy_history(rt, actor, msg, [r.item for r in pool], text)
+    rows, skipped = await read_rows(rt, actor, msg, pool, text)
+    if not rows:
+        if not skipped and role in BINARY:
+            return msg.reply("none_active")
+        raise Rejected("unavailable")
+    result = representatives(rows, role, home, compare)
+    if compare:
+        try:
+            line, focus, selected = comparison_reply(
+                msg, role, text, result, difference, skipped, known_areas
+            )
+        except Rejected as err:
+            if err.key != "compare_two":
+                raise
+            sess.kind, sess.role, sess.measurement = "read", role, previous
+            return msg.reply("compare_two", ask=True)
+    else:
+        line, focus, selected = value_reply(rt, msg, text, role, result, skipped)
+    if skipped:
+        line += " " + msg.say("missing_rooms", names=", ".join(sorted(skipped)[:MAX_SPOKEN]))
+    sess.kind, sess.role = "read", role
+    sess.ids = tuple((i.entity_id, i.identity) for i in selected[:MAX_SPOKEN])
+    sess.measurement = context(selected, role, focus, previous)
+    return Reply(line)

@@ -38,6 +38,7 @@ class Turn:
     reason: str = ""
     finished: bool = False
     model_calls: int = 0
+    decision: tuple = ()
     actor: object = None
     language: str = "de"
     task: asyncio.Task | None = None
@@ -164,6 +165,10 @@ class Runtime:
         await self.hass.services.async_call(
             "script", "turn_on", {"entity_id": item.entity_id}, blocking=True, context=actor.context
         )
+
+    def note(self, intent, role="", scope="", count=0):
+        if (turn := _CURRENT_TURN.get()) and self.settings["diagnostic_trace"]:
+            turn.decision = (intent, role, scope, count)
 
     def mark_model_call(self):
         if turn := _CURRENT_TURN.get():
@@ -383,6 +388,8 @@ class Runtime:
                         monotonic(),
                         {
                             "sequence": self.trace_sequence,
+                            **dict(zip(("intent", "metric", "scope", "candidates"), turn.decision)),
+                            "path": "model" if turn.model_calls else "local",
                             "result": outcome,
                             "model_calls": turn.model_calls,
                             "duration_ms": self.last_ms,

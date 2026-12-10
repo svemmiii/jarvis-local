@@ -1,5 +1,5 @@
 /* Native Home Assistant panel. All permission previews and commits are checked server-side. */
-const facets = ["area", "device", "platform", "domain", "kind", "labels", "assist", "rights"];
+const facets = ["area", "device", "platform", "domain", "kind", "labels", "assist", "rights", "assignment"];
 const element = (tag, text) => {
   const instance = document.createElement(tag);
   if (text !== undefined) instance.textContent = text;
@@ -24,7 +24,7 @@ function select(options) {
   return control;
 }
 const css = `
-:host{display:block;color:var(--primary-text-color);font:inherit}
+:host{display:block;min-width:0;max-width:100%;overflow-x:hidden;color:var(--primary-text-color);font:inherit}
 main{max-width:1180px;margin:auto;padding:16px;box-sizing:border-box}
 h1{font-size:1.55rem;margin:0 0 16px}
 section,nav{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:12px 0}
@@ -34,7 +34,7 @@ input,select,button{box-sizing:border-box;max-width:100%;font:inherit;color:inhe
 button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
 input[type=search]{width:min(360px,78vw)}
 input[type=checkbox]{accent-color:var(--primary-color)}
-.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;font-size:.9rem}
+.scroll{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}.scroll:focus{outline:2px solid var(--primary-color)} details{margin:12px 0} pre{white-space:pre-wrap;overflow-wrap:anywhere} @media(max-width:600px){main{padding:10px} td,th{padding:5px}.scroll table{min-width:640px} nav{align-items:center}}table{border-collapse:collapse;width:100%;font-size:.9rem}
 td,th{text-align:start;padding:7px;border-bottom:1px solid var(--divider-color,#ddd)}
 small{display:block;color:var(--secondary-text-color)}
 dialog{max-width:min(540px,85vw);overflow-wrap:anywhere;color:inherit;background:var(--card-background-color,#fff)}
@@ -87,6 +87,8 @@ class JarvisRights extends HTMLElement {
     this.rows = data.items;
     this.stats = data.stats;
     this.styleDefaults = data.style;
+    this.traceEnabled = !!data.trace_enabled;
+    this.roles = data.roles || [];
     const available = new Set(this.rows.map((row) => row.id));
     this.selected = new Set([...this.selected].filter((id) => available.has(id)));
     this.build();
@@ -109,6 +111,7 @@ class JarvisRights extends HTMLElement {
     for (const key of facets) {
       let options;
       if (key === "rights") options = [0, 1, 2].map((n) => [String(n), t["level" + n]]);
+      else if (key === "assignment") options = ["assigned","unknown","conflict"].map(v => [v,t["assignment_"+v]]);
       else if (key === "assist")
         options = [
           ["true", t.yes],
@@ -174,9 +177,7 @@ class JarvisRights extends HTMLElement {
     field(edit, t.mode, this.mode);
     this.rolePicker = select([
       ["", t.auto],
-      ...Object.keys(t)
-        .filter((k) => k.startsWith("role_") && k !== "role_action")
-        .map((k) => [k.slice(5), t[k]]),
+      ...[...new Set([...Object.keys(t).filter(k => k.startsWith("role_") && k !== "role_action").map(k => k.slice(5)), ...this.roles])].map(k => [k,this.roleName(k)]),
     ]);
     const roleField = field(edit, t.role, this.rolePicker);
     this.purposePicker = select([
@@ -223,6 +224,8 @@ class JarvisRights extends HTMLElement {
     main.append(this.count);
     this.grid = element("div");
     this.grid.className = "scroll";
+    this.grid.tabIndex = 0;
+    this.grid.setAttribute("aria-label", t.title);
     main.append(this.grid);
     this.nav = element("nav");
     main.append(this.nav);
@@ -238,10 +241,77 @@ class JarvisRights extends HTMLElement {
           ),
       ),
     );
+    const tools = element("section");
+    const toggle = button(this.traceEnabled ? t.trace_off : t.trace_on, async () => {
+      try {
+        const res = await this.call("trace", {enabled: !this.traceEnabled});
+        this.traceEnabled = res.enabled;
+        toggle.textContent = res.enabled ? t.trace_off : t.trace_on;
+        await update();
+      } catch { this.warn(); }
+    });
+    const trace = element("pre");
+    const draw = () => {
+      trace.textContent = (this.stats.diagnostic_trace || []).map(x =>
+        [x.sequence, t["decision_"+x.intent] || x.intent, x.metric ? this.roleName(x.metric) : "", t["scope_"+x.scope] || x.scope, x.candidates == null ? "" : x.candidates+" "+t.sources, t["result_"+x.result] || x.result, x.duration_ms+" ms", x.model_calls+" "+t.calls].filter(v=>v!=="").join(" · ")
+      ).join("\n") || t.empty_trace;
+    };
+    const update = async () => {
+      const result = await this.call("diagnosis");
+      this.stats = result.stats;
+      draw();
+    };
+    draw();
+    tools.append(toggle, button(t.refresh, () => update().catch(() => this.warn())), button(t.export_trace, async () => {
+      try {
+        await update();
+        const data = {version:this.stats.version, diagnostic_trace:this.stats.diagnostic_trace || []};
+        const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+        const link = element("a");
+        link.href = url;
+        link.download = "jarvis-local-diagnose.json";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch { this.warn(); }
+    }));
+    diag.append(tools,trace);
     main.append(diag);
     if (this.styleDefaults) this.styleSection(main);
     this.table();
     if (this.stats.index_over_limit) this.feedback.textContent = t.indexlimit;
+  }
+  roleName(role) {
+    return this.t["role_"+role] || this.ha.localize?.("component.sensor.entity_component."+role+".name") || role.replaceAll("_"," ");
+  }
+  showDetails(row) {
+    const t = this.t, d = element("dialog"), close = () => d.close();
+    d.append(element("h2",row.name), element("small",row.id));
+    const details = [row.domain,row.platform,row.device,row.floor,row.kind,row.unit,row.form && (t["form_"+row.form] || row.form)].filter(Boolean);
+    d.append(element("p",details.join(" · ")));
+    if (row.needs_review) d.append(element("p",t.review));
+    const fields = element("section");
+    for (const [key,label,value] of [["alias",t.alias,row.custom_alias],["room",t.area,row.custom_room]]) {
+      const input = element("input");
+      input.maxLength = 64;
+      input.value = value || "";
+      input.placeholder = t.auto;
+      input.disabled = !row.level;
+      field(fields,label,input);
+      const save = button(t.save, async () => {
+        try {
+          await this.call("mapping", {entity:row.id,identity:row.identity,field:key,value:input.value});
+          d.close();
+          await this.refresh();
+        } catch { note.textContent = t.error; }
+      });
+      save.disabled = !row.level;
+      fields.append(save);
+    }
+    const note = element("output");
+    d.append(fields,element("small",t.clear_mapping),note,button(t.close_details,close));
+    this.shadowRoot.append(d);
+    d.addEventListener("close",()=>d.remove(),{once:true});
+    d.showModal();
   }
   styleSection(main) {
     const t = this.t;
@@ -308,7 +378,7 @@ class JarvisRights extends HTMLElement {
       .filter(
         (r) =>
           (!needle ||
-            [r.id, r.name, ...(r.aliases || [])].some((x) => x.toLocaleLowerCase().includes(needle))) &&
+            [r.id, r.name, r.custom_alias || "", ...(r.aliases || [])].some((x) => x.toLocaleLowerCase().includes(needle))) &&
           facets.every(
             (k) =>
               !this.filters[k] ||
@@ -378,12 +448,12 @@ class JarvisRights extends HTMLElement {
       };
       tr.insertCell().append(box);
       const cell = tr.insertCell();
-      cell.append(element("strong", r.name), element("small", r.id));
+      cell.append(button(r.name, () => this.showDetails(r)), element("small", r.id));
       for (const info of [
-        r.area,
+        r.custom_room ? r.area + " · " + t.manual : r.area || t.assignment_unknown,
         t["level" + r.level] + (r.bulk ? "" : " · " + t.restricted),
         t["level" + r.shared],
-        r.role ? t["role_" + r.role] + " · " + r.ttl + " min" : "—",
+        r.role ? this.roleName(r.role) + " · " + t.manual + " · " + r.ttl + " min" : r.inferred_role ? this.roleName(r.inferred_role) + " · " + t.auto : r.form && r.form !== "current" ? t["form_" + r.form] : "—",
         r.assist ? t.yes : t.no,
       ])
         tr.insertCell().textContent = info;

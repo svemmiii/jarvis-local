@@ -6,11 +6,17 @@ Im gemounteten Konfigurationsverzeichnis des Home-Assistant-Containers liegt die
 
 Nach Veröffentlichung eines passenden GitHub-Repositorys lässt es sich unter **Einstellungen → Marketplace** als benutzerdefiniertes Repository vom Typ **Integration** hinzufügen. Dort die tatsächliche Repository-URL einsetzen. Das ZIP enthält Quellcode, Tests und Arbeitsunterlagen. Für die manuelle HA-Installation genügt der Domainordner. Die Aufnahme in den öffentlichen Katalog und der GitHub-Release stehen aus. [Offizielle Marketplace-Anleitung](https://www.home-assistant.io/integrations/marketplace/)
 
+## Update von v0.1.0
+
+Den Integrationsordner aktualisieren und Home Assistant neu starten. Vorhandene Freigaben, Konfiguration und aktive Erinnerungen werden weiterverwendet. Unter **Geräte & Dienste → JARVIS Local → Zahnrad** stehen KI, Sprache, Persönlichkeit, Profile und Sprachgeräte.
+
 ## Geräte und Quellen freigeben
+
+Durch Antippen des Entitätsnamens öffnet sich die Detailansicht. Eine eigene Bezeichnung und ein korrigierter Raum lassen sich pro Entität speichern. Ein leeres Feld stellt die automatische Auswahl wieder her. Über den Filter **Zuordnung** sind unbekannte und widersprüchliche Einträge auffindbar. Für getrennte Standorte kann ein HA-Label wie `Standort: Ferienwohnung` an einem Gerät oder Bereich hängen. Unter **Diagnose** lässt sich der Puffer einschalten, aktualisieren und als JSON herunterladen.
 
 Die Seitenleiste **JARVIS Local** ist für HA-Administratoren sichtbar. Die Liste bietet Filter für Raum, Gerät, Integration, Domain, Geräteklasse, Label, Assist und JARVIS-Rechte. Mehrere Einträge auswählen oder alle gefilterten Treffer übernehmen, Änderung wählen, Vorschau ansehen, bestätigen. „Alle lesen“ und der Assist-Import gelten für die bei der Bestätigung geprüfte Auswahl. Später hinzugefügte Geräte brauchen eine eigene Freigabe.
 
-Für eine Lampe die physische Last prüfen und manuelle Steuerung ausdrücklich bestätigen. Bei einem Schalter oder Lüfter zusätzlich den tatsächlichen Verwendungszweck angeben. Ältere unklassifizierte Steuerfreigaben für Schalter und Lüfter müssen neu bestätigt werden. Persönliche Quellen wie Tracker oder Aufgabenlisten einzeln auswählen und zuerst Lesen erlauben. Danach über „Sensorrolle ändern“ die Bedeutung und die Frist in Minuten festlegen. Je Raum bevorzugt eine Temperatur- und CO₂-Quelle zuordnen. Mehrere gleichwertige Sensoren können eine Rückfrage erfordern. Für die Vergleichsfunktion braucht ein Sensor einen HA-Bereich an der Entität oder am Gerät. Diagnostik- und Konfigurationsentitäten bleiben von der üblichen Bedienung ausgeschlossen.
+Für eine Lampe die physische Last prüfen und manuelle Steuerung ausdrücklich bestätigen. Bei einem Schalter oder Lüfter zusätzlich den tatsächlichen Verwendungszweck angeben. Ältere unklassifizierte Steuerfreigaben für Schalter und Lüfter müssen neu bestätigt werden. Persönliche Quellen wie Tracker oder Aufgabenlisten einzeln auswählen und zuerst Lesen erlauben. Danach über „Sensorrolle ändern“ die Bedeutung und die Frist in Minuten festlegen. Geräteklasse, Einheit, Name und Gerätemetadaten reichen in vielen Fällen für die automatische Auswahl. Für einen Raumvergleich braucht JARVIS einen eindeutigen Raumbezug. Er kann aus dem HA-Bereich, dem Gerät, einer eindeutigen Namenszuordnung oder einer bestätigten Korrektur stammen. Diagnostik- und Konfigurationsentitäten bleiben von der üblichen Bedienung ausgeschlossen.
 
 ## Gemeinsames Sprachgerät
 

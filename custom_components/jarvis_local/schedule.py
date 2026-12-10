@@ -14,7 +14,7 @@ from .const import MAX_JOBS
 from .delivery import _speaker, _subject_ok, authorized_scope, deliver, destinations, room_group
 from .durations import TIME_CAP, seconds
 from .intents import BLOCK, strip_address
-from .model import Rejected, words
+from .model import Rejected, original_label, words
 
 ACTIVE = {"active", "arrival", "paused"}
 OP = {
@@ -121,6 +121,12 @@ def new_timer(raw, s, now, language="de"):
     if (
         bare == before
         and not bare.startswith("timer ")
+        and not (
+            language == "en"
+            and re.fullmatch(
+                r"(?!cancel |delete |stop |pause |extend |shorten |resume )[a-z]+ timer for", bare
+            )
+        )
         and not re.match(r"^(?:(?:hey )?jarvis[, ]+|bitte |please )*[\w]+[-‐‑]timer\b", raw.strip(), re.I)
     ):
         raise Rejected("unsupported")
@@ -517,6 +523,7 @@ class Scheduler:
                 raise Rejected("capacity")
             if kind == "timer":
                 name, due, status = new_timer(raw, s, time(), msg.lang)
+                name = original_label(raw, name)
             else:
                 name, due, status = new_reminder(raw, s, get_default_time_zone(), time(), msg.lang)
                 if status == "arrival" and not rt.settings.get("presence_enabled"):
