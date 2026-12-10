@@ -55,6 +55,9 @@ async function main() {
           device: "Device " + i,
           area: i < 200 ? "Flur" : "Küche",
           kind: i % 2 ? "" : "temperature",
+          inferred_role: i % 2 ? "" : "temperature",
+          assignment: i === 100 ? "conflict" : "assigned",
+          identity: "fixture-"+i,
           platform: "fixture",
           domain,
           labels: i % 4 ? "" : "Markiert",
@@ -79,6 +82,8 @@ async function main() {
               style,
               stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.1",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
             const subset =
@@ -168,6 +173,20 @@ async function main() {
       node.hass = { ...node.ha, language: "en" };
     });
     await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
+    await panel.getByLabel("Assignment", {exact:true}).selectOption("conflict");
+    await panel.getByLabel("Area", {exact:true}).selectOption("");
+    await panel.getByLabel("Domain", {exact:true}).selectOption("");
+    await panel.locator("input[type=search]").fill("");
+    assert.equal(await panel.locator("tbody tr").count(), 1);
+    await panel.getByRole("button",{name:"Fixture 100",exact:true}).click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+    assert.ok(await panel.locator(".scroll").evaluate(el=>el.scrollWidth>el.clientWidth));
+    await panel.locator("details summary").first().click();
+    await panel.getByRole("button",{name:"Enable trace"}).click();
+    await panel.getByText(/1 sources.+Answered locally/).waitFor();
+    const download = page.waitForEvent("download");
+    await panel.getByRole("button",{name:"Download diagnostic JSON"}).click();
+    assert.equal((await download).suggestedFilename(),"jarvis-local-diagnose.json");
     assert.deepEqual(pageErrors, []);
     console.log(
       "Passed: Chromium " +

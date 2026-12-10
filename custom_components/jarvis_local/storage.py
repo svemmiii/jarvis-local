@@ -71,7 +71,11 @@ def shape(value, required, optional=()):
 def read_grant(key, raw):
     valid(
         text(key, 255, ENTITY)
-        and shape(raw, {"identity", "level", "shared", "role", "fresh_minutes"}, {"purpose"})
+        and shape(
+            raw,
+            {"identity", "level", "shared", "role", "fresh_minutes"},
+            {"purpose", "alias", "room", "evidence"},
+        )
     )
     level, shared = raw["level"], raw["shared"]
     valid(type(level) is int and type(shared) is int and 0 <= shared <= level <= 2)
@@ -91,7 +95,16 @@ def read_grant(key, raw):
         elif domain in ("fan", "switch"):
             level, shared = 1, min(shared, 1)
     valid(purpose in PURPOSES.get(domain, ()) if level == 2 else purpose == "")
-    return Grant(raw["identity"], level, shared, raw["role"], raw["fresh_minutes"], purpose)
+    alias, room, proof = (raw.get(k, "") for k in ("alias", "room", "evidence"))
+    valid(
+        all(isinstance(v, str) and len(v) <= 64 for v in (alias, room))
+        and isinstance(proof, str)
+        and (bool(alias or room) == bool(proof))
+        and (not proof or text(proof, 64, DIGEST))
+    )
+    return Grant(
+        raw["identity"], level, shared, raw["role"], raw["fresh_minutes"], purpose, alias, room, proof
+    )
 
 
 def validate_job(key, j):
@@ -304,7 +317,14 @@ class Database:
                 allowed_log = permitted_log(new_log, new_grants)
                 data = {
                     "revision": revision,
-                    "grants": {k: asdict(v) for k, v in new_grants.items()},
+                    "grants": {
+                        k: {
+                            field: value
+                            for field, value in asdict(v).items()
+                            if value or field not in {"alias", "room", "evidence"}
+                        }
+                        for k, v in new_grants.items()
+                    },
                     "jobs": new_jobs,
                     "override": new_override,
                     "presence_log": allowed_log,

@@ -24,11 +24,12 @@ class Session:
     voice_until: float = 0
     pair: tuple = ()
     from_peer: bool = False
+    measurement: tuple = ()
     pending: dict = field(default_factory=dict)
     active: asyncio.Task | None = None
 
     def reset(self):
-        self.pair, self.from_peer = (), False
+        self.pair, self.from_peer, self.measurement = (), False, ()
         self.kind, self.ids, self.action, self.role, self.pending = "", (), "", "", {}
 
 
@@ -84,6 +85,7 @@ class Dialogs:
             source.action,
             source.role,
         )
+        target.measurement = source.measurement
         target.pair, target.from_peer = source.pair, True
         source.reset()
 

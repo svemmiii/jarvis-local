@@ -39,13 +39,25 @@ def test_archive_rejects_mismatches(tmp_path, issue):
         check_archive(files, target)
 
 
-@pytest.mark.parametrize("issue", ["semver", "const", "keys", "placeholders"])
+@pytest.mark.parametrize(
+    "issue", ["semver", "const", "keys", "placeholders", "root_license", "shipped_license", "notice"]
+)
 def test_source_rejects_inconsistent_contracts(tmp_path, issue):
     for name, source in source_files(ROOT).items():
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
     component = tmp_path / "custom_components/jarvis_local"
+    if issue in {"root_license", "shipped_license", "notice"}:
+        path = {
+            "root_license": tmp_path / "LICENSE",
+            "shipped_license": component / "LICENSE",
+            "notice": component / "NOTICE",
+        }[issue]
+        path.write_text("changed")
+        with pytest.raises(ValueError, match="PolyForm"):
+            source_files(tmp_path)
+        return
     if issue in {"semver", "const"}:
         path = component / "manifest.json"
         data = json.loads(path.read_text())

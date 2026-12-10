@@ -79,14 +79,14 @@ async def test_exact_baguette_dialog_through_assist(installed):
     reply, cid = await say(hass, entry, user.id, "Stelle einen Timer für mein Baguette für 7 Minuten")
     assert "gespeichert" in reply
     key, job = next(iter(rt.db.jobs.items()))
-    assert job["name"] == "baguette" and abs(job["due"] - job["created"] - 420) < 1
+    assert job["name"] == "Baguette" and abs(job["due"] - job["created"] - 420) < 1
     await say(hass, entry, user.id, "Stelle einen Reis-Timer für zwanzig Minuten.", cid)
     reply, cid = await say(hass, entry, user.id, "Wie lange braucht mein Baguette noch?", cid)
-    assert "baguette" in reply and "420" in reply
+    assert "Baguette" in reply and "420" in reply
     reply, cid = await say(hass, entry, user.id, "Verlängere ihn um zwei Minuten.", cid)
     assert "aktualisiert" in reply and abs(rt.db.jobs[key]["due"] - job["due"] - 120) < 1
     reply, cid = await say(hass, entry, user.id, "Mach den Timer aus, JARVIS.", cid)
-    assert "aktualisiert" in reply and [j["name"] for j in rt.db.jobs.values()] == ["reis"]
+    assert "aktualisiert" in reply and [j["name"] for j in rt.db.jobs.values()] == ["Reis"]
     assert rt.provider.calls == 0
 
 
@@ -161,7 +161,7 @@ async def test_room_scope_timer_and_followup_limits(installed, monkeypatch):
         assert await deliver(rt, key, {**job, "created": time() - age}) == "submitted"
         assert heard[-1][0] == route
         if route == "assist_satellite":
-            assert heard[-1][1]["entity_id"] == a and "baguette" not in heard[-1][1]["message"]
+            assert heard[-1][1]["entity_id"] == a and "baguette" not in heard[-1][1]["message"].casefold()
     for k in range(10):
         ans = await converse(
             hass, entry, guest.id, "Hey JARVIS", device=db, sat=b, cid=ans.conversation_id if k else None

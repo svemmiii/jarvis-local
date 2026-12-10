@@ -15,7 +15,9 @@ from homeassistant.core import callback
 from .access import PURPOSES, edited_grant
 from .const import DOMAIN, MAX_INDEX, PANEL, ROLES
 from .messages import Messages
+from .metadata import display
 from .model import Rejected
+from .panel_tools import list_rows, ws_diagnosis, ws_mapping, ws_trace
 from .personality import STYLE_KEYS, style_preview
 
 MODES = (
@@ -48,14 +50,15 @@ def active(hass):
     raise Rejected("offline")
 
 
-def describe(rt, item):
+def describe(rt, item, known=None):
     g = rt.db.grants.get(item.entity_id)
     valid = g and g.identity == item.identity
     return {
         "id": item.entity_id,
+        "identity": item.identity,
         "name": item.name,
         "aliases": item.aliases,
-        "area": item.area,
+        **display(rt, item, g, known),
         "device": item.device,
         "platform": item.platform,
         "domain": item.domain,
@@ -75,15 +78,17 @@ def describe(rt, item):
 
 @ws.websocket_command({vol.Required("type"): DOMAIN + "/list"})
 @ws.require_admin
-@callback
-def ws_list(hass, conn, msg):
+@ws.async_response
+async def ws_list(hass, conn, msg):
     try:
         rt = active(hass)
         conn.send_result(
             msg["id"],
             {
-                "items": [describe(rt, i) for i in rt.catalog.items.values()],
+                "items": await list_rows(rt, describe),
                 "stats": rt.report(),
+                "trace_enabled": rt.settings["diagnostic_trace"],
+                "roles": ROLES,
                 "style": {k: rt.settings[k] for k in STYLE_KEYS if k in rt.settings},
                 "limits": {"index": MAX_INDEX, "sessions": 32, "job_bytes": 8_000_000},
             },
@@ -259,7 +264,7 @@ async def setup_admin(hass):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/jarvis_local_assets", str(Path(__file__).parent / "www"), False)]
     )
-    for handler in (ws_list, ws_preview, ws_commit, ws_style_preview):
+    for handler in (ws_list, ws_preview, ws_commit, ws_style_preview, ws_trace, ws_mapping, ws_diagnosis):
         ws.async_register_command(hass, handler)
 
 
@@ -272,7 +277,6 @@ async def add_panel(hass):
         sidebar_icon="mdi:account-key",
         module_url="/jarvis_local_assets/rights.js",
         require_admin=True,
-        config_panel_domain=DOMAIN,
     )
 
 

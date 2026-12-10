@@ -9,12 +9,15 @@ from datetime import datetime, timedelta, timezone
 from math import isfinite
 from time import time
 
+from homeassistant.components.sensor import DEVICE_CLASS_UNITS
+from homeassistant.components.sensor.const import UNIT_CONVERTERS
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.dt import get_default_time_zone
 
 from .access import permitted, require
 from .bindings import bound
 from .intents import search_items
+from .metadata import NORMAL_UNIT, NUMERIC
 from .model import Rejected, Reply, words
 from .presence_sources import measurement
 
@@ -49,7 +52,7 @@ def matching_role(rt, item, role):
         return explicit == role
     if role == "weather":
         return item.domain == "weather"
-    if item.domain != "sensor" or role not in UNITS or role != item.kind or not item.area:
+    if item.domain != "sensor" or role not in UNITS or role != item.kind:
         return False
     return not NON_ROOM.search(words(" ".join((item.name, item.entity_id, item.area, item.device))))
 
@@ -76,7 +79,7 @@ async def requested_areas(text, items):
     return hits
 
 
-def measure(rt, actor, item, role, now):
+def measure(rt, actor, item, role, now, *, room_temperature=True):
     require(rt, actor, item)
     state = rt.hass.states.get(item.entity_id)
     if state is None or (value := numeric(state.state)) is None:
@@ -92,13 +95,18 @@ def measure(rt, actor, item, role, now):
             value -= 273.15
         elif unit != "°C":
             raise Rejected("unit")
-        if not -10 <= value <= 55:
+        if value < -273.15 or room_temperature and not -10 <= value <= 55:
             raise Rejected("implausible")
-    elif role == "power" and unit == "kW":
-        value *= 1000
-    elif unit.casefold() != UNITS[role].casefold():
-        raise Rejected("unit")
-    if (role == "humidity" and not 0 <= value <= 100) or (
+    else:
+        if (unit or None) not in DEVICE_CLASS_UNITS.get(role, ()):
+            raise Rejected("unit")
+        target = NORMAL_UNIT.get(role, unit)
+        if target != unit:
+            converter = UNIT_CONVERTERS.get(role)
+            if not converter or unit not in converter.VALID_UNITS:
+                raise Rejected("unit")
+            value = converter.convert(value, unit, target)
+    if (role in {"humidity", "battery"} and not 0 <= value <= 100) or (
         role == "carbon_dioxide" and not 0 < value <= 100000
     ):
         raise Rejected("implausible")
@@ -106,14 +114,14 @@ def measure(rt, actor, item, role, now):
     age = (now - ts).total_seconds()
     return Sample(
         value,
-        UNITS[role],
+        NORMAL_UNIT.get(role, unit),
         ts,
         age < -60 or age > 60 * rt.db.grants[item.entity_id].fresh_minutes,
     )
 
 
 def reading(rt, actor, msg, item, role):
-    if role not in UNITS:
+    if role not in NUMERIC:
         require(rt, actor, item)
         state = rt.hass.states.get(item.entity_id)
         if not state or state.state.casefold() in BAD:

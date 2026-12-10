@@ -12,6 +12,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
 
 from .const import DOMAIN, MAX_INDEX
@@ -130,6 +131,7 @@ class Catalog:
         device = dr.async_get(self.hass).async_get(entry.device_id) if entry.device_id else None
         area_id = entry.area_id or (dr.async_get_effective_area_id(self.hass, device) if device else None)
         area = ar.async_get(self.hass).async_get_area(area_id) if area_id else None
+        floor = fr.async_get(self.hass).async_get_floor(area.floor_id) if area and area.floor_id else None
         domain = entity_id.partition(".")[0]
         device_name = (device.name_by_user or device.name or "") if device else ""
         name = (
@@ -179,6 +181,8 @@ class Catalog:
             private,
             bool(entry.disabled_by or (device and device.disabled_by)),
             bool(exposure and exposure.async_get_should_expose("conversation", entity_id)),
+            floor.name if floor else "",
+            entry.device_id or "",
         )
 
     @callback
@@ -208,8 +212,14 @@ class Catalog:
         try:
             entries = er.async_get(self.hass).entities
             previous_limit = self.over_limit
-            self.over_limit = len(entries) > MAX_INDEX
-            ids = tuple(islice(entries, MAX_INDEX)) if not self.over_limit else ()
+            # The limit applies to indexable entities. JARVIS's own diagnostics
+            # never enter the catalog. Stop scanning as soon as the limit is exceeded.
+            ids = tuple(
+                islice((eid for eid, row in entries.items() if row.platform != DOMAIN), MAX_INDEX + 1)
+            )
+            self.over_limit = len(ids) > MAX_INDEX
+            if self.over_limit:
+                ids = ()
             result = {}
             for i, entity_id in enumerate(ids):
                 if i and i % 64 == 0:
@@ -236,6 +246,7 @@ class Catalog:
             er.EVENT_ENTITY_REGISTRY_UPDATED,
             dr.EVENT_DEVICE_REGISTRY_UPDATED,
             ar.EVENT_AREA_REGISTRY_UPDATED,
+            fr.EVENT_FLOOR_REGISTRY_UPDATED,
             lr.EVENT_LABEL_REGISTRY_UPDATED,
         ):
             self._unsubs.append(self.hass.bus.async_listen(event, self.changed))

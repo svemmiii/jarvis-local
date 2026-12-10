@@ -2,6 +2,7 @@
 
 import argparse
 import ast
+import hashlib
 import json
 import re
 import stat
@@ -69,6 +70,15 @@ def source_files(root):
         if name not in sources or sources[name].is_symlink() or not sources[name].is_file():
             raise ValueError(f"Missing required file: {name}")
     component = root / COMPONENT
+    # SHA-256 of whitespace-normalized upstream PolyForm-Noncommercial-1.0.0.md
+    # https://github.com/polyformproject/polyform-licenses/tree/1.0.0
+    reference = "5a8c01b594ed382352228ff35852cfd03575600027949beceff63c6c10dd3677"
+    for license_path in (root / "LICENSE", component / "LICENSE"):
+        terms = " ".join(license_path.read_text(encoding="utf-8").split()).encode()
+        if hashlib.sha256(terms).hexdigest() != reference:
+            raise ValueError(f"PolyForm Noncommercial 1.0.0 text differs: {license_path}")
+    if not (component / "NOTICE").read_text(encoding="utf-8").startswith("Required Notice: Copyright"):
+        raise ValueError("Missing required PolyForm copyright notice")
     manifest = json.loads((component / "manifest.json").read_text(encoding="utf-8"))
     metadata = json.loads((root / "hacs.json").read_text(encoding="utf-8"))
     version = manifest.get("version")

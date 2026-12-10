@@ -21,6 +21,20 @@ def words(text: str) -> str:
     return norm(text).replace("_", " ").strip(" .")
 
 
+def original_label(raw, normalized):
+    """Recover a parsed label's spelling without interpreting any new tokens."""
+    width = len(normalized.split())
+    if not width:
+        return normalized
+    for part in re.findall(r"[\w]+(?:[- ][\w]+)*", raw):
+        tokens = list(re.finditer(r"[\w]+", part))
+        for start in range(len(tokens) - width + 1):
+            phrase = part[tokens[start].start() : tokens[start + width - 1].end()]
+            if words(phrase) == normalized:
+                return phrase
+    return normalized
+
+
 @dataclass(frozen=True, slots=True)
 class Item:
     entity_id: str
@@ -37,6 +51,9 @@ class Item:
     restricted: bool = False
     excluded: bool = False
     exposed: bool = field(default=False, compare=False)
+
+    floor: str = ""
+    device_id: str = ""
 
     @property
     def domain(self):
@@ -83,6 +100,9 @@ class Grant:
     role: str = ""
     fresh_minutes: int = 30
     purpose: str = ""
+    alias: str = ""
+    room: str = ""
+    evidence: str = ""
 
 
 @dataclass(frozen=True, slots=True)

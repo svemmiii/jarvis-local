@@ -2,7 +2,7 @@
 
 Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im selben Gespräch schaltet „Und jetzt wieder aus“ genau die Geräte aus, deren Einschalten JARVIS zuvor bestätigt hat. Dafür braucht er weder ein Sprachmodell noch einen zusätzlichen Container.
 
-**v0.1.0 · für Testinstallationen ab Home Assistant 2026.11.0.** Die Softwaretests, gemessenen Antwortzeiten und offenen Hardwareprüfungen stehen im [Testbericht](docs/TESTBERICHT.md).
+**v0.1.1 · für Testinstallationen ab Home Assistant 2026.11.0.** Die Softwaretests, gemessenen Antwortzeiten und offenen Hardwareprüfungen stehen im [Testbericht](docs/TESTBERICHT-v0.1.1.md).
 
 ## Erste Schritte
 
@@ -12,7 +12,9 @@ Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im
 4. Eine eigene deutschsprachige Assist-Pipeline anlegen, den Agenten auswählen und **Lokale Behandlung bevorzugen** dort ausschalten. Vorhandenes STT und TTS lassen sich weiterverwenden.
 5. Als HA-Eigentümer im Assist-Textchat „Schalte das Licht im Flur an“ schreiben. **Flur** durch einen tatsächlich zugewiesenen Bereich ersetzen. Direkt im selben Chat „Und jetzt wieder aus“ schreiben.
 
-Für eine erste Probe ohne Schaltvorgang genügt ein einzelner CO₂-Sensor im Bereich Wohnzimmer. Gib ihn zum Lesen frei und frage im Assist-Textchat „Wie hoch ist das CO₂ im Wohnzimmer?“. Für denselben Versuch am Voice PE braucht das gebundene Sprachgerät eine eigene Lesefreigabe. **[Installation, Berechtigungen und Bedienung](docs/INSTALLATION.md)**
+Für eine erste Probe genügt ein zum Lesen freigegebener CO₂-Sensor. Frage im Assist-Textchat „Wie hoch ist der CO₂-Wert meiner Wohnung?“. Ein eindeutiger Sensor kann auch ohne HA-Bereich antworten. Unter **JARVIS Local → Diagnose** lässt sich der Puffer direkt einschalten und als JSON herunterladen. Für denselben Versuch am Voice PE braucht das gebundene Sprachgerät eine eigene Lesefreigabe. **[Installation, Berechtigungen und Bedienung](docs/INSTALLATION.md)**
+
+Für ein Update von v0.1.0 den vorhandenen Integrationsordner durch `custom_components/jarvis_local` aus dem Archiv ersetzen und Home Assistant neu starten. Der vorhandene Einrichtungseintrag enthält weiterhin Profile und Optionen. Das Zahnrad unter **Geräte & Dienste** öffnet die Konfiguration. Die Seitenleiste führt zu Freigaben und Diagnose.
 
 ## Beispiele
 

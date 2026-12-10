@@ -142,6 +142,7 @@ async def test_live_style_preview_uses_fictitious_data(installed):
         assert response["success"]
         assert all(
             word in response["result"]["sample"]
-            for word in ("Captain Vega", "dir helfen", "Captain, Beispiellampe", "Dienstweg")
+            for word in ("Captain Vega", "dir helfen", "Beispiellampe", "Dienstweg")
         )
+        assert response["result"]["sample"].count("Captain") == 1
     assert before == (rt.provider.calls, rt.paid.calls, rt.rights_revision, rt.db.revision)
