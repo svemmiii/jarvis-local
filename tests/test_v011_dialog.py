@@ -237,6 +237,8 @@ async def test_extended_queries_and_statistics(installed):
         ("b2", "Tablet", "battery", "%", "85"),
         ("lightmeter", "Helligkeit Garten", "illuminance", "lx", "1200"),
         ("volts", "Netzspannung", "voltage", "V", "231"),
+        ("cpu", "CPU Thermal Temperatur", "temperature", "°C", "67.5"),
+        ("outdoor", "Außentemperatur Garten", "temperature", "°C", "-21"),
     ]
     ids = [
         create(
@@ -269,6 +271,8 @@ async def test_extended_queries_and_statistics(installed):
         ("Welche Geräte sind nicht erreichbar?", "Schreibtisch"),
         ("Wie hell ist es draußen?", "1200 lx"),
         ("Wie hoch ist die Netzspannung?", "231 V"),
+        ("Wie heiß ist meine CPU?", "67,5 °C"),
+        ("Wie kalt ist es draußen?", "-21 °C"),
     ]:
         reply, _ = await say(hass, entry, user.id, question)
         assert expected in reply, (question, reply)

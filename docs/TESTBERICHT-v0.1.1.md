@@ -17,7 +17,7 @@ Stand 10. Dezember 2026. Die Softwareabnahme lief mit Home Assistant Core 2026.1
 | Diagnose und Mobilgerät | Authentifizierte WebSocket-Tests prüfen die Adminrechte für Puffer und Zuordnungen. Chromium prüft Detailansicht, Widerspruchsfilter, JSON-Download und eine Bildschirmbreite von 390 px. Der Diagnoseexport enthält technische Entscheidungen, Quellenanzahl, Dauer und Ergebnis. |
 | Timer und Erinnerungen | Zwei benannte Timer, Verlängern, Abbrechen, Restzeit, Neuladen und Zustellwege liefen mit simulierten HA-Diensten. Die expliziten DE/EN-Zustelltests prüfen den Namen „Baguette“, die Nachrichtensprache und genau eine Benachrichtigung. |
 
-Die Suite bestand aus 470 Funktionstests plus zwei gesonderten Eventloop-Tests. Der Lasttest mit vier Registergrößen ist in den 470 enthalten. Die kombinierte Zeilen- und Zweigabdeckung lag über 92 %. Für Rechteprüfung, Freigabenpanel-Backend und Config Flow meldete Coverage jeweils 100 %.
+Die Suite bestand aus 473 Funktionstests plus zwei gesonderten Eventloop-Tests. Der Lasttest mit vier Registergrößen ist in den 473 enthalten. Die kombinierte Zeilen- und Zweigabdeckung lag über 92 %. Für Rechteprüfung, Freigabenpanel-Backend und Config Flow meldete Coverage jeweils 100 %.
 
 ## Lastmessung über den Assist-Einstieg
 
@@ -41,6 +41,10 @@ Der eigene persistente Speicher umfasste bei allen vier Stufen 20.223 Bytes. Es 
 5. Für die 72-Stunden-Abnahme Start, Ende, HA-Version, Freigabenanzahl und Neustarts protokollieren. Mit identischer Referenzlast den zusätzlichen RAM, die Idle-CPU, die HA-Startzeit und die Automationslatenz vergleichen. Der Messhelfer und das A/B-Verfahren stehen im Prüfprotokoll. [Prüfprotokoll](PRUEFUNG.md)
 
 Der echte Wohnzimmer-Sensor, die Smartphone- und Sprachgerätezustellung, OlliteRT auf dem Tablet sowie RAM-, CPU-, Startzeit- und Dauerwerte des Referenz-Pi sind offen. Die ursprüngliche Fehlerursache auf dieser Installation lässt sich aus synthetischen Testdaten nicht ableiten.
+
+## HACS und Lizenz
+
+GitHub meldet für das öffentliche Repository den Lizenzstatus `NOASSERTION`. Der HACS-Standardkatalog verlangt eine erkannte, OSI-anerkannte Lizenz. Die Projektprüfung für die Installation als benutzerdefiniertes Repository führt Hassfest und die übrigen HACS-Prüfungen aus. Der Pakettest vergleicht beide ausgelieferten Lizenztexte mit dem veröffentlichten Original der PolyForm Noncommercial 1.0.0 und kontrolliert den Urheberrechtshinweis. Eine Aufnahme in den Standardkatalog ist damit nicht bestätigt. [HACS-Katalogprüfung](https://github.com/hacs/integration/blob/main/custom_components/hacs/validate/license.py) · [PolyForm-Original](https://github.com/polyformproject/polyform-licenses/blob/1.0.0/PolyForm-Noncommercial-1.0.0.md)
 
 ## Fachliche Grundlagen
 

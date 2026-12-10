@@ -231,7 +231,8 @@ async def read_rows(rt, actor, msg, pool, text):
             )
             continue
         try:
-            sample = measure(rt, actor, item, actual, now)
+            room_temperature = not (TECHNICAL.search(names) or OUTDOOR.search(words(area) + " " + names))
+            sample = measure(rt, actor, item, actual, now, room_temperature=room_temperature)
         except Rejected as err:
             if err.key == "denied" or len(pool) == 1:
                 raise

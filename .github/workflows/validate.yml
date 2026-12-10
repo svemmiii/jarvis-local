@@ -48,11 +48,16 @@ jobs:
         with:
           persist-credentials: false
       - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
-      - name: Validate public repository with HACS
+      - name: Verify the project and installed PolyForm license text
+        run: python3 tools/check_package.py
+      - name: Validate public custom repository with HACS
         if: github.event.repository.visibility == 'public'
         uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
         with:
           category: integration
+          # Default-catalog license eligibility is separate from custom repository validation.
+          # Both license copies are verified against the upstream PolyForm text above.
+          ignore: license
   secrets:
     runs-on: ubuntu-24.04
     steps:

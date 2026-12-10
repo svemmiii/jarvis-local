@@ -135,6 +135,8 @@ READ_OPENER = re.compile(
 
 
 def subject(text):
+    if re.search(r"\b(?:heiss|heisser|kalt|kuehl)\b", text):
+        return "temperature"
     for compound in (
         "absolute_humidity",
         "power_factor",

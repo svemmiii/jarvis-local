@@ -79,7 +79,7 @@ async def requested_areas(text, items):
     return hits
 
 
-def measure(rt, actor, item, role, now):
+def measure(rt, actor, item, role, now, *, room_temperature=True):
     require(rt, actor, item)
     state = rt.hass.states.get(item.entity_id)
     if state is None or (value := numeric(state.state)) is None:
@@ -95,7 +95,7 @@ def measure(rt, actor, item, role, now):
             value -= 273.15
         elif unit != "°C":
             raise Rejected("unit")
-        if not -10 <= value <= 55:
+        if value < -273.15 or room_temperature and not -10 <= value <= 55:
             raise Rejected("implausible")
     else:
         if (unit or None) not in DEVICE_CLASS_UNITS.get(role, ()):
