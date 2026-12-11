@@ -78,6 +78,7 @@ async def test_semantic_read_local_metadata_live_value_and_revocation(installed)
         hass.states.async_set(target, "25.19", {"device_class": "temperature", "unit_of_measurement": "°C"})
         return proposal("read", ["e1"])
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = local
     sess = Session()
     raw = "Was meldet der Messfühler neben dem Sofa?"
@@ -98,6 +99,7 @@ async def test_semantic_read_local_metadata_live_value_and_revocation(installed)
         await admin.apply(rt, user.id, plan["token"])
         return proposal("read", ["e1"])
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = revoke
     with pytest.raises(Rejected, match="denied"):
         await semantic_read(rt, actor, rt.messages("de"), Session(), raw, items)

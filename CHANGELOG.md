@@ -1,5 +1,15 @@
 # Änderungen
 
+## v0.1.4 · 11. Dezember 2026
+
+- Nach einmaliger Zustimmung nutzen aktive HA-Konten geeignete Assist-Entitäten. HA-Rechte, persönliche Sperren, bestätigte Zwecke und die Bindung an die konkrete Geräteidentität gelten bei jeder Verwendung. Alte Installationen behalten zunächst ihre Freigaben.
+- Die Seitenleiste zeigt eigene Fakten, Timer und Zeitaufträge. Die Verwaltung von Geräten und zentralen Berechtigungen ist HA-Administratoren vorbehalten.
+- Lampen, Mediengeräte und Komfortlüfter melden ihre Fähigkeiten aus dem laufenden HA-Zustand. Eindeutige Zeitaufträge unterscheiden Dauer, Verzögerung und Uhrzeit. Eine unvollständige Zeitangabe löst keine sofortige Schaltung aus.
+- Timer-IDs, Gerätebezüge, Raumvergleiche und der letzte Fehler stehen für Folgefragen bereit. Öffentliche Wissensdialoge und kreative Fortsetzungen greifen auf bereits ausgegebene Antworten zurück.
+- Bestätigte Namen, Antwortstil, Gerätealiase und Notizen bleiben je Nutzer erhalten. Rückblicke nutzen vorhandene Recorder-Zustände und melden die Datenabdeckung.
+- Der automatische Modellpfad prüft die Bereitschaft bei Bedarf. Warteschlange, Laden und Antwort teilen sich eine Frist. Die optionale Fortschrittsanzeige bleibt von der endgültigen Antwort getrennt.
+- [Update und Rückweg](docs/MIGRATION.md), [Bedienung und Grenzen](docs/BEDIENUNG-v0.1.4.md), [Abnahmematrix](docs/TESTBERICHT-v0.1.4.md).
+
 ## v0.1.3 · 11. Dezember 2026
 
 - Die lokale KI verwendet eine gemeinsame Zeitrechnung ab Eingang der Anfrage. Normale Fragen haben standardmäßig 30 Sekunden, Kaltstarts bei neuen Installationen 60 Sekunden. Eine explizite frühere Einstellung bleibt erhalten. Die Diagnose macht Statusannahmen, Fristen, Wartezeiten und Abbrüche sichtbar.

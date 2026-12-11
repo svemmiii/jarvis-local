@@ -109,6 +109,7 @@ async def test_proposal_confirmation_and_local_followups(installed):
         assert "Privates" not in str(body) and eid not in str(body) and "tools" not in body
         return proposal("on", ["e1"])
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(side_effect=infer)
     reply, cid = await say(hass, entry, user.id, "Bring bitte die Lampe beim Sofa zum Leuchten")
     assert "Leselampe Sofa" in reply and "?" in reply and not calls
@@ -131,6 +132,7 @@ async def test_proposal_needs_bound_valid_consent(installed, case):
     rt, eid, calls = await lighting(installed)
     action = "off" if case == "wrong_action" else "on"
     ref = "unknown" if case == "unknown" else "e1"
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(return_value=proposal(action, [ref]))
     _, cid = await say(hass, entry, user.id, "Schalte die Lampe neben dem Sofa ein")
     if case == "expired":
@@ -146,12 +148,14 @@ async def test_proposal_refusals_do_not_dispatch(installed):
     hass, entry, owner = installed
     rt, eid, calls = await lighting(installed)
     msg = rt.messages("de").for_actor(True)
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(side_effect=RuntimeError("should not call the model"))
     for line in ("Bring das Segelboot zum Leuchten", "Schalte die Schreibtischleuchte ein"):
         assert (await say(hass, entry, owner.id, line))[0] == msg.say("no_target")
     # A model timeout yields a provider error and a new turn cannot approve it.
     from custom_components.friday_local.model import Rejected
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(side_effect=Rejected("timeout"))
     _, cid = await say(hass, entry, owner.id, "Bring die Lampe beim Sofa zum Leuchten")
     assert (await say(hass, entry, owner.id, "Ja", cid))[0] == msg.say("no_pending")
@@ -162,6 +166,7 @@ async def test_proposal_refusals_do_not_dispatch(installed):
     reply, _ = await say(hass, entry, owner.id, "Bring die Lampe beim Sofa zum Leuchten")
     assert reply == msg.say("which_target") and rt.provider.request.await_count == 1
     # A real, permitted ref to a weaker match still cannot replace the local best.
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(return_value=proposal("on", ["e1"]))
     reply, cid = await say(hass, entry, owner.id, "Bring bitte die Leselampe beim Sofa zum Leuchten")
     assert reply == msg.say("which_target")

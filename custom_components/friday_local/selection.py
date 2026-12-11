@@ -7,6 +7,7 @@ from . import trace_data
 from .bindings import bound
 from .metadata import HOME, correction
 from .model import Rejected, words
+from .policy import personal_power
 from .profiles import personal
 
 CLIMATE = {"temperature", "carbon_dioxide", "humidity"}
@@ -49,6 +50,9 @@ def battery_items(rt, actor, text, items):
         if actor.personal
         else ()
     )
+    if not refs and (actor.owner or actor.personal):
+        if matches := personal_power(rt, actor.key, items, key):
+            return matches
     if refs:
         selected = [i for ref in refs if (i := bound(rt, ref, "sensor")) and i in items]
         if not selected:

@@ -53,7 +53,9 @@ def active(hass):
 
 
 def describe(rt, item, known=None):
-    g = rt.db.grants.get(item.entity_id)
+    from .policy import effective
+
+    g = effective(rt, item)
     valid = g and g.identity == item.identity
     return {
         "id": item.entity_id,
@@ -113,7 +115,7 @@ async def ws_list(hass, conn, msg):
                 "trace_enabled": rt.settings["diagnostic_trace"],
                 "roles": ROLES,
                 "style": {k: rt.settings[k] for k in STYLE_KEYS if k in rt.settings},
-                "limits": {"index": MAX_INDEX, "sessions": 32, "job_bytes": 8_000_000},
+                "limits": {"index": MAX_INDEX, "sessions": 64, "job_bytes": 8_000_000},
             },
         )
     except Rejected as err:
@@ -169,6 +171,9 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
             new = edited_grant(item, old, mode)
             if new != old:
                 changes[key], snapshot[key] = new, item
+            continue
+        if mode == "revoke" and item and rt.settings.get("everyday"):
+            changes[key], snapshot[key] = edited_grant(item, old, "block"), item
             continue
         if mode == "revoke" and old:
             changes[key] = None
@@ -231,6 +236,8 @@ async def apply(rt, uid, token):
                 sess.reset()
             rt.presence.bind()
             rt.changed()
+    if getattr(rt, "planner", None) and rt.planner.tasks:
+        await rt.planner.review()
 
 
 @ws.websocket_command(
@@ -242,7 +249,7 @@ async def apply(rt, uid, token):
             [vol.All(str, vol.Length(max=255))], vol.Length(max=MAX_INDEX)
         ),
         vol.Optional("role"): vol.In(("", *ROLES)),
-        vol.Optional("purpose"): vol.In(PURPOSES["switch"]),
+        vol.Optional("purpose"): vol.In({x for opts in PURPOSES.values() for x in opts}),
         vol.Optional("minutes"): vol.All(int, vol.Range(min=1, max=1440)),
     }
 )
@@ -314,7 +321,18 @@ async def setup_admin(hass):
     await hass.http.async_register_static_paths(
         [StaticPathConfig("/friday_local_assets", str(Path(__file__).parent / "www"), False)]
     )
-    for handler in (ws_list, ws_preview, ws_commit, ws_style_preview, ws_trace, ws_mapping, ws_diagnosis):
+    from .console import ws_personal
+
+    for handler in (
+        ws_personal,
+        ws_list,
+        ws_preview,
+        ws_commit,
+        ws_style_preview,
+        ws_trace,
+        ws_mapping,
+        ws_diagnosis,
+    ):
         ws.async_register_command(hass, handler)
 
 
@@ -326,7 +344,7 @@ async def add_panel(hass):
         sidebar_title="FRIDAY Local",
         sidebar_icon="mdi:account-key",
         module_url="/friday_local_assets/rights.js",
-        require_admin=True,
+        require_admin=False,
     )
 
 

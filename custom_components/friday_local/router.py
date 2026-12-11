@@ -6,7 +6,7 @@ from time import monotonic, time
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 
-from . import trace_data
+from . import abilities, memory, retrospect, trace_data
 from .access import candidates, checked_search, permitted, require
 from .actions import switch
 from .bindings import bound
@@ -32,6 +32,8 @@ from .intents import (
 from .local_facts import local_answer
 from .metadata import subject
 from .model import Rejected, Reply, words
+from .plans import timed
+from .policy import all_grants, effective
 from .provider import quote
 from .public_questions import eligible
 from .queries import energy_history, query
@@ -65,6 +67,14 @@ def refs(items):
 async def operate(rt, actor, msg, sess, items, action, pct=None):
     if not items:
         raise Rejected("no_target")
+    if len(items) == 1 and (
+        items[0].domain in {"media_player", "remote"} or items[0].domain == "fan" and action == "level"
+    ):
+        return await abilities.send(
+            rt, actor, msg, sess, items[0], "brightness" if action == "level" else action, pct
+        )
+    if len([i.device_id for i in items if i.device_id]) != len({i.device_id for i in items if i.device_id}):
+        raise Rejected("which_target")
     if len(items) > MAX_GROUP:
         raise Rejected("too_many")
     ok, sent, errors = await switch(rt, actor, items, action, pct)
@@ -76,14 +86,16 @@ async def operate(rt, actor, msg, sess, items, action, pct=None):
             sess.pending = {
                 "type": "await_state",
                 "metadata": items[0],
-                "purpose": rt.db.grants[items[0].entity_id].purpose,
-                "expires": monotonic() + min(60, rt.settings["context_ttl"]),
+                "purpose": effective(rt, items[0]).purpose,
+                "expires": monotonic() + min(30, rt.settings["context_ttl"]),
             }
         return msg.reply("failed" if errors or not sent else "unconfirmed")
     sess.kind, sess.ids, sess.action = "control", refs(items), action
     label = (
         ", ".join(i.name for i in items) if len(items) <= 3 else msg.say("target_count", count=len(items))
     )
+    if action == "level" and pct == 0:
+        return msg.reply("turned_off", name=label)
     if action == "level":
         return msg.reply("set_level", name=label, value=pct)
     return msg.reply("turned_" + action, name=label)
@@ -92,7 +104,7 @@ async def operate(rt, actor, msg, sess, items, action, pct=None):
 async def todo(rt, actor, msg, s, items):
     if not actor.owner:
         raise Rejected("denied")
-    pool = [i for i in items if rt.db.grants[i.entity_id].role == "todo"]
+    pool = [i for i in items if effective(rt, i).role == "todo"]
     if len(pool) != 1:
         raise Rejected("ambiguous_source" if pool else "no_source")
     item = pool[0]
@@ -138,7 +150,14 @@ def choice(rt, actor, msg, sess, items, action, pct, role):
         raise Rejected("too_many")
     for item in items:
         require(rt, actor, item, 2 if action else 1)
-    sess.pending = {"type": "select", "ids": refs(items), "action": action, "pct": pct, "role": role}
+    sess.pending = {
+        "type": "select",
+        "expires": monotonic() + 30,
+        "ids": refs(items),
+        "action": action,
+        "pct": pct,
+        "role": role,
+    }
     labels = ", ".join(f"{i.name} ({i.area})" if i.area else i.name for i in items)
     return msg.reply("choose", ask=True, names=labels)
 
@@ -205,10 +224,12 @@ async def route(rt, actor, msg, sess, raw):
         prechecked = await candidates(rt, actor)
         trace_data.record(
             effective_read=len(prechecked),
+            automatic_read=sum(i.entity_id not in rt.db.grants for i in prechecked),
+            explicit_read=sum(i.entity_id in rt.db.grants for i in prechecked),
             effective_control=sum(permitted(rt, actor, i, 2) for i in prechecked if i.physical),
             previous_topic=sess.kind or "none",
         )
-        trace_data.record(excluded={"permission": max(0, len(rt.db.grants) - len(prechecked))})
+        trace_data.record(excluded={"permission": max(0, len(all_grants(rt)) - len(prechecked))})
     if not s:
         raise Rejected("unsupported")
     old_kind, old_ids, old_action, old_role, pending = (
@@ -221,9 +242,42 @@ async def route(rt, actor, msg, sess, raw):
     previous = sess.measurement if old_kind == "read" else ()
     peer_pair = sess.pair if sess.from_peer else ()
     previous_creative = sess.creative if old_kind == "creative" else ()
-    sess.reset()
+    sess.reset(keep=True)
+    if answer := await memory.recall(rt, actor, msg, sess, raw, s, pending):
+        return answer
+    if s in {"wieso", "warum", "weshalb", "warum nicht", "why", "why not"} and (
+        reason := sess.recall("error", 120)
+    ):
+        return (
+            msg.reply(reason)
+            if reason in msg.table and "{" not in str(msg.table[reason])
+            else msg.reply("denied")
+        )
+    if s in {"wieso", "warum", "why"} and pending.get("type") == "timed":
+        sess.pending = pending
+        return msg.reply("plan_time", ask=True)
+    if result := await timed(rt, actor, msg, sess, raw, s, old_kind, old_ids, pending):
+        return result
     if s in STOP:
         return msg.reply("stop")
+    if (
+        old_kind == "creative"
+        and previous_creative
+        and previous_creative[0] == "joke"
+        and re.fullmatch(
+            r"(?:warum|wieso|weshalb) (?:ist|war) (?:der|das|der witz|er|das denn) (?:lustig|witzig)|why (?:is|was) (?:it|that) funny|erklaer\w* (?:mir )?(?:den witz|die pointe)",
+            s,
+        )
+    ):
+        rt.note("explain")
+        if previous_creative[2] in {"social_joke", "joke_second", "joke_third"}:
+            return msg.reply("explain_" + previous_creative[2])
+        if rt.settings["local_url"]:
+            answer, ask = await local_general_answer(
+                rt, actor, msg, sess, raw, previous_general=True, creative=True, continuation=True
+            )
+            return Reply(answer, ask)
+        raise Rejected("offline")
     if CONTINUE.fullmatch(s):
         return await creative_reply(rt, actor, msg, sess, raw, s, previous_creative)
     if s in GREETINGS:
@@ -252,6 +306,17 @@ async def route(rt, actor, msg, sess, raw):
         )
         if s in places:
             return await weather(rt, actor, msg, pending["query"] + " in " + s, await candidates(rt, actor))
+    timer_context = re.fullmatch(
+        r"(?:wie lange (?:laeuft|geht|braucht) er noch|wie lange noch|how much time is left|how long (?:does it have left|is left|left)|(?:mache? ihn|make it) .+ (?:laenger|kuerzer|longer|shorter)|lass(?:e)? ihn (?:von vorhin )?weiterlaufen)",
+        s,
+    )
+    if timer_context or not old_kind and sess.recall("job") and is_job_followup(s):
+        if BLOCK.search(s):
+            raise Rejected("unsupported")
+        rt.note("job")
+        prev = sess.recall("job")
+        key = old_ids[0] if old_kind == "job" and old_ids else prev[0][0] if not old_kind and prev else None
+        return await rt.scheduler.handle_request(actor, msg, raw, s, session=sess, reference=key)
     if old_kind == "job" and is_job_followup(s):
         rt.note("job")
         return await rt.scheduler.handle_request(
@@ -276,7 +341,7 @@ async def route(rt, actor, msg, sess, raw):
                 return msg.reply("no_pending")
             confirmed = restore_items(rt, actor, pending["ids"], 2)
             if confirmed != [pending["metadata"]] or (
-                "purpose" in pending and rt.db.grants[confirmed[0].entity_id].purpose != pending["purpose"]
+                "purpose" in pending and effective(rt, confirmed[0]).purpose != pending["purpose"]
             ):
                 raise Rejected("denied")
             return await operate(rt, actor, msg, sess, confirmed, pending["action"])
@@ -297,7 +362,7 @@ async def route(rt, actor, msg, sess, raw):
         chosen = [item for item in meters if s in {words(item.name), words(item.entity_id)}]
         if len(chosen) == 1:
             return await checked_search(rt, actor, energy_history(rt, actor, msg, chosen, pending["text"]))
-    if pending.get("type") == "select":
+    if pending.get("type") == "select" and pending.get("expires", float("inf")) > monotonic():
         pool = restore_items(rt, actor, pending["ids"], 2 if pending["action"] else 1)
         chosen = [
             i
@@ -320,7 +385,7 @@ async def route(rt, actor, msg, sess, raw):
             and monotonic() < pending["expires"]
         ):
             (item,) = restore_items(rt, actor, old_ids, 2)
-            if item != pending["metadata"] or rt.db.grants[item.entity_id].purpose != pending["purpose"]:
+            if item != pending["metadata"] or effective(rt, item).purpose != pending["purpose"]:
                 raise Rejected("denied")
             action = "on" if m[1] in {"on", "an", "ein"} else "off"
             sess.pending = {**pending, "type": "proposed_control", "action": action, "ids": old_ids}
@@ -358,17 +423,61 @@ async def route(rt, actor, msg, sess, raw):
         rt.note("calculation_or_clock")
         return result
     items = prechecked if prechecked is not None else await candidates(rt, actor)
+    if result := await retrospect.handle(rt, actor, msg, sess, raw, s, items, old_kind):
+        return result
     if result := await propose_correction(rt, actor, msg, sess, raw, s, items):
         rt.note("learning")
         return result
-    if actor.owner and not parse_command(raw) and not BLOCK.search(s) and not VERB.match(s):
+    if (
+        (actor.owner or actor.personal)
+        and not parse_command(raw)
+        and not BLOCK.search(s)
+        and not VERB.match(s)
+    ):
         exact = (
             await checked_search(rt, actor, learned_targets(rt, actor, s, items))
-            if any(g.alias for g in rt.db.grants.values())
+            if memory.rows(rt, actor) or any(g.alias for g in rt.db.grants.values())
             else []
         )
         if exact:
             return sensor_reply(rt, actor, msg, sess, exact, "")
+    if m := re.search(
+        r"\b(?:wie ?viele?|anzahl|how many|count)(?: der| meiner| of my| von)? (sensoren|sensors|geraete|devices)\b",
+        s,
+    ):
+        if not actor.users:
+            raise Rejected("denied")
+        rt.note("count")
+        if m[1].startswith("sensor"):
+            return msg.reply("count_sensors", count=sum(i.domain == "sensor" for i in items))
+        return msg.reply(
+            "count_devices",
+            count=len({i.device_id for i in items if i.device_id}),
+            unbound=sum(not i.device_id for i in items),
+        )
+    if re.fullmatch(
+        r"(?:ist (?:es|die lampe|das licht|sie|er) (?:jetzt |nun )?(?:an|ein|aus)|is (?:it|the light) (?:now )?(?:on|off)(?: now)?)",
+        s,
+    ) and (old_kind == "control" or not old_kind and sess.recall("control")):
+        prior = restore_items(rt, actor, old_ids if old_kind == "control" else sess.recall("control")[0])
+        if len(prior) == 1 and (
+            not re.search("licht|lampe|light", s)
+            or prior[0].domain == "light"
+            or effective(rt, prior[0]).purpose == "lighting"
+        ):
+            return sensor_reply(rt, actor, msg, sess, prior, "")
+    if (
+        m := re.fullmatch(
+            r"(?:(?:also )?hat |(?:also )?sind (?:es )?im |(?:so )?is (?:it )?(?:in )?)(?:(?:das|der|die|the) )?(.+?) (?:jetzt )?\d+(?: \d+)? (?:grad|degrees|c|celsius)(?: celsius)?",
+            s,
+        )
+    ) and any(m[1] in {words(i.area), *(words(a) for a in i.area_aliases)} for i in items):
+        rt.note("read", "temperature")
+        return await checked_search(
+            rt,
+            actor,
+            query(rt, actor, msg, sess, "wie warm ist es im " + m[1], "temperature", items, previous),
+        )
     if intent := identity(s):
         rt.note("self")
         return self_reply(rt, actor, msg, intent, items)
@@ -405,7 +514,7 @@ async def route(rt, actor, msg, sess, raw):
                         "action": old_action,
                         "ids": refs(controls),
                         "read_ids": refs(pool),
-                        "expires": monotonic() + min(120, rt.settings["context_ttl"]),
+                        "expires": monotonic() + min(30, rt.settings["context_ttl"]),
                     },
                 )
     if re.search(
@@ -465,11 +574,15 @@ async def route(rt, actor, msg, sess, raw):
                 "state_" + (rt.presence.rest if "ruhe" in s or "quiet" in s else rt.presence.state)
             ),
         )
+    if result := await abilities.handle(rt, actor, msg, sess, raw, s, items, old_kind, old_ids, pending):
+        return result
     command = parse_command(raw)
     if command:
         allowed = await candidates(rt, actor, 2)
         trace_data.record(mapping="local")
-        pool, group = await checked_search(rt, actor, target_matches(command.target, allowed, rt.db.grants))
+        pool, group = await checked_search(
+            rt, actor, target_matches(command.target, allowed, all_grants(rt))
+        )
         learned = await checked_search(rt, actor, learned_targets(rt, actor, command.target, allowed))
         pool = list(dict.fromkeys((*pool, *learned)))
         rt.note("control", count=len(pool))
@@ -491,12 +604,12 @@ async def route(rt, actor, msg, sess, raw):
         raise Rejected("historical")
     if s.startswith(("warum ist", "wieso ist", "why is")) and re.search(r"\b(an|ein|on|off|aus)\b", s):
         if label := read_target(s.split(" ", 1)[1]):
-            matches, _ = await checked_search(rt, actor, target_matches(label, items, rt.db.grants))
+            matches, _ = await checked_search(rt, actor, target_matches(label, items, all_grants(rt)))
             if len(matches) == 1:
                 return Reply(reading(rt, actor, msg, matches[0], "") + " " + msg.say("no_cause"))
         return msg.reply("no_cause")
     if (target := read_target(s)) is not None:
-        pool, _ = await checked_search(rt, actor, target_matches(target, items, rt.db.grants))
+        pool, _ = await checked_search(rt, actor, target_matches(target, items, all_grants(rt)))
         learned = await checked_search(rt, actor, learned_targets(rt, actor, target, items))
         pool = list(dict.fromkeys((*pool, *learned)))
         rt.note("state", count=len(pool))
@@ -577,7 +690,7 @@ async def route(rt, actor, msg, sess, raw):
         sess.pending = {
             "type": "paid",
             "question": raw,
-            "expires": monotonic() + min(120, rt.settings["context_ttl"]),
+            "expires": monotonic() + min(30, rt.settings["context_ttl"]),
             "cost": cost,
             "model": rt.settings["paid_model"],
         }

@@ -6,17 +6,17 @@ Im gemounteten Konfigurationsverzeichnis des Home-Assistant-Containers liegt die
 
 Nach Veröffentlichung eines passenden GitHub-Repositorys lässt es sich unter **Einstellungen → Marketplace** als benutzerdefiniertes Repository vom Typ **Integration** hinzufügen. Dort die tatsächliche Repository-URL einsetzen. Das ZIP enthält Quellcode, Tests und Arbeitsunterlagen. Für die manuelle HA-Installation genügt der Domainordner. Die Aufnahme in den öffentlichen Katalog und der GitHub-Release stehen aus. [Offizielle Marketplace-Anleitung](https://www.home-assistant.io/integrations/marketplace/)
 
-## Update von v0.1.2
+## Update von v0.1.3 und v0.1.2
 
-[Konfiguration sichern und Code ersetzen](MIGRATION.md). Der bestehende Eintrag bleibt erhalten. Unter **Konfigurieren → Lokales Sprachmodell** die normale Frist, den Kaltstartschalter und die Kaltstartfrist kontrollieren. Ein leeres Schlüsselfeld beim Bearbeiten behält den gespeicherten Schlüssel. Beim Wechsel des Servers die Zugangsdaten prüfen. Die Seitenleiste zeigt das wirksame Modell und beide Fristen.
+[Konfiguration sichern und Code ersetzen](MIGRATION.md). Der bestehende Eintrag bleibt erhalten. In der Seitenleiste **Rechte & Sicherheit** öffnen, bevor du den neuen Alltagszugriff bestätigst. Unter **Konfigurieren → Lokales Sprachmodell** kannst du die gespeicherten Fristen und die automatische Strategie prüfen. Ein leeres Schlüsselfeld beim Bearbeiten behält den bisherigen Schlüssel.
 
-## Persönliches Konto einrichten
+## Persönliche Konten und Geräte
 
-1. Als Administrator **Einstellungen → Geräte & Dienste → FRIDAY Local → Konfigurieren → Profile, Sprachgeräte und Zustellung** öffnen. Unter **Persönliches Konto bearbeiten oder hinzufügen** das aktive HA-Konto auswählen und weitergehen.
-2. **Profil aktiv** setzen. Optional Namen, Anrede und Sie-Form eintragen. Das Konto erhält nur ausdrücklich erteilte Rechte. Für die Steuerung sind Lesen, Steuern, die einzelne Entitätsfreigabe und die HA-Berechtigungen erforderlich. Die Stilregler gelten global.
-3. **Timer** und **Erinnerungen** einzeln erlauben. Unter **Privates Handy** den Companion-Benachrichtigungsdienst des Kontos wählen. Fehlende Ziele zuerst in HA einrichten. FRIDAY weicht für andere persönliche Konten nicht auf das Handy des Eigentümers aus. Das Profil kann ausschließlich die eigenen privaten Aufträge verwalten.
-4. Optional eigene Handy- und Tablet-Akkusensoren zuordnen und unabhängig davon Lesen freigeben. Änderungen speichern. In der Seitenleiste unter **Wirksame Rechte für** das Konto auswählen und gespeicherte Regeln mit den wirksamen Rechten vergleichen. Die Auswahlkästchen der Tabelle markieren Zeilen für die nächste Aktion.
-5. Als Nutzer dieses Kontos im Assist-Textchat „Wie heiße ich?“ und „Was kannst du?“ prüfen. Einen kurzen benannten Timer anlegen, die Restzeit abfragen und die Zustellung am richtigen Handy prüfen. Beim Eigentümer gilt weiterhin die zentrale Freigabe mit je einem zusätzlichen Schalter für Timer und Erinnerungen. Gemeinsame Sprachgeräte haben einen eigenen eingeschränkten Zugang.
+Bei der Ersteinrichtung kann der angemeldete HA-Administrator die empfohlenen Alltagsfunktionen direkt bestätigen. Ein normales aktives HA-Konto braucht dann kein zusätzliches FRIDAY-Profil. Der Agent liest den Anzeigenamen des angemeldeten Kontos. Frage im persönlichen Assist-Dialog „Wie heiße ich?“ und „Wie viele Sensoren kennst du?“.
+
+Für besondere Wünsche **Konfigurieren → Profile, Sprachgeräte und Zustellung** öffnen. Hier lassen sich ein abweichender Name, Einschränkungen, eine eindeutige private Zustellung oder zulässige Handy-/Tablet-Sensoren eintragen. Der erweiterte Lesebereich für gewöhnliche Sensoren ist separat wählbar. Bei unklarer Companion-Zuordnung bleibt die private Quelle gesperrt, bis sie gezielt zugeordnet ist. Ein lokaler Timer ohne Zustellweg kann seine Restzeit melden. Eine Hintergrundnachricht lässt sich dann nicht zusagen. Ein gemeinsam genutztes Sprachgerät hat einen separaten eingeschränkten Zugang.
+
+[Seitenleiste, Timer, Zeitpläne, Historie und Gedächtnis](BEDIENUNG-v0.1.4.md)
 
 ## Update von v0.1.0 oder v0.1.1
 
@@ -24,9 +24,9 @@ Zuerst ein vollständiges HA-Backup anlegen. Die Domain wurde geändert. Der vor
 
 ## Geräte und Quellen freigeben
 
-Die Standardansicht beginnt mit Bereichen und darin gruppierten Geräten. Über **Geeignete Entitäten zum Lesen freigeben** werden die aktuell angezeigten Mitglieder einer Gruppe geprüft. Die Vorschau zählt geprüfte, bereits passende, geänderte und übersprungene Einträge. Helfer stehen je Bereich in einer eigenen Gruppe. Zum Ausschließen eine einzelne Entität auswählen und **Einzeln sperren, auch bei Massenfreigabe** bestätigen. Für die spätere Wiederfreigabe dieselbe Entität einzeln zum Lesen freigeben.
+Unter **Geräte & Funktionen** beginnt die Ansicht mit Bereichen und darin gruppierten Geräten. Über **Geeignete Entitäten zum Lesen freigeben** werden die aktuell angezeigten Mitglieder einer Gruppe geprüft. Die Vorschau zählt geprüfte, bereits passende, geänderte und übersprungene Einträge. Helfer stehen je Bereich in einer eigenen Gruppe. Zum Ausschließen eine einzelne Entität auswählen und **Einzeln sperren, auch bei Massenfreigabe** bestätigen. Für die spätere Wiederfreigabe dieselbe Entität einzeln zum Lesen freigeben.
 
-Gespeichert und wirksam können unterschiedliche Zahlen sein. Zusätzlich zur gespeicherten Freigabe braucht der aktuelle Zugang ein passendes Profil, aktuelle HA-Rechte und dieselbe registrierte Geräteidentität. Unter **Konfigurieren → Profile, Sprachgeräte und Zustellung** können aktive HA-Konten ausdrücklich Leserecht erhalten. Für manuelle Steuerung muss das Konto zusätzlich unter den Steuerkonten stehen und die betreffende Entität braucht eine eigene manuelle Freigabe. Geschützte persönliche Quellen bleiben dem bisherigen Eigentümerpfad vorbehalten. Die Nutzerkennung stammt aus dem HA-Kontext. Anonyme Textaufrufe übernehmen keine persönlichen Rechte.
+Die Ansicht unterscheidet gespeicherte Ausnahmen, automatisch abgeleitete Rechte und den im ausgewählten Profil tatsächlich wirksamen Zugriff. Es gelten immer die HA-Berechtigungen für die bestätigte Geräteidentität. Eine ausdrücklich gesperrte Quelle bleibt gesperrt. Bei ausgeschaltetem Alltagszugriff sind manuelle Einzel- oder Gruppenfreigaben und Profilrechte erforderlich. Persönliche Quellen und gemeinsame Sprachgeräte haben zusätzliche Grenzen.
 
 Durch Antippen des Entitätsnamens öffnet sich die Detailansicht. Eine eigene Bezeichnung und ein korrigierter Raum lassen sich pro Entität speichern. Ein leeres Feld stellt die automatische Auswahl wieder her. Über den Filter **Zuordnung** sind unbekannte und widersprüchliche Einträge auffindbar. Für getrennte Standorte kann ein HA-Label wie `Standort: Ferienwohnung` an einem Gerät oder Bereich hängen. Unter **Diagnose** lässt sich der Puffer einschalten, aktualisieren und als JSON herunterladen.
 

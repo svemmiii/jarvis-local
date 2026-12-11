@@ -122,6 +122,7 @@ async def test_ambiguous_semantic_read_prefers_local_clarification(installed):
     await rt.catalog.rebuild()
     await grant(rt, owner.id, ids)
     rt.settings.update(local_model="fixture", local_url="http://127.0.0.1")
+    rt.provider.health_supported = False
     rt.provider.request = AsyncMock(return_value=proposal("clarify", []))
     text, cid = await say(hass, entry, owner.id, "Was meldet der Messfühler neben dem Sofa?")
     assert "Salon" in text and "Atelier" in text

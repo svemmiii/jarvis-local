@@ -88,6 +88,7 @@ async def test_story_break_and_repeat(installed):
     hass, entry, user = installed
     rt = entry.runtime_data
     rt.settings.update(local_url="http://127.0.0.1", local_model="fixture", diagnostic_trace=True)
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = AsyncMock(
         side_effect=[
             payload("Ein anderer Text."),
@@ -185,6 +186,7 @@ async def test_real_deadline_keeps_only_local_story(loopback_install, unused_tcp
     rt.settings.update(
         diagnostic_trace=True,
         warm_timeout=15,
+        auto_model=False,
         cold=False,
         local_url=f"http://127.0.0.1:{unused_tcp_port}/v1",
         local_model="fixture",

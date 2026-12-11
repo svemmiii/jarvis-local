@@ -82,7 +82,7 @@ async def test_exact_baguette_dialog_through_assist(installed):
     assert job["name"] == "Baguette" and abs(job["due"] - job["created"] - 420) < 1
     await say(hass, entry, user.id, "Stelle einen Reis-Timer für zwanzig Minuten.", cid)
     reply, cid = await say(hass, entry, user.id, "Wie lange braucht mein Baguette noch?", cid)
-    assert "Baguette" in reply and "420" in reply
+    assert "Baguette" in reply and "7 Minuten" in reply
     reply, cid = await say(hass, entry, user.id, "Verlängere ihn um zwei Minuten.", cid)
     assert "aktualisiert" in reply and abs(rt.db.jobs[key]["due"] - job["due"] - 120) < 1
     reply, cid = await say(hass, entry, user.id, "Mach den Timer aus, FRIDAY.", cid)
@@ -142,10 +142,10 @@ async def test_room_scope_timer_and_followup_limits(installed, monkeypatch):
     assert job["origin"] == "sat:" + a and job["room_group"]
     # A guest on another configured device may manage this group timer without gaining owner rights.
     ans = await converse(hass, entry, guest.id, "Wie lange braucht mein Baguette noch?", device=db, sat=b)
-    assert "420" in ans.response.speech["plain"]["speech"]
+    assert "7 Minuten" in ans.response.speech["plain"]["speech"]
     rt.settings["room_timers"] = False
     ans = await converse(hass, entry, guest.id, "Wie lange braucht mein Baguette noch?", device=db, sat=b)
-    assert "420" not in ans.response.speech["plain"]["speech"]
+    assert "7 Minuten" not in ans.response.speech["plain"]["speech"]
     rt.settings["room_timers"] = True
     monkeypatch.setattr(rt.presence, "update", lambda: None)
     for presence, reason, rest, age, route in [

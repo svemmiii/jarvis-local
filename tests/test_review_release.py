@@ -341,6 +341,7 @@ async def test_voice_wake_via_options_and_scoped_service(installed, monkeypatch)
         if not keep_cooldown:
             rt.provider.next_wake = 0
         rt.provider.cold_state = AsyncMock(side_effect=[Rejected("offline"), "ready"])
+        rt.provider.health_supported = False  # This fixture implements chat only.
         rt.provider.request = AsyncMock(return_value=payload("Rund 8849 Meter."))
         return await converse(
             hass, entry, uid, "Wie hoch ist der Mount Everest?", device=device_id, sat=satellite_id

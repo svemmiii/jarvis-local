@@ -146,6 +146,7 @@ async def test_warm_expiry_and_occupied_slot(loopback_install, unused_tcp_port):
     rt.settings.update(
         cold=False,
         warm_timeout=15,
+        auto_model=False,
         diagnostic_trace=True,
         local_url=f"http://127.0.0.1:{unused_tcp_port}/v1",
         local_model="model",

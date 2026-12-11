@@ -168,7 +168,7 @@ async def test_http_errors_and_size_cap(unused_tcp_port, status, expected):
 async def test_queue_bound_and_cancel():
     event = asyncio.Event()
     entered = asyncio.Event()
-    settings = {**DEFAULTS, "local_url": "http://127.0.0.1", "local_model": "fixture"}
+    settings = {**DEFAULTS, "local_url": "http://127.0.0.1", "local_model": "fixture", "auto_model": False}
     p = Provider(None)
 
     async def request(*args):
@@ -197,7 +197,7 @@ async def test_queue_bound_and_cancel():
 
 @pytest.mark.asyncio
 async def test_breaker_counts_consecutive_transient_errors():
-    settings = {**DEFAULTS, "local_url": "http://127.0.0.1", "local_model": "fixture"}
+    settings = {**DEFAULTS, "local_url": "http://127.0.0.1", "local_model": "fixture", "auto_model": False}
     p = Provider(None)
     p.request = AsyncMock(side_effect=Rejected("offline"))
     for _ in range(3):
@@ -314,6 +314,7 @@ async def test_slow_provider_leaves_local_action_available(installed):
         return completion()
 
     rt.settings.update(local_url="http://127.0.0.1", local_model="fixture")
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = delayed
 
     async def say(text):

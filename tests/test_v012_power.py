@@ -185,6 +185,7 @@ async def test_real_total_timeout_reports_stage_without_retry(loopback_install, 
     rt.settings.update(
         cold=True,
         cold_timeout=15,
+        auto_model=False,
         local_url=f"http://127.0.0.1:{unused_tcp_port}/v1",
         local_model="fixture",
         diagnostic_trace=True,

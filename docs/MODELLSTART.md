@@ -1,14 +1,16 @@
 # Lokale KI und Tablet-Standby
 
-Unter **Einstellungen → Geräte & Dienste → FRIDAY Local → Konfigurieren → Lokales Sprachmodell** die private Basisadresse und die Modell-ID eintragen. Für den Tablet-Betrieb den API-Server laufen lassen und in OlliteRT das Modell bei längerer Pause entladen lassen. Wenn das Tablet Modelle auslagert, **Automatischen Kaltstart unterstützen** aktivieren. Der Start eines beendeten Servers benötigt zusätzlich einen ausdrücklich gebundenen Startweg.
+Unter **Einstellungen → Geräte & Dienste → FRIDAY Local → Konfigurieren → Lokales Sprachmodell** die private Basisadresse und die Modell-ID eintragen. Für den Tablet-Betrieb den API-Server laufen lassen und in OlliteRT das Modell bei längerer Pause entladen lassen. Im automatischen Modus prüft FRIDAY den Modellstatus bei einer echten Anfrage. Der Start eines vollständig beendeten Servers benötigt einen ausdrücklich gebundenen Startweg.
 
-| Lokale Option | Neuinstallation | Bereich |
+| Lokale Option | Vorgabe | Wirkung |
 | --- | --- | --- |
-| Normale Gesamtfrist | 30 s | 15 bis 120 s |
-| Automatischer Kaltstart | aus | an oder aus |
-| Gesamtfrist mit Kaltstart | 60 s | 15 bis 180 s |
+| Automatisches Zeitmanagement | An | Bei genau bestätigter Modell-ID normale Frist. Bei unbekanntem Status oder entladenem Modell die längere Frist, im Automatikmodus höchstens 120 s. |
+| Normale Gesamtfrist | 30 s | Manuell zwischen 15 und 120 s einstellbar. |
+| Gesamtfrist mit Kaltstart | 60 s | Der erweiterte manuelle Modus erlaubt 15 bis 180 s. Eine bereits gespeicherte Frist wie 45 s bleibt erhalten. |
 
-Die Kaltstartfrist muss bei aktiviertem Kaltstart mindestens der normalen Frist entsprechen. Explizit gespeicherte Werte wie 45 Sekunden bleiben beim Update erhalten. In der Seitenleiste die wirksamen Werte nach dem Speichern kontrollieren. Für kurze Sachfragen reichen häufig wenige Ausgabetoken. Bei 13 Token/s benötigen 512 Token rechnerisch gut 39 Sekunden allein für die Ausgabe. FRIDAY berücksichtigt bei der Begrenzung der Antwortlänge den Auftrag und die verbleibende Zeit. Die tatsächliche Geschwindigkeit des Tablets kann abweichen.
+Alle Phasen teilen sich dieselbe monotone Gesamtfrist. Letzte Aktivität und eine erfolgreiche Modellliste allein beweisen keine Ladebereitschaft. Lokale Gerätebefehle müssen keine Modellwarteschlange durchlaufen. Der Server erhält keine Statusabfrage im Leerlauf. Bei kompakt beantwortbaren Fragen wird die Ausgabe begrenzt. 512 Ausgabetoken können bei 13 Token/s schon rund 39 Sekunden benötigen.
+
+Der [initiale Lader von OlliteRT](https://github.com/NightMean/OlliteRT/blob/b49ca661/Android/src/app/src/main/java/com/ollitert/llm/server/service/ServerModelLoader.kt) kann eine eigene Testinferenz ausführen. Der [Ladepfad nach Idle-Unload](https://github.com/NightMean/OlliteRT/blob/b49ca661/Android/src/app/src/main/java/com/ollitert/llm/server/service/inference/ModelLifecycle.kt) initialisiert das Modell neu. FRIDAY verwendet danach den echten Auftrag. Eine zusätzliche FRIDAY-Testinferenz ist deaktiviert und wird in dieser Version nicht angeboten. Es liegt kein Messnachweis für einen Vorteil auf dem Referenztablet vor.
 
 ## Drei unterschiedliche Zustände
 
@@ -28,7 +30,7 @@ Eine langsame TCP-Verbindung, eine ausgelagerte Modelldatei und ein ausgeschalte
 | Derselbe Dialog bzw. Modellwarteschlange | Maximal 2 s auf den jeweiligen freien Platz. Der Modellpfad begrenzt zusätzlich die Anzahl der Wartenden. Bei Überlastung meldet FRIDAY die belegte Ressource. |
 | TCP-Verbindung und Bereitschaft | Verbindungsaufbau bis 2 s, ein Gesundheitstest bis 2 s, Modellliste bis 3 s. Nach dem eigenen Startskript frühestens alle 2 s prüfen, nur bis zum Ende der laufenden Anfrage. Starts sind auf einen Versuch je 60 s begrenzt. |
 | Antwortgenerierung | Für lokale Modelle zählt die verbleibende Gesamtzeit. Eine abgeschnittene Modellantwort (`finish_reason=length`) wird als solche gemeldet. Die gesonderten Grenzen und die Zustimmung für kostenpflichtige Anfragen bleiben unverändert. |
-| Zwischenmeldung | Bei längerer Wartezeit sendet FRIDAY nach etwa 1,5 s einen Hinweis über den nativen Assist-Stream. Die Ausgabe hängt von der Streaming-Unterstützung des Clients ab. Ein einfacher Serviceaufruf erhält die Endantwort. |
+| Zwischenmeldung | Bei längerer Wartezeit sendet FRIDAY nach etwa 1,5 s einen Fortschrittshinweis als separates Assist-Statusfeld. Er gelangt nicht in den endgültigen Antworttext. Die Ausgabe hängt von der Streaming-Unterstützung des Clients ab. Ein einfacher Serviceaufruf erhält die Endantwort. |
 | Äußere Assist-Pipeline | Ein Client kann den Lauf vor der Frist des Agenten abbrechen. HA Core 2026.12.2 verwendet für die WebSocket-Pipeline standardmäßig 300 s und akzeptiert ein clientseitiges Limit. STT, TTS und Geräteverbindungen haben eine eigene Laufzeit. |
 
 Unter **FRIDAY Local → Diagnose** den Puffer einschalten, die Frage einmal stellen und aktualisieren. Der Export enthält für FRIDAY-Anfragen Verarbeitungsphase, Frist, beobachteten Modellstatus, Fehlercode und Zeiten. Token stehen zur Verfügung, wenn der Server sie meldet. Bei einem Clientabbruch bleibt das Fremdgerät die Quelle für den konkreten Abbruchgrund. [Home-Assistant-Pipeline](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/assist_pipeline/websocket_api.py)

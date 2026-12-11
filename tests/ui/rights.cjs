@@ -18,6 +18,7 @@ async function main() {
   const browser = await chromium.launch(options);
   try {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
+    page.setDefaultTimeout(7500);
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
     await page.route("http://friday.test/**", async (route) => {
@@ -58,6 +59,7 @@ async function main() {
           kind: i % 2 ? "" : "temperature",
           inferred_role: i % 2 ? "" : "temperature",
           assignment: i === 100 ? "conflict" : "assigned",
+          custom_room: i === 18 ? "Archive room" : "",
           identity: "fixture-"+i,
           platform: "fixture",
           domain,
@@ -77,6 +79,7 @@ async function main() {
         language: "de",
         callWS: async (msg) => {
           messages.push(structuredClone(msg));
+          if (msg.type.endsWith("/personal")) return {admin:true,version:"demo",name:"Owner",facts:[],jobs:[],settings:{memory_read:true,memory_write:true},policy:{everyday:false},users:{owner:"Owner"},groups:{},functions:["on","off"]};
           if (msg.type.endsWith("/list"))
             return {
               items: rows,
@@ -86,7 +89,7 @@ async function main() {
               style,
               stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.3",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.4",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
           if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
@@ -112,6 +115,8 @@ async function main() {
       };
     });
     const panel = page.locator("friday-local-rights");
+    await panel.getByRole("heading", {name:"Übersicht"}).waitFor();
+    await panel.getByRole("button",{name:"Geräte & Funktionen",exact:true}).click();
     await panel.getByRole("heading", { name: "Entitätsfreigaben" }).waitFor();
     await panel.getByText("TestModel · Normal 30 s · Kaltstart 45 s", {exact:false}).waitFor();
     await panel.getByLabel("Wirksame Rechte für").selectOption("second");
@@ -129,9 +134,9 @@ async function main() {
     assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / 25");
     await panel.getByLabel("Bereich", { exact: true }).selectOption("Flur");
     await panel.getByLabel("Domain", { exact: true }).selectOption("sensor");
-    assert.equal(await panel.locator("main > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 0 ausgewählt");
+    assert.equal(await panel.locator("article > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 0 ausgewählt");
     await panel.getByRole("button", { name: "Alle Treffer auswählen" }).click();
-    assert.equal(await panel.locator("main > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 100 ausgewählt");
+    assert.equal(await panel.locator("article > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 100 ausgewählt");
     assert.ok(
       await panel.getByLabel("Aktion für die Auswahl").locator('option[value="control"]').isDisabled(),
     );
@@ -172,6 +177,7 @@ async function main() {
       await page.evaluate(() => messages.filter((x) => x.type.endsWith("/style_preview")).length),
       0,
     );
+    await panel.getByRole("button",{name:"Persönlichkeit & Gedächtnis",exact:true}).click();
     await panel.getByText("Lokale Stilvorschau", { exact: true }).click();
     await panel.getByText("Fixture 35", { exact: true }).last().waitFor();
     await panel.getByLabel("Humor", { exact: true }).fill("75");
@@ -186,6 +192,7 @@ async function main() {
       const node = document.querySelector("friday-local-rights");
       node.hass = { ...node.ha, language: "en" };
     });
+    await panel.getByRole("button",{name:"Devices & features",exact:true}).click();
     await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
     await panel.getByLabel("Assignment", {exact:true}).selectOption("conflict");
     await panel.getByLabel("Area", {exact:true}).selectOption("");
@@ -195,12 +202,42 @@ async function main() {
     await panel.getByRole("button",{name:"Fixture 100",exact:true}).click();
     await panel.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
     assert.ok(await panel.locator(".scroll").evaluate(el=>el.scrollWidth>el.clientWidth));
+    await panel.getByRole("button",{name:"Diagnostics & advanced",exact:true}).click();
     await panel.locator("details summary").first().click();
     await panel.getByRole("button",{name:"Enable trace"}).click();
     await panel.getByText(/1 sources.+Answered locally/).waitFor();
     const download = page.waitForEvent("download");
     await panel.getByRole("button",{name:"Download diagnostic JSON"}).click();
     assert.equal((await download).suggestedFilename(),"friday-local-diagnose.json");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.evaluate(() => {
+      document.body.style.setProperty("--primary-text-color", "#eee");
+      document.body.style.setProperty("--card-background-color", "#222");
+    });
+    await panel.locator(".tabs").getByRole("button",{name:"Personality & memory"}).click();
+    await panel.getByText(/^Existing source corrections/).click();
+    await panel.getByRole("button",{name:"Fixture 18 · Archive room"}).click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+    const security = panel.locator(".tabs").getByRole("button", { name: "Access & safety" });
+    await security.focus();
+    await security.press("Enter");
+    await panel.getByRole("heading", { name: "Access & safety" }).waitFor();
+    assert.equal(await panel.locator("article h1").evaluate(el=>el.getRootNode().activeElement===el),true);
+    await page.evaluate(async () => {
+      const node = document.querySelector("friday-local-rights");
+      node.hass = {...node.ha, callWS: async m=>{
+        if(m.type!=="friday_local/personal") throw Error("Unexpected administrative request");
+        return {admin:false,version:"private",name:"Guest account",facts:[{id:"f",type:"note",text:"My own note",modified:1}],jobs:[{id:"t",kind:"timer",name:"Meal",status:"paused",remaining:62}],settings:{memory_read:true,memory_write:true}};
+      }};
+      await node.refresh();
+    });
+    assert.equal(await panel.locator(".tabs button").count(),3);
+    await panel.getByRole("button", {name:"Personality & memory",exact:true}).click();
+    await panel.getByText("My own note",{exact:true}).waitFor();
+    await panel.getByRole("button", {name:"Timers & scheduled actions",exact:true}).click();
+    await panel.getByText("Meal",{exact:true}).waitFor();
+    assert.equal(await panel.getByRole("button", {name:"Access & safety",exact:true}).count(),0);
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
     assert.deepEqual(pageErrors, []);
     console.log(
       "Passed: Chromium " +

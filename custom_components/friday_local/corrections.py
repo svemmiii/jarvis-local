@@ -29,10 +29,13 @@ def protected_term(value):
 
 
 async def learned_targets(rt, actor, target, items):
+    from .memory import matching
+
+    personal = matching(rt, actor, target, items)
     if not actor.owner:
-        return []
+        return personal
     term = re.sub(r"^(?:(?:den|die|das|der|the|my|meine?) )+", "", words(target))
-    found = []
+    found = list(personal)
     async for item in search_items(items):
         g = rt.db.grants.get(item.entity_id)
         if g and g.alias and words(correction(item, g)[0]) == term:
@@ -44,7 +47,10 @@ async def propose_correction(rt, actor, msg, sess, raw, text, items):
     match = ALIAS.fullmatch(text) or ROOM.fullmatch(text) or ROLE.fullmatch(text)
     if not match:
         return None
-    if not actor.owner:
+    personal_alias = (
+        not actor.owner and actor.personal and match.re is ALIAS and rt.settings.get("everyday")
+    )
+    if not actor.owner and not personal_alias:
         raise Rejected("denied")
     parts = [v for v in match.groups() if v]
     if match.re is ALIAS:
@@ -62,6 +68,25 @@ async def propose_correction(rt, actor, msg, sess, raw, text, items):
         raise Rejected("unsupported")
     item = pool[0]
     require(rt, actor, item)
+    if personal_alias:
+        from . import memory
+
+        if not memory.enabled(rt, actor, "memory_write"):
+            raise Rejected("denied")
+        memory.valid("alias", value)
+        if any(words(value) in {words(i.name), *map(words, i.aliases)} and i != item for i in items):
+            raise Rejected("memory_which")
+        sess.pending = {
+            "type": "remember",
+            "fact": {
+                "kind": "alias",
+                "value": value,
+                "item": item,
+                "revision": rt.journal.data["revision"],
+            },
+            "expires": monotonic() + 30,
+        }
+        return msg.reply("memory_confirm", text=value + " → " + item.name, ask=True)
     if field == "role":
         value = subject(words(value))
         if not value:
@@ -71,7 +96,7 @@ async def propose_correction(rt, actor, msg, sess, raw, text, items):
         "item": item,
         "field": field,
         "value": value,
-        "expires": monotonic() + min(120, rt.settings["context_ttl"]),
+        "expires": monotonic() + min(30, rt.settings["context_ttl"]),
     }
     return msg.reply(
         "confirm_mapping", name=item.name, value=value, field=msg.say("mapping_" + field), ask=True

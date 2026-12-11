@@ -406,12 +406,16 @@ class Provider:
             raise Rejected("paid_disabled" if paid else "model_missing")
         if complexity is True and not paid and settings.get("complex_model"):
             model = settings["complex_model"]
-        cold = bool(settings.get("cold") and not paid)
+        automatic = bool(settings.get("auto_model") and not paid)
+        cold = automatic or bool(settings.get("cold") and not paid)
         if not paid and self.cold_notice:
             self.cold_notice()
         origin = trace_data.started_at.get() or monotonic()
         normal = 15 if paid else settings.get("warm_timeout", 30)
         limit = settings.get("cold_timeout", 60) if cold else normal
+        if automatic:
+            limit = min(120, max(normal, limit))
+        trace_data.record(time_mode="automatic" if automatic else "manual", warmup="provider_only")
         absolute = min(origin + limit, trace_data.deadline.get() or origin + limit)
         trace_data.record(stage="queue", budget_s=round(absolute - origin, 2))
         self.waiting += 1
@@ -429,7 +433,8 @@ class Provider:
             if self.blocked_until > monotonic():
                 raise Rejected("busy")
             check_cold = cold and (
-                bool(settings.get("wake_script"))
+                automatic
+                or bool(settings.get("wake_script"))
                 or self.last_activity is None
                 or self.last_model != model
                 or monotonic() - self.last_activity >= settings.get("cold_idle_minutes", 5) * 60
@@ -565,6 +570,8 @@ class Provider:
         finally:
             self.running -= 1
             self.slot.release()
+            if asyncio.current_task().cancelling():
+                self.last_activity = None
             if self.on_idle and not self.running and not self.waiting:
                 self.on_idle()
             if self.status in {"busy", "starting", "idle_unloaded"}:

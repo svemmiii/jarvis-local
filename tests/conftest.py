@@ -25,7 +25,7 @@ async def loopback_install(installed):
 
 
 @pytest_asyncio.fixture
-async def installed(tmp_path, monkeypatch):
+async def installed(tmp_path, monkeypatch, request):
     try:
         ifaddr.get_adapters()
     except PermissionError:
@@ -53,6 +53,8 @@ async def installed(tmp_path, monkeypatch):
         },
         "http": {"server_host": "127.0.0.1", "server_port": port},
     }
+    if getattr(request, "param", None) == "recorder":
+        config["recorder"] = {"commit_interval": 0}
     try:
         assert await bootstrap.async_from_config_dict(config, hass) is not None
         owner = await hass.auth.async_create_user("Fixture owner")

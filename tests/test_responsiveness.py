@@ -295,5 +295,36 @@ async def test_large_registry_lookup(installed):
                 }
             )
         )
-        assert rt.provider.request.await_count == (9 if case == "model" else 0)
+        paths = [c.args[1] for c in rt.provider.request.await_args_list]
+        assert paths.count("/chat/completions") == (9 if case == "model" else 0)
+        assert paths.count("/health?metrics=true") == (1 if case == "model" else 0)
+        assert len(paths) == (10 if case == "model" else 0)
         assert p95_ms(cpu_peaks) <= 50, cpu_peaks
+
+
+async def test_many_derived(installed):
+    """Expose many safe sensor values without a database copy or a blocking domain scan."""
+    from time import perf_counter
+
+    hass, entry, owner = installed
+    rt = entry.runtime_data
+    rt.settings.update(everyday=True, wide_read=True)
+    create(hass, "sensor", "scaled_home_air", "CO₂ Zuhause", kind="carbon_dioxide", unit="ppm", value="803")
+    await rt.catalog.rebuild()
+    for size in (1000, 3000, 8000, 10000):
+        for n in range(len(rt.catalog.items), size):
+            create(hass, "sensor", f"supply_{n}", f"Meter {n}", kind="power", unit="W", value="0")
+        start = perf_counter()
+        await rt.catalog.rebuild()
+        rebuild = perf_counter() - start
+        assert len(rt.automatic) > size - 12
+        turns = []
+        for n in range(10):
+            response, elapsed, wall, cpu = await measure_turn(
+                hass.loop, say(hass, entry, owner.id, "Wie ist der CO₂-Wert in der Wohnung?", "wide")
+            )
+            assert "803" in response, response
+            turns.append(elapsed)
+        print("AUTO_SCALE", size, len(rt.automatic), round(1000 * rebuild, 2), round(p95_ms(turns), 2))
+        assert not rt.db.grants and not rt.provider.calls
+        assert p95_ms(turns) < 250

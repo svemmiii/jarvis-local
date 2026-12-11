@@ -47,6 +47,7 @@ VERB = re.compile(
 )
 DOMAIN_WORDS = {
     "light": "licht lichter lampen lampe beleuchtung light lights lamp",
+    "media_player": "tv fernseher television player lautsprecher speaker",
     "fan": "luefter ventilator fan fans",
     "switch": "steckdose schalter switch switches",
 }

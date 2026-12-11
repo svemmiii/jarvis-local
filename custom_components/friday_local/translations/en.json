@@ -4,11 +4,12 @@
     "step": {
       "user": {
         "title": "Set up FRIDAY Local",
-        "description": "Start without a model for fully local device and sensor requests. Additional personal HA accounts can be configured later under profiles, voice devices and delivery. Grant access afterwards under FRIDAY Local in the sidebar.",
+        "description": "Signed in as {account}. Confirm to allow active personal accounts to use eligible Assist entities, safe lighting and media actions and their own timers. HA permissions, exclusions and protected devices apply. The model is optional. Select FRIDAY in Assist afterwards.",
         "data": {
           "name": "Display name",
           "language": "Reply language (auto = Assist language)",
-          "use_model": "Configure a local language model"
+          "use_model": "Configure a local language model",
+          "everyday": "Enable recommended everyday features for personal HA accounts"
         }
       },
       "provider": {
@@ -93,7 +94,9 @@
           "preview": "Preview style using sample data before saving",
           "diagnostic_trace": "Keep the last 32 content-free request summaries in local diagnostics",
           "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests",
-          "confirmation_seconds": "State confirmation in seconds (1–10)"
+          "confirmation_seconds": "State confirmation in seconds (1–10)",
+          "trace_count": "Diagnostic entries (16–128)",
+          "history_days": "Maximum history in days (1–30)"
         }
       },
       "profiles": {
@@ -129,14 +132,15 @@
           "local_url": "Local base URL with a private IP address",
           "local_model": "Model ID",
           "local_token": "Optional API key",
-          "cold": "Support cold starts",
+          "cold": "Manual mode – allow the cold-start budget",
           "test": "Check the model list when saving",
           "cold_timeout": "Cold start total timeout in seconds (15–180)",
           "cold_idle_minutes": "Idle interval before checking on demand, in minutes",
           "complex_model": "Local model for explicitly complex questions (empty = default)",
           "local_context_limit": "Available local model context window in tokens",
           "warm_timeout": "Local total timeout in seconds (15–120)",
-          "clear_token": "Clear stored key"
+          "clear_token": "Clear stored key",
+          "auto_model": "Automatically check model readiness (recommended)"
         }
       },
       "paid": {

@@ -30,7 +30,6 @@ SENSITIVE = {
     "calendar",
     "todo",
     "notify",
-    "media_player",
     "assist_satellite",
 }
 RISK = {
@@ -151,7 +150,12 @@ class Catalog:
         )
         haystack = words(" ".join((entity_id, name, device_name, *labels, *aliases)))
         private = bool(
-            domain in SENSITIVE or entry.hidden_by or entry.entity_category or sensitive_name(haystack)
+            domain in SENSITIVE
+            or domain == "media_player"
+            and (entry.device_class or entry.original_device_class) not in {"tv", "speaker", "receiver"}
+            or entry.hidden_by
+            or entry.entity_category
+            or sensitive_name(haystack)
         )
         fingerprint = sha256(
             "\0".join(

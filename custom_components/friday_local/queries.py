@@ -28,6 +28,7 @@ from .metadata import (
     tags,
 )
 from .model import Item, Rejected, Reply, words
+from .policy import effective
 from .readings import BAD, Sample, measure, numeric, reading
 
 DIFFERENCE = re.compile(
@@ -230,7 +231,7 @@ async def read_rows(rt, actor, msg, pool, text):
                     None,
                     value,
                     priority,
-                    age < -60 or age > 60 * rt.db.grants[item.entity_id].fresh_minutes,
+                    age < -60 or age > 60 * effective(rt, item).fresh_minutes,
                 )
             )
             continue
@@ -451,7 +452,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         ):
             trace_data.exclude("type")
             continue
-        grant = rt.db.grants[item.entity_id]
+        grant = effective(rt, item)
         if (
             role != "availability"
             and item.kind
@@ -535,6 +536,9 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             and re.search(r"einspeis|erzeugung|feed in|export|production|generation", names)
             and not re.search(r"einspeis|erzeug|export|production|generation", text)
         ):
+            continue
+        if compare and role == "temperature" and not area:
+            trace_data.exclude("location_unknown")
             continue
         if area:
             known_areas.add(area)

@@ -22,7 +22,7 @@ def confirmed(state, action, pct):
     return isinstance(brightness, (int, float)) and abs(brightness - round(255 * pct / 100)) <= 2
 
 
-async def switch(rt, actor, items, action, pct):
+async def switch(rt, actor, items, action, pct, *, guard=None):
     ids = {item.entity_id for item in items}
     if not ids or len(ids) != len(items) or len(ids) > MAX_GROUP:
         raise Rejected("too_many")
@@ -36,6 +36,14 @@ async def switch(rt, actor, items, action, pct):
         raise Rejected("unsupported")
 
     def ready(item):
+        if ("brightness" if action == "level" else action) in rt.settings.get("blocked_functions", ()) or (
+            action == "level" and ("on" if pct else "off") in rt.settings.get("blocked_functions", ())
+        ):
+            raise Rejected("feature")
+        if item.domain not in {"light", "fan", "switch"}:
+            raise Rejected("unsupported")
+        if guard:
+            guard()
         require(rt, actor, item, 2)
         state = rt.hass.states.get(item.entity_id)
         if not state or state.state not in ("on", "off") or "entity_id" in state.attributes:
@@ -52,6 +60,10 @@ async def switch(rt, actor, items, action, pct):
 
     for item in items:
         ready(item)
+    if not guard and hasattr(rt, "planner"):
+        for key, row in list(rt.planner.tasks.items()):
+            if row["entity"] in ids:
+                await rt.planner.cancel(key, "overridden")
     changed = asyncio.Event()
     started = asyncio.get_running_loop().time()
     already = set()

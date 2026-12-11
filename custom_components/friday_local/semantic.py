@@ -6,6 +6,7 @@ import re
 from .access import checked_search, permitted, require
 from .intents import search_items
 from .model import Rejected, Reply, words
+from .policy import effective
 from .readings import UNITS, matching_role, reading, requested_areas
 
 # Metadata matches need a named object, its alias, an explicit area or a measurement clue.
@@ -37,7 +38,7 @@ async def shortlist(rt, actor, items, s):
             continue
         if not permitted(rt, actor, item, 1):
             continue
-        role = rt.db.grants[item.entity_id].role or item.kind
+        role = effective(rt, item).role or item.kind
         if item.domain == "sensor":
             if role not in UNITS or not matching_role(rt, item, role):
                 continue

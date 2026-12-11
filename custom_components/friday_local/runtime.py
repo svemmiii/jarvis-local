@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 from collections import Counter, deque
 from contextvars import Context as TaskContext
 from contextvars import ContextVar
@@ -15,7 +16,7 @@ from homeassistant.core import Context, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
-from . import trace_data
+from . import memory, policy, trace_data
 from .access import check_actor, identify
 from .bindings import bound, current_wake_grants
 from .catalog import Catalog
@@ -25,12 +26,15 @@ from .creative import local_reply
 from .delivery import job_rights
 from .history import CURRENT, complex_question, general_followup
 from .intents import FOLLOW, STOP, clean
+from .journal import Journal
 from .messages import Messages, load_catalogs
 from .model import Rejected
+from .plans import Planner
 from .presence import Presence
 from .profiles import preferences
 from .provider import Provider
 from .resources import HostResources
+from .retrospect import RecorderQueries
 from .router import route
 from .schedule import Scheduler, is_job_followup
 from .storage import Database
@@ -62,6 +66,9 @@ class Runtime:
         self.db = Database(hass, entry.entry_id)
         self.catalog = Catalog(hass, self.spawn)
         self.dialogs = Dialogs()
+        self.journal = Journal(self)
+        self.planner = Planner(self)
+        self.recorder = RecorderQueries(self)
         self.scheduler = Scheduler(self)
         self.presence = Presence(self)
         self.catalog.after = self.catalog_changed
@@ -77,8 +84,10 @@ class Runtime:
         self.tasks = set()
         self.requests = {}
         self.stopped_at = {}
-        self.traces = deque(maxlen=32)
+        self.traces = deque(maxlen=min(128, max(16, self.settings["trace_count"])))
+        self.automatic = {}
         self.trace_sequence = 0
+        self.trace_sizes = deque(maxlen=self.traces.maxlen)
         self.trace_salt = uuid4().bytes
         self._close_lock = asyncio.Lock()
         self._cleanup_done = False
@@ -96,10 +105,13 @@ class Runtime:
         self.last_error = ""
         self.plans = {}
         self.rights_revision = 0
+        self.consent = None
 
     async def start(self):
         self.tables = await self.hass.async_add_executor_job(load_catalogs)
         await self.db.load()
+        await self.journal.load()
+        await self.planner.restore()
         await self.catalog.start()
         await self.presence.start()
         self.scheduler.arm()
@@ -122,6 +134,9 @@ class Runtime:
                 listener()
 
     def catalog_changed(self):
+        policy.rebuild(self)
+        if self.planner.tasks:
+            self.spawn(self.planner.review(), "review device jobs")
         self.presence.bind()
         self.changed("rights")
 
@@ -306,7 +321,7 @@ class Runtime:
             if self.dialogs.sessions:
                 self.pruner = self.hass.loop.call_later(30, self.prune)
 
-    def _stop(self, scope, session, started):
+    def _stop(self, scope, session, started, polite=False):
         self.stopped_at[scope] = max(started, self.stopped_at.get(scope, 0))
         for turn in self.requests.get(scope, ()):
             if turn.received > started:
@@ -315,7 +330,7 @@ class Runtime:
             if turn.task and not turn.task.done():
                 turn.task.cancel()
         if session.last_request <= started:
-            session.reset()
+            session.reset(keep=polite)
             session.turns = 0
             session.started = monotonic()
 
@@ -345,6 +360,15 @@ class Runtime:
                 sess.turns += 1
                 try:
                     result = await route(self, actor, msg, sess, text)
+                    if sess.kind:
+                        sess.remember(
+                            sess.kind, (sess.ids, sess.action, sess.role, sess.measurement, sess.creative)
+                        )
+                    trace_data.record(
+                        references=len(sess.refs),
+                        pending_slot=sess.pending.get("type", "none"),
+                        topic=sess.kind or "none",
+                    )
                 except Rejected as err:
                     if err.key != "duration_format":
                         raise
@@ -352,6 +376,10 @@ class Runtime:
                     result = msg.reply("duration_format", ask=True)
                 self.check_request()
                 return result
+            except Rejected as err:
+                sess.reset(keep=True)
+                sess.remember("error", err.key)
+                raise
             except BaseException:
                 # A partially completed turn cannot authorize a follow-up.
                 sess.reset()
@@ -369,11 +397,20 @@ class Runtime:
         msg = self.messages(inp.language)
         started = monotonic()
         limit = self.settings["cold_timeout" if self.settings["cold"] else "warm_timeout"]
+        if self.settings["auto_model"] and self.settings.get("local_url"):
+            limit = min(120, max(self.settings["cold_timeout"], self.settings["warm_timeout"]))
         turn = Turn(started, started + limit)
         clock_token = trace_data.started_at.set(started)
         details = (
             {
                 "agent": "friday_local",
+                "request_ref": uuid4().hex[:16],
+                "time_mode": "automatic" if self.settings["auto_model"] else "manual",
+                "warmup": "none",
+                "context": "none",
+                "slots": [],
+                "hardware_ms": 0,
+                "model_calls": 0,
                 "request_id": uuid4().hex,
                 "utc": datetime.now(UTC).isoformat(timespec="milliseconds"),
                 "version": VERSION,
@@ -439,7 +476,7 @@ class Runtime:
                 msg = Messages(
                     msg.lang,
                     msg.table,
-                    preferences(self.settings, actor),
+                    memory.preferences(self, actor, preferences(self.settings, actor)),
                     owner=actor.owner or actor.personal,
                 )
                 scope = (actor.key, actor.channel, cid)
@@ -463,7 +500,12 @@ class Runtime:
                     outcome = "stop"
                     return "", False
                 if stopping:
-                    self._stop(scope, sess, started)
+                    self._stop(
+                        scope,
+                        sess,
+                        started,
+                        clean(inp.text) in {"danke", "danke friday", "thank you", "thanks"},
+                    )
                     outcome = "stop"
                     return msg.say("stop"), False
                 self.resources.on_local_request()
@@ -559,6 +601,13 @@ class Runtime:
             self.counts[outcome] += 1
             self.last_ms = round((monotonic() - started) * 1000, 1)
             if self.settings["diagnostic_trace"] and details is not None and not self.closed:
+                chat = CURRENT.get()
+                details.update(
+                    progress_events=int(bool(chat and chat.progress_sent)),
+                    final_events=int(outcome not in {"unload", "caller_cancelled"}),
+                    hardware_ms=details.get("dispatch_ms", 0),
+                    deadline_s=details["budget_s"],
+                )
                 self.trace_sequence += 1
                 self.traces.append(
                     (
@@ -572,6 +621,7 @@ class Runtime:
                                     self.last_ms
                                     - details["api_ms"]
                                     - details.get("dispatch_ms", 0)
+                                    - details.get("recorder_ms", 0)
                                     - details.get("model_wait_ms", 0),
                                 ),
                                 1,
@@ -585,9 +635,16 @@ class Runtime:
                     )
                 )
 
+                self.trace_sizes.append(len(json.dumps(self.traces[-1][1], indent=2).encode()) + 512)
+                while self.traces and sum(self.trace_sizes) > 510000:
+                    self.traces.popleft()
+                    self.trace_sizes.popleft()
+
     def report(self):
         while self.traces and monotonic() - self.traces[0][0] > 7 * 86400:
             self.traces.popleft()
+            if self.trace_sizes:
+                self.trace_sizes.popleft()
         return {
             "version": VERSION,
             "indexed": len(self.catalog.items),
@@ -597,7 +654,8 @@ class Runtime:
             "sessions": len(self.dialogs.sessions),
             "dedup_records": len(self.dialogs.seen),
             "tasks": sum(not t.done() for t in self.tasks),
-            "stored_bytes": self.db.bytes,
+            "stored_bytes": self.db.bytes + self.journal.bytes,
+            "plans": len(self.planner.tasks),
             "jobs": len(self.db.jobs),
             "model_state": self.provider.status,
             "model_calls": self.provider.calls + self.paid.calls,
@@ -646,6 +704,9 @@ class Runtime:
         self.catalog.close()
         self.presence.close()
         self.scheduler.close()
+        self.planner.close()
+        if self.journal.unsub:
+            self.journal.unsub()
         if self.stop_handle:
             self.stop_handle.cancel()
             self.stop_handle = None

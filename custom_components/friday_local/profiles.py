@@ -2,6 +2,7 @@
 
 from .bindings import retain
 from .model import Rejected
+from .policy import general
 
 
 def personal(settings, uid):
@@ -10,7 +11,9 @@ def personal(settings, uid):
 
 def member(settings, uid):
     return uid != settings.get("guest_user") and (
-        uid in settings.get("profile_readers", ()) or personal(settings, uid).get("jobs_only") is True
+        general(settings, uid)
+        or uid in settings.get("profile_readers", ())
+        or personal(settings, uid).get("jobs_only") is True
     )
 
 
@@ -21,17 +24,19 @@ def preferences(settings, actor):
     return {
         **settings,
         "profile_name": pref.get("profile_name", ""),
-        "honorific": pref.get("honorific", ""),
+        "honorific": pref.get("honorific", settings["honorific"] if settings.get("everyday") else ""),
         "formal": pref.get("formal", settings["formal"]),
     }
 
 
 def enabled(settings, uid, kind):
-    return member(settings, uid) and personal(settings, uid).get(kind) is True
+    return member(settings, uid) and personal(settings, uid).get(kind, general(settings, uid)) is True
 
 
 def owner_enabled(settings, kind):
-    return settings.get("jobs") and settings.get("owner_" + kind, True)
+    return (settings.get("jobs") or general(settings, settings.get("owner"))) and settings.get(
+        "owner_" + kind, True
+    )
 
 
 def pins(rt, selection, previous):

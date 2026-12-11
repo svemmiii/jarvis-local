@@ -4,11 +4,12 @@
     "step": {
       "user": {
         "title": "FRIDAY Local einrichten",
-        "description": "Beginnen Sie ohne Modell für rein lokale Geräte- und Sensoranfragen. Zusätzliche persönliche HA-Konten richten Sie später unter „Profile, Sprachgeräte und Zustellung“ ein. Geräte geben Sie anschließend in der Seitenleiste unter FRIDAY Local frei.",
+        "description": "Angemeldet als {account}. Mit Ihrer Bestätigung erhalten aktive persönliche HA-Konten Zugriff auf geeignete Assist-Entitäten, sichere Licht- und Medienfunktionen und eigene Timer. HA-Rechte, Ausnahmen und geschützte Geräte bleiben maßgeblich. Das Sprachmodell ist optional. Danach FRIDAY in Assist auswählen.",
         "data": {
           "name": "Anzeigename",
           "language": "Antwortsprache (auto = Assist-Sprache)",
-          "use_model": "Lokales Sprachmodell einrichten"
+          "use_model": "Lokales Sprachmodell einrichten",
+          "everyday": "Empfohlene Alltagsfunktionen für persönliche HA-Konten aktivieren"
         }
       },
       "provider": {
@@ -93,7 +94,9 @@
           "preview": "Stil mit Beispieldaten vor dem Speichern anhören bzw. lesen",
           "diagnostic_trace": "Letzte 32 Anfragen ohne Inhalte im lokalen Diagnosepuffer erfassen",
           "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)",
-          "confirmation_seconds": "Schaltbestätigung in Sekunden (1–10)"
+          "confirmation_seconds": "Schaltbestätigung in Sekunden (1–10)",
+          "trace_count": "Diagnoseeinträge (16–128)",
+          "history_days": "Maximaler Rückblick in Tagen (1–30)"
         }
       },
       "profiles": {
@@ -129,14 +132,15 @@
           "local_url": "Lokale Basis-URL mit privater IP-Adresse",
           "local_model": "Modell-ID",
           "local_token": "Optionaler API-Schlüssel",
-          "cold": "Automatischen Kaltstart unterstützen",
+          "cold": "Manuell das Kaltstartbudget erlauben",
           "test": "Modellliste beim Speichern prüfen",
           "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden (15–180)",
           "cold_idle_minutes": "Inaktivitätsfrist für bedarfsbezogene Prüfung in Minuten",
           "complex_model": "Lokales Modell für ausdrücklich komplexe Fragen (leer = Standardmodell)",
           "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token",
           "warm_timeout": "Normale lokale Gesamtfrist in Sekunden (15–120)",
-          "clear_token": "Gespeicherten Schlüssel löschen"
+          "clear_token": "Gespeicherten Schlüssel löschen",
+          "auto_model": "Automatisch den Ladezustand prüfen (empfohlen)"
         }
       },
       "paid": {

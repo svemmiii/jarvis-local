@@ -1,5 +1,6 @@
 """Verify the admin transport, private diagnostic export and notification provenance."""
 
+import re
 from time import time
 
 import aiohttp
@@ -58,7 +59,10 @@ async def test_panel_mapping_trace_and_authorization(installed):
                 report = (await call("diagnosis"))["result"]["stats"]
                 row = report["diagnostic_trace"][-1]
                 assert row["path"] == "local" and row["model_calls"] == 0 and row["candidates"] == 1
-                assert all(x not in str(row) for x in ("945", "Studio", eid, user.id, "Raumluft"))
+                assert all(x not in str(row) for x in ("Studio", eid, user.id, "Raumluft"))
+                # The millisecond timestamp and opaque IDs can contain these three digits.
+                assert not re.search(r"(?<![\w.:\-])945(?:[.,]0+)?(?![\w.:\-])", str(row))
+                assert all(value != 945 for value in row.values())
                 assert (await call("mapping", **{**edit, "value": ""}))["success"]
                 index = (await call("list"))["result"]["items"]
                 item = next(i for i in index if i["id"] == eid)

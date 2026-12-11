@@ -1,5 +1,7 @@
 # Entwicklungstests und Messprotokoll
 
+[Aktueller Prüfbericht für v0.1.4 einschließlich A01 bis A45](TESTBERICHT-v0.1.4.md)
+
 ## Tests wiederholen
 
 Eine temporäre HA-Konfiguration dient als Testwohnung. Der Testbenutzer, seine Geräte und die Zustellziele entstehen für den jeweiligen Test. Die lokale Vorprüfung benötigt Python 3.14.2 oder neuer aus der Reihe 3.14 und eine Linux-Umgebung. Der CI-Runner verwendet Ubuntu 24.04. Zusätzliche Abhängigkeiten der HA-Standardkomponenten sind auf dem Runner für die isolierte Testinstallation erforderlich.
@@ -25,7 +27,7 @@ Hassfest läuft bei jedem Workflow-Durchlauf. Die HACS-Prüfung läuft bei öffe
 
 ## Was der Kurzbenchmark misst
 
-Der Test richtet 1.000 synthetische, ausdrücklich zum Lesen freigegebene Entitäten ein. Ein Licht erhält zusätzlich die manuelle Steuerfreigabe. Vier Anfragen wärmen den Prozess auf. Alle 104 Anfragen verwenden dieselbe Gesprächs-ID. Ein separater Test öffnet 32 unabhängige Sitzungen und erwartet für die 33. eine begründete Ablehnung. Anschließend prüft der Laufzeittest über die öffentliche Conversation-API 25 Durchgänge mit je einer CO₂-Abfrage, einem Raumvergleich, einem Lichtbefehl und einer Statusabfrage. Jede Antwort wird auf den erwarteten Inhalt kontrolliert. Der Schaltvorgang verwendet den HA-Servicebus sowie eine simulierte, direkt im Prozess bestätigte Zustandsänderung. Der Test prüft null Modellaufrufe und p95 unter 250 ms pro Kategorie. Der Median und das 95. Perzentil (nächsthöherer Rang) erscheinen als JSON in der Testausgabe. STT, TTS, Funklatenz und ein reales Modell gehören in den gesonderten Gerätetest.
+Der Test richtet 1.000 synthetische, ausdrücklich zum Lesen freigegebene Entitäten ein. Ein Licht erhält zusätzlich die manuelle Steuerfreigabe. Vier Anfragen wärmen den Prozess auf. Alle 104 Anfragen verwenden dieselbe Gesprächs-ID. Ein separater Test öffnet bis zu 64 unabhängige Sitzungen und erwartet bei erschöpfter Kapazität für die nächste eine begründete Ablehnung. Anschließend prüft der Laufzeittest über die öffentliche Conversation-API 25 Durchgänge mit je einer CO₂-Abfrage, einem Raumvergleich, einem Lichtbefehl und einer Statusabfrage. Jede Antwort wird auf den erwarteten Inhalt kontrolliert. Der Schaltvorgang verwendet den HA-Servicebus sowie eine simulierte, direkt im Prozess bestätigte Zustandsänderung. Der Test prüft null Modellaufrufe und p95 unter 250 ms pro Kategorie. Der Median und das 95. Perzentil (nächsthöherer Rang) erscheinen als JSON in der Testausgabe. STT, TTS, Funklatenz und ein reales Modell gehören in den gesonderten Gerätetest.
 
 ## Ressourcenabnahme auf dem Referenz-Pi
 
@@ -115,3 +117,7 @@ python tools/bench_idle.py --seconds 60
 ```
 
 Der letzte Befehl erzeugt unter Linux zwei frische HA-Prozesse mit identischen 2.921 synthetischen Registrierungen. Der zweite Prozess lädt FRIDAY, vergibt 84 Lesefreigaben und führt zwölf Abfragen aus. CPU wird während einer ruhigen Messphase ohne wiederholtes Auslesen von Prozessspeicherdaten ermittelt. Auf echter Hardware bleibt anschließend das längere Messverfahren erforderlich. [Messwerte und Einschränkungen](TESTBERICHT-v0.1.2.md)
+
+## Zusätzliche Prüfungen für v0.1.4
+
+Mit `python -m pytest -qs tests/test_v014*.py` die neuen Funktions- und Fehlertests wiederholen. Die Recorder-Fixture startet eine isolierte HA-Instanz mit SQLite. Die Modelltests verwenden HTTP auf Loopback. Die realen Wartezeiten sind Teil der Prüfung. Die interaktive Seitenleiste hat zusätzlich einen Chromium-Test in `tests/ui/rights.cjs`. Hardware, Migration und Dauerbetrieb sind im [Testbericht](TESTBERICHT-v0.1.4.md) getrennt ausgewiesen.

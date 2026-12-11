@@ -16,12 +16,15 @@ from homeassistant.helpers import entity_registry as er
 from .bindings import bound as bound_item
 from .bindings import satellites
 from .model import Rejected
+from .policy import own_notify
 from .profiles import enabled, owner_enabled, personal
 
 
 def private_target(rt, uid=None):
     settings = personal(rt.settings, uid) if uid else rt.settings
     target = settings.get("private_notify", "")
+    if not target and rt.settings.get("everyday"):
+        return own_notify(rt, uid or rt.entry.data["owner"])
     return (
         target
         if re.fullmatch(r"mobile_app_[a-z0-9_]+", target) and rt.hass.services.has_service("notify", target)
@@ -241,10 +244,18 @@ def destinations(rt, actor, scope, kind):
 
 async def deliver(rt, key, job):
     """Only fall back before dispatch; even a timeout can follow successful playback."""
+    if job.get("local_only"):
+        return "undelivered"
     shared = job.get("scope") == "satellite"
     private = job.get("scope") == "personal"
     user = await rt.hass.auth.async_get_user(job.get("service_user", job["owner"]))
-    if rt.closed or not user or not user.is_active:
+    if (
+        rt.closed
+        or not user
+        or not user.is_active
+        or user.id in rt.settings.get("blocked_users", ())
+        or any(g.id in rt.settings.get("blocked_groups", ()) for g in user.groups)
+    ):
         return "undelivered"
     if shared:
         if not (

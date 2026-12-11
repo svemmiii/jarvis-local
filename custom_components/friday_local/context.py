@@ -29,7 +29,21 @@ class Session:
     pending: dict = field(default_factory=dict)
     active: asyncio.Task | None = None
 
-    def reset(self):
+    refs: dict = field(default_factory=dict)
+
+    def remember(self, key, value):
+        self.refs.pop(key, None)
+        self.refs[key] = (monotonic(), value)
+        if len(self.refs) > 32:
+            self.refs.pop(next(iter(self.refs)))
+
+    def recall(self, key, ttl=600):
+        t, value = self.refs.get(key, (0, None))
+        return value if monotonic() - t < ttl else None
+
+    def reset(self, keep=False):
+        if not keep:
+            self.refs.clear()
         self.pair, self.from_peer, self.measurement, self.creative = (), False, (), ()
         self.kind, self.ids, self.action, self.role, self.pending = "", (), "", "", {}
 
@@ -54,7 +68,14 @@ class Dialogs:
         self.prune(ttl)
         if key not in self.sessions:
             if len(self.sessions) >= MAX_SESSIONS:
-                raise Rejected("busy")
+                reclaim = [
+                    (s.updated, k)
+                    for k, s in self.sessions.items()
+                    if not s.lock.locked() and not s.pending and monotonic() - s.updated >= min(ttl, 120)
+                ]
+                if not reclaim:
+                    raise Rejected("busy")
+                del self.sessions[min(reclaim, key=lambda row: row[0])[1]]
             self.sessions[key] = Session()
         return self.sessions[key]
 

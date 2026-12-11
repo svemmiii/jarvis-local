@@ -204,7 +204,7 @@ async def test_two_profiles_411_reads(installed):
     rt = await save(hass, entry, "general", {"diagnostic_trace": True})
     times = []
     channels = {}
-    for n in range(36):
+    for n in range(68):
         uid = accounts[n % 2].id
         then = perf_counter()
         line, channels[uid] = await say(
@@ -221,7 +221,7 @@ async def test_two_profiles_411_reads(installed):
     for account, q in zip(accounts, ["Wieviele Entitäten kennst du?", "Wie viele Entitäten kennst du?"]):
         line, _ = await say(hass, entry, account.id, q)
         assert "411" in line and rt.traces[-1][1]["effective_control"] == 0, line
-    assert len(rt.traces) == 32 and not rt.provider.calls
+    assert len(rt.traces) == 64 and not rt.provider.calls
     p95 = sorted(times)[ceil(0.95 * len(times)) - 1]
     print(
         "Profiles", json.dumps({"read": 411, "accounts": 2, "p95_ms": round(p95, 2), "bytes": rt.db.bytes})

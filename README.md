@@ -1,22 +1,20 @@
 # FRIDAY Local
 
-Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im selben Gespräch schaltet „Und jetzt wieder aus“ genau die Geräte aus, deren Einschalten FRIDAY zuvor bestätigt hat. Dafür braucht er weder ein Sprachmodell noch einen zusätzlichen Container.
+Ein lokaler Assist-Agent für Home Assistant. FRIDAY liest freigegebene Messwerte, vergleicht Räume, bedient eindeutig zugeordnete Geräte und führt persönliche Timer. Deutsch und Englisch sind enthalten. Die lokale Steuerung und der HA-Recorder funktionieren auch ohne Sprachmodell.
 
-**v0.1.3 · Testversion für Home Assistant ab 2026.11.0.** [Update von v0.1.2 und Migration älterer Installationen](docs/MIGRATION.md) · [Testbericht mit offenen Hardwareprüfungen](docs/TESTBERICHT-v0.1.3.md)
+**v0.1.4 · Testversion für HA ab 2026.11.0.** [Testergebnisse und offene Hardwareabnahme](docs/TESTBERICHT-v0.1.4.md) · [Bedienung mit Beispielen](docs/BEDIENUNG-v0.1.4.md)
 
-**Für ein Update von v0.1.2** zuerst sichern, dann den Ordner `custom_components/friday_local` ersetzen und HA neu starten. Der vorhandene Einrichtungseintrag bleibt erhalten. Unter **Konfigurieren → Lokales Sprachmodell** die normale Frist (Vorgabe 30 s) und die bisherige Kaltstartwahl prüfen. Für ein persönliches HA-Konto unter **Profile, Sprachgeräte und Zustellung → Persönliches Konto bearbeiten oder hinzufügen** Timer und Erinnerungen einzeln freigeben und das eigene Handy auswählen. [Anleitung](docs/INSTALLATION.md)
+## Update von v0.1.3
+
+1. Ein vollständiges HA-Backup anlegen und den Ordner `custom_components/friday_local` aus dem Archiv ersetzen. HA neu starten. Der vorhandene Einrichtungseintrag, Freigaben, Timer und Modelloptionen bleiben erhalten.
+2. Unter **FRIDAY Local → Rechte & Sicherheit** die empfohlenen Alltagsfunktionen prüfen. Die erweiterten Regeln gelten erst nach der Vorschau und Bestätigung. Zweifelhafte alte Freigaben bleiben gesperrt. [Migration und Rückweg](docs/MIGRATION.md)
+3. Einen bekannten Messwert und eine bestehende Sperre im persönlichen Assist-Dialog prüfen. Für einen Zeitauftrag zunächst eine beaufsichtigte harmlose Lampe verwenden.
 
 ## Neuinstallation
 
-1. Aus diesem Repository den Ordner `custom_components/friday_local` in den gleichnamigen Unterordner der HA-Konfiguration kopieren und Home Assistant neu starten.
-2. Unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** nach **FRIDAY Local** suchen. Für den ersten Versuch die Einrichtung ohne Modell abschließen.
-3. In der Seitenleiste **FRIDAY Local** öffnen. Eine harmlose Lampe auswählen, „Harmloses Gerät manuell steuern“ wählen, Vorschau und Bestätigung prüfen. Das berechtigt zunächst das Eigentümerkonto.
-4. Eine eigene deutschsprachige Assist-Pipeline anlegen, den Agenten auswählen und **Lokale Behandlung bevorzugen** dort ausschalten. Vorhandenes STT und TTS lassen sich weiterverwenden.
-5. Als HA-Eigentümer im Assist-Textchat „Schalte das Licht im Flur an“ schreiben. **Flur** durch einen tatsächlich zugewiesenen Bereich ersetzen. Direkt im selben Chat „Und jetzt wieder aus“ schreiben.
+Den Ordner `custom_components/friday_local` in das Konfigurationsverzeichnis kopieren, HA neu starten und unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** **FRIDAY Local** wählen. Das Admin-Konto kann den empfohlenen Alltagszugriff im ersten Dialog bestätigen. Aktive persönliche HA-Konten werden anschließend direkt erkannt. Sonderregeln, gemeinsame Sprachgeräte und das lokale Sprachmodell sind optional.
 
-Für eine erste Probe genügt ein zum Lesen freigegebener CO₂-Sensor. Frage im Assist-Textchat „Wie hoch ist der CO₂-Wert meiner Wohnung?“. Ein eindeutiger Sensor kann auch ohne HA-Bereich antworten. Unter **FRIDAY Local → Diagnose** lässt sich der Puffer direkt einschalten und als JSON herunterladen. Für denselben Versuch am Voice PE braucht das gebundene Sprachgerät eine eigene Lesefreigabe. **[Installation, Berechtigungen und Bedienung](docs/INSTALLATION.md)**
-
-Das Zahnrad unter **Geräte & Dienste → FRIDAY Local** öffnet Profile, Sprache, Persönlichkeit und Modellkonfiguration. Die Seitenleiste gruppiert Freigaben nach Bereich und Gerät. Sie zeigt die gespeicherte Freigabe und das für das ausgewählte Profil wirksame Recht. In der Konfiguration lassen sich weitere persönliche HA-Konten gezielt zuordnen.
+In **Einstellungen → Sprachassistenten** FRIDAY Local als Gesprächsagent auswählen. STT, TTS und Wake Word bleiben in der HA-Pipeline. Das Zahnrad am Integrationseintrag öffnet den nativen Konfigurationsdialog. Über die Seitenleiste verwaltest du Geräte, Sicherheit und deine eigenen Zeitaufträge und Gedächtniseinträge. [Installationsanleitung](docs/INSTALLATION.md)
 
 ## Beispiele
 
@@ -49,10 +47,11 @@ Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sp
 - [Prüfverfahren und Pi-Messung](docs/PRUEFUNG.md)
 - [Auftrag mit den 31 Punkten](docs/AUFTRAG-v0.1.2.md)
 - [Entwicklungsauftrag für v0.1.3](docs/AUFTRAG-v0.1.3.md)
-- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.1.3.md)
+- [Entwicklungsauftrag für v0.1.4](docs/AUFTRAG-v0.1.4.md)
+- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.1.4.md)
 - [Änderungen](CHANGELOG.md)
 
-Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.1.3`.
+Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.1.4`.
 
 ## Lizenz und Mitarbeit
 

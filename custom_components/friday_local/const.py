@@ -5,10 +5,10 @@ from homeassistant.components.sensor import DEVICE_CLASS_UNITS
 
 DOMAIN = "friday_local"
 PANEL = "friday-local"
-VERSION = "0.1.3"
+VERSION = "0.1.4"
 MAX_INDEX = 10_000
 MAX_GROUP = 24
-MAX_SESSIONS = 32
+MAX_SESSIONS = 64
 MAX_REQUEST_BYTES = 8192
 MAX_RESPONSE_BYTES = 256 * 1024
 MAX_JOBS = {"timer": 32, "reminder": 200}
@@ -34,7 +34,14 @@ ROLES = (
 )
 DEFAULTS = {
     "language": "auto",
-    "context_ttl": 120,
+    "context_ttl": 600,
+    "trace_count": 64,
+    "everyday": False,
+    "wide_read": False,
+    "auto_model": True,
+    "history_days": 7,
+    "memory_read": True,
+    "memory_write": True,
     "honorific": "Sir",
     "formal": True,
     "profile_name": "",

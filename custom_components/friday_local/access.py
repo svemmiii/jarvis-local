@@ -6,6 +6,7 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 
+from . import policy
 from .bindings import satellites
 from .intents import search_items
 from .metadata import BINARY, NUMERIC, supports_sensor_role
@@ -14,6 +15,8 @@ from .profiles import member
 
 PURPOSES = {
     "light": ("lighting",),
+    "media_player": ("media",),
+    "remote": ("remote",),
     "fan": ("comfort_fan",),
     "switch": ("lighting", "comfort_fan", "decoration"),
 }
@@ -38,6 +41,12 @@ class Actor:
 
 
 def profile_level(settings, uid):
+    if (
+        policy.general(settings, uid)
+        and uid not in settings.get("profile_readers", ())
+        and not settings.get("profiles", {}).get(uid, {}).get("jobs_only")
+    ):
+        return 2
     if uid == settings.get("guest_user") or uid not in settings.get("profile_readers", ()):
         return 0
     return 2 if uid in settings.get("profile_controllers", ()) else 1
@@ -46,7 +55,7 @@ def profile_level(settings, uid):
 async def identify(rt, context: Context, device_id: str | None, satellite_id: str | None) -> Actor:
     auth = rt.hass.auth
     user = await auth.async_get_user(context.user_id) if context.user_id else None
-    if context.user_id and (not user or not user.is_active):
+    if context.user_id and (not user or not user.is_active or policy.blocked(rt.settings, user)):
         raise Rejected("denied")
     registry = er.async_get(rt.hass)
     refs = satellites(rt.settings)
@@ -128,7 +137,12 @@ async def check_actor(rt, actor):
         raise Rejected("denied")
     for previous in actor.users:
         current = await rt.hass.auth.async_get_user(previous.id)
-        if current is None or not current.is_active or current is not previous:
+        if (
+            current is None
+            or not current.is_active
+            or current is not previous
+            or policy.blocked(rt.settings, previous)
+        ):
             raise Rejected("denied")
     if actor.owner and (not actor.users[0].is_owner or actor.key != rt.entry.data["owner"]):
         raise Rejected("denied")
@@ -154,11 +168,17 @@ async def check_actor(rt, actor):
 async def checked_search(rt, actor, search):
     """Revalidate a completed search before any entity names or descriptors leave the router."""
     version, grants = rt.catalog.selection_version, rt.db.grants
+    policy_version = getattr(rt, "rights_revision", 0)
     result = await search
     if actor.users:
         await check_actor(rt, actor)
     rt.check_request()
-    if rt.catalog.selection_version != version or rt.db.grants is not grants or rt.db.writing_grants:
+    if (
+        rt.catalog.selection_version != version
+        or rt.db.grants is not grants
+        or rt.db.writing_grants
+        or policy_version != getattr(rt, "rights_revision", 0)
+    ):
         raise Rejected("targets_changed")
     return result
 
@@ -170,8 +190,15 @@ def permitted(rt, actor: Actor, item: Item, level: int, *, fresh=False) -> bool:
         current = rt.catalog.live(item.entity_id)
         if not current or current != item:
             return False
-    g = rt.db.grants.get(item.entity_id)
-    if not g or g.identity != item.identity or item.excluded or g.role and not valid_role(item, g.role):
+    g = policy.effective(rt, item)
+    if (
+        not g
+        or g.identity != item.identity
+        or item.excluded
+        or g.role
+        and not valid_role(item, g.role)
+        or not policy.allows(rt, actor, item, level, g)
+    ):
         return False
     if actor.owner:
         effective = g.level
@@ -208,7 +235,7 @@ def require(rt, actor, item, level=1):
 async def candidates(rt, actor, level=1):
     if rt.catalog.over_limit:
         raise Rejected("index_limit")
-    grants = rt.db.grants
+    grants = policy.all_grants(rt)
     if len(grants) < 64:
         return [
             item

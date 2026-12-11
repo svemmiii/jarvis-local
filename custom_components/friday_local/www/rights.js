@@ -39,6 +39,32 @@ td,th{text-align:start;padding:7px;border-bottom:1px solid var(--divider-color,#
 small{display:block;color:var(--secondary-text-color)}
 dialog{max-width:min(540px,85vw);overflow-wrap:anywhere;color:inherit;background:var(--card-background-color,#fff)}
 output{display:block;min-height:1.2em}
+* {box-sizing:border-box}
+main{max-width:1120px;padding:clamp(12px,3vw,32px);overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header strong{flex:1;font-size:1.3rem;letter-spacing:.03em}
+header span,small{color:var(--secondary-text-color,#637181)}
+article{border:1px solid var(--divider-color,#d7e1e4);padding:clamp(12px,2.4vw,25px);background:var(--ha-card-background,var(--card-background-color,#fff));border-radius:var(--ha-card-border-radius,16px)}
+article h1{font-size:1.32rem;line-height:1.4;margin-bottom:16px}
+.tabs{align-items:stretch;margin:20px 0 0}
+.tabs button{background:transparent;border-color:transparent;text-align:start}
+button:hover,a:hover{color:var(--primary-color)}
+button[aria-current=page],button[aria-pressed=true]{background:var(--primary-color,#007aa0);color:var(--text-primary-color,#fff)}
+button,input,select{min-height:40px;padding:8px 12px;border-radius:10px}
+button,input,select,label,section,div,article{min-width:0}
+input[type=checkbox]{min-height:20px;width:20px;height:20px}
+summary,button{cursor:pointer}
+summary{padding-block:10px;font-weight:500}
+a{display:block;color:var(--primary-color,#03799f);margin:18px 0 0}
+:focus-visible{outline:2px solid var(--primary-color,#007aa0);outline-offset:3px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
+.cards div,.card{border-radius:12px;padding:14px;background:var(--secondary-background-color,#f0f5f8)}
+.cards strong{display:block;font-size:1.24rem;margin-top:8px}
+dialog p{white-space:pre-line;line-height:1.55}
+dialog{border:1px solid var(--divider-color);border-radius:16px;padding:20px}
+dialog button+button{margin-inline-start:8px}
+.card span,.card small{flex:1 1 11rem}
+@media(max-width:600px){.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px}.tabs button{font-size:.87rem}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}section label{flex:1 1 125px}.scroll details{max-width:100%}.device-row{flex-wrap:wrap}.device-row button{white-space:normal;overflow-wrap:anywhere}dialog{width:93vw}input[type=search]{width:100%}}
 `;
 class FridayRights extends HTMLElement {
   constructor() {
@@ -84,6 +110,10 @@ class FridayRights extends HTMLElement {
   }
   async refresh() {
     const id = ++this.loadId;
+    const personal=await this.call("personal");
+    if (this.loadId!==id) return;
+    this.personal=personal;
+    if(!personal.admin){this.rows=[];this.stats={};this.build();return;}
     const data = await this.call("list",this.profile ? {profile:this.profile} : {});
     if (this.loadId !== id) return;
     this.profiles=data.profiles;
@@ -98,11 +128,190 @@ class FridayRights extends HTMLElement {
     this.selected = new Set([...this.selected].filter((id) => available.has(id)));
     this.build();
   }
+  shell() {
+    const t=this.t, data=this.personal;
+    const frame=element("main");
+    this.shadowRoot.replaceChildren(element("style",css),frame);
+    const top=element("header");
+    top.append(element("strong","FRIDAY Local"),element("span",data.name || "Home Assistant"),button(t.refresh,()=>this.refresh().catch(()=>this.problem())));
+    const menu=element("nav");
+    menu.className="tabs";
+    const tabs=data.admin?["overview","catalog","memory","ai","security","jobs","advanced"]:["overview","memory","jobs"];
+    if(!tabs.includes(this.tab)) this.tab="overview";
+    for (const id of tabs) {
+      const b=button(t["tab_"+id],()=>{this.tab=id;this.build();this.shadowRoot.querySelector("h1")?.focus();});
+      if(id===this.tab)b.setAttribute("aria-current","page");
+      menu.append(b);
+    }
+    const body=element("article");
+    body.append(element("h1",this.tab==="catalog"?t.title:t["tab_"+this.tab]));
+    body.firstChild.tabIndex=-1;
+    this.live=element("output");
+    this.live.setAttribute("role","status");
+    frame.append(top,menu,this.live,body);
+    return body;
+  }
+  problem(e) {
+    this.live.textContent=e?.code==="conflict"?this.t.stale_view:this.t.error;
+  }
+  async change(op,args={}) {
+    try {
+      await this.call("personal",{op,revision:this.personal.version,...args});
+      await this.refresh();
+      this.live.textContent=this.t.personal_saved;
+    } catch(e) {this.problem(e);}
+  }
+  confirm(text,action) {
+    const dialog=element("dialog");
+    dialog.append(element("p",text),button(this.t.cancel,()=>dialog.close()),button(this.t.confirm,()=>{dialog.close();action();}));
+    this.shadowRoot.append(dialog);
+    dialog.onclose=()=>dialog.remove();
+    dialog.showModal();
+  }
+  settingsLink(main) {
+    const link=element("a",this.t.ha_settings);
+    link.href="/config/integrations/integration/friday_local";
+    main.append(link);
+  }
+  landing(main) {
+    const t=this.t,d=this.personal;
+    main.append(element("p",t.welcome+" "+(d.name||"Home Assistant")));
+    const cards=element("div");
+    cards.className="cards";
+    const stats=d.admin?[[t.stat_effective_read,this.stats.effective_read],[t.stat_effective_control,this.stats.effective_control],[t.stat_devices,this.stats.devices],[t.sensors,this.rows.filter(r=>r.effective&&r.domain==="sensor").length],[t.tab_ai,t["status_"+this.stats.model_state]||this.stats.model_state||t.model_off]]:[];
+    stats.push([t.tab_memory,d.facts.length],[t.tab_jobs,d.jobs.filter(j=>["active","paused","waiting","arrival"].includes(j.status)).length]);
+    for (const [label,value] of stats) {
+      const card=element("div");
+      card.append(element("small",label),element("strong",String(value??"–")));
+      cards.append(card);
+    }
+    main.append(cards);
+    if(d.admin) {
+      main.append(element("p",d.policy.everyday?t.policy_on:t.policy_off),button(t.tab_security,()=>{this.tab="security";this.build();}));
+      if(this.stats.index_over_limit) main.append(element("p",t.indexlimit));
+    }
+  }
+  memoryView(main) {
+    const t=this.t,d=this.personal;
+    main.append(element("p",t.memory_hint));
+    const prefs=element("section");
+    for (const key of ["memory_read","memory_write"]) {
+      const input=element("input");
+      input.type="checkbox";
+      input.checked=d.settings[key];
+      input.onchange=()=>{const v=input.checked;input.checked=!v;this.change("preferences",{changes:{[key]:v}});};
+      field(prefs,t[key],input);
+    }
+    main.append(prefs);
+    if(!d.facts.length)main.append(element("p",t.empty_memory));
+    for (const row of d.facts) {
+      const box=element("section");
+      box.className="card";
+      const text=element("input");
+      text.maxLength=500;
+      text.value=row.text.split(" → ")[0];
+      text.disabled=!row.text||row.type==="short";
+      field(box,t["fact_"+row.type]||t.tab_memory,text);
+      box.append(element("small",row.text||t.review));
+      if(!text.disabled)box.append(button(t.save,()=>this.confirm(text.value,()=>this.change("edit",{key:row.id,value:text.value}))));
+      box.append(button(t.erase,()=>this.confirm(t.erase_confirm,()=>this.change("forget",{key:row.id}))));
+      main.append(box);
+    }
+    if(d.admin){
+      const inherited=(this.rows||[]).filter(r=>r.custom_alias||r.custom_room||r.role);
+      if(inherited.length){
+        const group=element("details");group.append(element("summary",t.configured_mappings+" ("+inherited.length+")"),element("p",t.mapping_scope));
+        const list=element("div");let count=0;
+        const more=button(t.mapping_more,()=>draw());
+        const draw=()=>{for(const r of inherited.slice(count,count+25))list.append(button([r.name,r.custom_alias,r.custom_room,r.role?this.roleName(r.role):""].filter(Boolean).join(" · "),()=>this.showDetails(r)));count+=25;more.hidden=count>=inherited.length;};
+        draw();group.append(list,more);main.append(group);
+      }
+      this.settingsLink(main);
+      if(this.styleDefaults)this.styleSection(main);
+    }
+  }
+  jobsView(main) {
+    const d=this.personal,t=this.t;
+    main.append(element("p",t.jobs_hint));
+    if(!d.jobs.length)main.append(element("p",t.no_tasks));
+    for (const row of d.jobs) {
+      const group=element("section");
+      group.className="card";
+      const remaining=row.remaining==null?"":Math.floor(row.remaining/60)+" min "+row.remaining%60+" s";
+      const date=row.due?new Date(row.due*1000).toLocaleString(this.lang):"";
+      group.append(element("strong",row.name||t["job_"+row.kind]||row.kind),element("span",[t["job_"+row.status]||row.status,t["feat_"+row.action],date,remaining,t["dest_"+row.destination]].filter(Boolean).join(" · ")));
+      if(row.kind==="timer"&&["active","paused"].includes(row.status)){
+        const op=row.status==="active"?"pause":"resume";
+        group.append(button(t[op],()=>this.change(op,{key:row.id})));
+      }
+      if(["waiting","arrival","active","paused"].includes(row.status))group.append(button(t.cancel,()=>this.confirm(t.cancel_confirm,()=>this.change(row.kind==="plan"?"cancel_plan":"delete",{key:row.id}))));
+      main.append(group);
+    }
+  }
+  policyView(main) {
+    const d=this.personal,t=this.t;
+    main.append(element("p",t.policy_hint));
+    const changes={};
+    const settings=element("section");
+    for (const key of ["everyday","wide_read"]) {
+      const input=element("input");
+      input.type="checkbox";
+      input.checked=!!d.policy[key];
+      input.onchange=()=>{changes[key]=input.checked;};
+      field(settings,t[key],input);
+    }
+    main.append(settings);
+    const advanced=element("details");
+    advanced.append(element("summary",t.exceptions),element("p",t.exceptions_hint));
+    const add=(key,values)=>{
+      const opts=new Map(values);
+      const group=element("section");
+      const input=select([["",t.choose],...opts]);
+      const chosen=new Set(d.policy[key]||[]);
+      const chips=element("div");
+      const draw=()=>{
+        chips.replaceChildren();
+        for(const v of chosen)chips.append(button((opts.get(v)||v)+" ×",()=>{chosen.delete(v);changes[key]=[...chosen];draw();}));
+      };
+      field(group,key==="read_only"?t.personal_read_only:t[key],input);
+      group.append(button(t.exclude,()=>{if(input.value){chosen.add(input.value);changes[key]=[...chosen];draw();input.value="";}}),chips);
+      draw();
+      advanced.append(group);
+    };
+    add("blocked_users",Object.entries(d.users));
+    add("read_only",Object.entries(d.users));
+    add("blocked_groups",Object.entries(d.groups));
+    add("blocked_functions",d.functions.map(k=>[k,t["feat_"+k]||k]));
+    const domains=this.rows.map(r=>[r.domain,r.domain]);
+    add("blocked_domains",domains);
+    add("no_control",domains);
+    add("blocked_devices",this.rows.filter(r=>r.device_id).map(r=>[r.device_id,r.device||r.device_id]));
+    main.append(advanced);
+    main.append(button(t.policy_preview,async()=>{
+      try{
+        const snapshot=await this.call("personal",{op:"preview",revision:d.version,changes:{everyday:!!d.policy.everyday,...changes}});
+        this.confirm([snapshot.policy.everyday?t.policy_on:t.policy_off,...["added","controls","removed","ambiguous","protected"].map(k=>t["count_"+k]+" "+snapshot[k]),t.caution].join("\n"),()=>this.change("commit",{key:snapshot.token}));
+      }catch(e){this.problem(e);}
+    }));
+    this.settingsLink(main);
+  }
   build() {
     const t = this.t;
-    const main = element("main");
-    this.shadowRoot.replaceChildren(element("style", css), main);
-    main.append(element("h1", t.title));
+    const main=this.shell();
+    if(this.tab==="overview")return this.landing(main);
+    if(this.tab==="memory")return this.memoryView(main);
+    if(this.tab==="jobs")return this.jobsView(main);
+    if(this.tab==="security")return this.policyView(main);
+    if(this.tab==="ai"){
+      const m=this.modelConfig||{};
+      main.append(element("p",[m.local_model||t.model_off,this.personal.model_mode?t.auto:t.manual,t["status_"+this.stats.model_state]||this.stats.model_state].filter(Boolean).join(" · ")),element("p",t.model_hint));
+      const limits=element("details");
+      limits.append(element("summary",t.limits),element("p",t.warm_limit+" "+m.warm_timeout+" s · "+t.cold_limit+" "+m.cold_timeout+" s"));
+      main.append(limits);
+      this.settingsLink(main);
+      return;
+    }
+    if(this.tab==="catalog"){
     if (this.profiles && Object.keys(this.profiles).length) {
       const field=element("label",t.view_profile+" ");
       const picker=element("select");
@@ -208,7 +417,7 @@ class FridayRights extends HTMLElement {
     const roleField = field(edit, t.role, this.rolePicker);
     this.purposePicker = select([
       ["", t.choose_purpose],
-      ...["lighting", "comfort_fan", "decoration"].map((k) => [k, t["purpose_" + k]]),
+      ...["lighting", "comfort_fan", "decoration","media","remote"].map((k) => [k, t["purpose_" + k]]),
     ]);
     this.purposePicker.required = true;
     const purposeField = field(edit, t.purpose, this.purposePicker);
@@ -255,6 +464,12 @@ class FridayRights extends HTMLElement {
     main.append(this.grid);
     this.nav = element("nav");
     main.append(this.nav);
+    this.table();
+    if (this.stats.index_over_limit) this.feedback.textContent = t.indexlimit;
+    return;
+    }
+    this.feedback=this.live;
+    this.settingsLink(main);
     const diag = element("details");
     diag.append(
       element("summary", t.diagnosis),
@@ -322,9 +537,7 @@ class FridayRights extends HTMLElement {
     }));
     diag.append(tools,trace);
     main.append(diag);
-    if (this.styleDefaults) this.styleSection(main);
-    this.table();
-    if (this.stats.index_over_limit) this.feedback.textContent = t.indexlimit;
+
   }
   roleName(role) {
     return this.t["role_"+role] || this.ha.localize?.("component.sensor.entity_component."+role+".name") || role.replaceAll("_"," ");
@@ -334,6 +547,12 @@ class FridayRights extends HTMLElement {
     d.append(element("h2",row.name), element("small",row.id));
     const details = [row.domain,row.platform,row.device,row.floor,row.kind,row.unit,row.form && (t["form_"+row.form] || row.form)].filter(Boolean);
     d.append(element("p",details.join(" · ")));
+    if(row.origin)d.append(element("p",t["origin_"+row.origin]));
+    if(row.abilities){
+      d.append(element("p",[row.available?t.online:t.unavailable,...row.abilities.map(k=>t["feat_"+k]||k),...(row.features||[])].join(" · ")));
+      for(const [k,v] of Object.entries(row.parameters||{})) d.append(element("small",(t["attr_"+k]||k.replaceAll("_"," "))+" · "+v));
+    }
+    if(row.ha_limited)d.append(element("p",t.stat_ha_limited));
     if (row.effective !== undefined) d.append(element("p", t.saved_right + " " + t["level"+row.level]+" · "+t.effective_right+" "+t["level"+row.effective]));
     if (row.needs_review) d.append(element("p",t.review));
     const fields = element("section");
@@ -452,7 +671,7 @@ class FridayRights extends HTMLElement {
     const compatible = {
       lighting: ["switch", "light"],
       comfort_fan: ["switch", "fan"],
-      decoration: ["switch"],
+      decoration: ["switch"], media:["media_player"], remote:["remote"],
     };
     for (const option of this.purposePicker.options) {
       option.disabled = !!option.value && !compatible[option.value].some((domain) => domains.has(domain));
@@ -583,7 +802,7 @@ class FridayRights extends HTMLElement {
       cell.append(button(r.name, () => this.showDetails(r)), element("small", r.id));
       for (const info of [
         r.custom_room ? r.area + " · " + t.manual : r.area || t.assignment_unknown,
-        t["level" + r.level] + (r.bulk ? "" : " · " + t.restricted),
+        t["level"+(r.effective??r.level)] + (r.origin?" · "+t["origin_"+r.origin]:"") + (r.bulk ? "" : " · " + t.restricted),
         t["level" + r.shared],
         r.role ? this.roleName(r.role) + " · " + t.manual + " · " + r.ttl + " min" : r.inferred_role ? this.roleName(r.inferred_role) + " · " + t.auto : r.form && r.form !== "current" ? t["form_" + r.form] : "—",
         r.assist ? t.yes : t.no,

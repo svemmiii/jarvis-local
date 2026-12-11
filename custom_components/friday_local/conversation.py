@@ -1,7 +1,6 @@
 """Native conversation platform using the authenticated turn."""
 
 import asyncio
-from dataclasses import replace
 from uuid import uuid4
 
 from homeassistant.components import conversation
@@ -10,7 +9,7 @@ from homeassistant.helpers.chat_session import async_get_chat_session
 
 from .access import allows_purpose
 from .const import MAX_REQUEST_BYTES
-from .history import chat_turn, digest
+from .history import chat_turn
 from .intents import STOP, clean
 
 
@@ -37,6 +36,8 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
 
     @property
     def supported_features(self):
+        from .policy import all_grants
+
         return (
             conversation.ConversationEntityFeature.CONTROL
             if any(
@@ -46,7 +47,7 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
                 and item.physical
                 and not item.excluded
                 and allows_purpose(item, g.purpose)
-                for key, g in self.rt.db.grants.items()
+                for key, g in all_grants(self.rt).items()
             )
             else conversation.ConversationEntityFeature(0)
         )
@@ -107,22 +108,16 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
                     conversation.AssistantContent(agent_id=self.entity_id, content=text, native=turn.mark)
                 )
             else:
-                notice = self.rt.messages(user_input.language).say(turn.progress_key) + " "
-
-                async def deltas():
-                    yield {"role": "assistant"}
-                    yield {"content": notice}
-                    final, _ = await worker
-                    mark = (
-                        replace(turn.mark, pair=digest(turn.user, notice + final), prefix=notice)
-                        if turn.mark
-                        else None
-                    )
-                    yield {"content": final, "native": mark}
-
-                async for _ in chat_log.async_add_delta_content_stream(self.entity_id, deltas()):
-                    pass
-                text, ask = worker.result()
+                # HA's thinking channel is separate from spoken content. Never
+                # stream a second copy of the final response into the client.
+                if chat_log.delta_listener and not worker.done():
+                    notice = self.rt.messages(user_input.language).say(turn.progress_key)
+                    chat_log.delta_listener(chat_log, {"role": "assistant", "thinking_content": notice})
+                    turn.progress_sent = True
+                text, ask = await worker
+                chat_log.async_add_assistant_content_without_tools(
+                    conversation.AssistantContent(agent_id=self.entity_id, content=text, native=turn.mark)
+                )
             return self._result(user_input, cid, text, ask)
         finally:
             signal.cancel()

@@ -8,6 +8,7 @@ from . import trace_data
 from .access import checked_search, require
 from .intents import BLOCK, DOMAIN_WORDS, MULTI, Command, clean, search_items
 from .model import Rejected, words
+from .policy import effective
 from .readings import requested_areas
 
 
@@ -118,8 +119,8 @@ async def propose(rt, actor, msg, sess, command, items):
         "ids": ((item.entity_id, item.identity),),
         "action": command.action,
         "metadata": item,
-        "purpose": rt.db.grants[item.entity_id].purpose,
-        "expires": monotonic() + min(60, rt.settings["context_ttl"]),
+        "purpose": effective(rt, item).purpose,
+        "expires": monotonic() + min(30, rt.settings["context_ttl"]),
     }
     name = f"{item.name} ({item.area})" if item.area else item.name
     return msg.reply("confirm_control_" + command.action, ask=True, name=name)

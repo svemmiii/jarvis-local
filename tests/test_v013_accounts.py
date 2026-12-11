@@ -62,7 +62,7 @@ async def test_budget_and_options_reopen(installed):
         assert "fixture" not in repr(result["data_schema"])
     manager.async_abort(flow)
     for cold, t in [(True, 45), (False, 60), (True, 60)]:
-        await save(hass, entry, "model", {"cold": cold, "cold_timeout": t})
+        await save(hass, entry, "model", {"cold": cold, "cold_timeout": t, "auto_model": False})
         rt = await save(hass, entry, "general", {"diagnostic_trace": True, "profile_name": "OwnerName"})
         await hass.config_entries.async_reload(entry.entry_id)
         rt = entry.runtime_data

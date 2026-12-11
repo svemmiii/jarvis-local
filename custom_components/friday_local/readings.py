@@ -19,6 +19,7 @@ from .bindings import bound
 from .intents import search_items
 from .metadata import NORMAL_UNIT, NUMERIC
 from .model import Rejected, Reply, words
+from .policy import effective
 from .presence_sources import measurement
 
 UNITS = {"temperature": "°C", "humidity": "%", "carbon_dioxide": "ppm", "power": "W"}
@@ -47,7 +48,7 @@ def numeric(raw):
 
 
 def matching_role(rt, item, role):
-    explicit = rt.db.grants[item.entity_id].role
+    explicit = effective(rt, item).role
     if explicit:
         return explicit == role
     if role == "weather":
@@ -59,7 +60,7 @@ def matching_role(rt, item, role):
 
 def sources(rt, items, role):
     choices = [item for item in items if matching_role(rt, item, role)]
-    preferred = [item for item in choices if rt.db.grants[item.entity_id].role == role]
+    preferred = [item for item in choices if effective(rt, item).role == role]
     return preferred or choices
 
 
@@ -128,7 +129,7 @@ def measure(rt, actor, item, role, now, *, room_temperature=True):
         value,
         NORMAL_UNIT.get(role, unit),
         ts,
-        age < -60 or age > 60 * rt.db.grants[item.entity_id].fresh_minutes,
+        age < -60 or age > 60 * effective(rt, item).fresh_minutes,
     )
 
 
@@ -412,7 +413,7 @@ async def weather(rt, actor, msg, text, items):
         "weather_place", place=place, name=item.name, condition=condition(state.state), extra=extra
     )
     age = (datetime.now(timezone.utc) - state.last_reported).total_seconds()
-    grant = rt.db.grants[item.entity_id]
+    grant = effective(rt, item)
     if age < -60 or age > (grant.fresh_minutes if grant.role else 60) * 60:
         line += " " + msg.say("stale", time=state.last_reported.astimezone(zone).strftime("%d.%m.%Y %H:%M"))
     return Reply(line)

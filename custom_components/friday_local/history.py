@@ -34,7 +34,7 @@ COMMON = frozenset(
 
 
 def general_followup(raw: str) -> bool:
-    text = words(raw)
+    text = re.sub(r"^wieviel", "wie viel", words(raw))
     return bool(
         FOLLOW.search(text)
         or re.fullmatch(
@@ -43,7 +43,7 @@ def general_followup(raw: str) -> bool:
         )
         or re.search(
             r"^(?:(?:in|aus|auf|an|mit|zu) welch\w* .{0,55}\b(?:er|sie|es|dieser|diese|dieses)\b"
-            r"|wie (?:viel |weit )?\w+ (?:ist|war) (?:dieser|diese|dieses|er|sie|es)\b"
+            r"|wie (?:viel |weit )?\w+ (?:ist|war) (?:dieser|diese|dieses|(?:der|die|das)$|er|sie|es)\b"
             r"|(?:kannst du|koennen sie|could you|can you) (?:mir |uns )?(?:das|dies|that|it) .{0,50}(?:erklaer\w*|explain\w*|detail\w*)"
             r"|(?:explain|elaborate on) (?:it|that)\b|how much (?:lower|higher|smaller|bigger) is (?:it|this|that)\b)",
             text,
@@ -80,6 +80,7 @@ class Turn:
     progress_key: str = "answer_notice"
     progress_handle: object = None
     progress: object = None
+    progress_sent: bool = False
 
     def scope(self, actor, lang):
         value = "\0".join(
@@ -217,6 +218,37 @@ def shared_answer(answer):
     return bool(tokens)
 
 
+def reported_difference(raw, pairs, msg):
+    """Compare two explicit, named elevations in signed, same-owner public answers."""
+    if msg.lang != "de" or not re.fullmatch(
+        r"(?:um )?wie ?viel (?:niedriger|hoeher|kleiner|groesser) ist (?:der|die|er|sie|dieser|diese)",
+        words(raw),
+    ):
+        return None
+    facts = []
+    for _, answer in pairs:
+        matches = re.findall(
+            r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,6})(?:,(\d{1,2}))?\s*(?:m|meter)\b", answer, re.I
+        )
+        if not matches:
+            continue
+        label = re.match(
+            r"^(?:(?:Die|Der|Das) )?([A-ZÄÖÜ][\w-]*(?: [A-ZÄÖÜ][\w-]*){0,3}) (?:ist|misst|erreicht) ",
+            answer,
+        )
+        if (
+            not label
+            or len(matches) != 1
+            or re.search(r"rund|ungefaehr|circa|etwa|zwischen|nicht|oder| ca ", words(answer))
+        ):
+            return None
+        a, b = matches[0]
+        facts.append((label[1], int(a.replace(".", "")) * 100 + int(b.ljust(2, "0"))))
+    if len(facts) != 2 or facts[0][0] == facts[1][0]:
+        return None
+    return msg.say("reported_difference", value=msg.number(abs(facts[0][1] - facts[1][1]) / 100))
+
+
 async def local_general_answer(
     rt,
     actor,
@@ -269,6 +301,12 @@ async def local_general_answer(
         and getattr(getattr(turn.log.content[turn.position - 1], "native", None), "unresolved", False)
     )
     trace_data.record(context="conversation" if pairs else "new", open_question=unresolved)
+    if follow and pairs and not actor.shared and (computed := reported_difference(raw, pairs, msg)):
+        sess.kind = "general"
+        if turn:
+            turn.mark = Mark(scope, digest(turn.user, computed), chain or uuid4().hex)
+        trace_data.record(context="reported_values", calculation="difference")
+        return computed, False
     settings = {**getattr(msg, "settings", rt.settings), "honorific": ""}
     if unresolved:
         settings["clarify_topic"] = True

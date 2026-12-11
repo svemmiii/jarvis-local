@@ -26,6 +26,7 @@ TERMINAL = {"submitted", "uncertain", "undelivered"}
 JOB_FIELDS = {"kind", "owner", "name", "due", "status", "language", "origin", "created"}
 JOB_EXTRAS = {
     "destination",
+    "local_only",
     "left",
     "ended",
     "scope",
@@ -165,12 +166,22 @@ def validate_job(key, j):
         )
     else:
         valid(quiet_player == quiet_identity == "")
+    if "local_only" in j:
+        valid(
+            j["local_only"] is True
+            and scope in {"personal", "owner"}
+            and j["kind"] == "timer"
+            and not destination
+            and not speaker
+            and not voice
+            and not j.get("voice")
+        )
     if scope == "personal":
         valid(
             not speaker
             and not voice
             and not j.get("voice")
-            and bool(j.get("destination"))
+            and (bool(j.get("destination")) or j.get("local_only") is True)
             and j["status"] != "arrival"
             and j.get("service_user") == j["owner"]
         )

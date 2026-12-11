@@ -134,6 +134,7 @@ async def test_offline_start_script_and_native_progress(installed):
         return "ready"
 
     rt.provider.cold_state = state
+    rt.provider.health_supported = False
     rt.provider.request = AsyncMock(return_value=payload("Rund 8849 Meter."))
     aid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     text = "Wie hoch ist der Mount Everest?"
@@ -150,10 +151,9 @@ async def test_offline_start_script_and_native_progress(installed):
             assert first.response.speech["plain"]["speech"] == "Rund 8849 Meter."
             assert log.content[-1].native and log.content[-1].content.endswith("Rund 8849 Meter.")
     assert started == [sid] and rt.provider.calls == 1
-    assert [v["content"] for v in deltas if v.get("content")] == [
-        rt.messages("de").say("cold_notice") + " ",
-        "Rund 8849 Meter.",
-    ]
+    assert [v.get("thinking_content") for v in deltas] == [rt.messages("de").say("cold_notice")]
+    assert not any(d.get("content") for d in deltas)
+    assert log.content[-1].content == "Rund 8849 Meter."
     await say(hass, entry, owner.id, "Und in welchem Land liegt er?", first.conversation_id)
     messages = rt.provider.request.await_args.args[3]["messages"]
     assert [m["content"] for m in messages[1:-1]] == [text, "Rund 8849 Meter."]
@@ -173,6 +173,7 @@ async def test_owner_general_knowledge_handoff_and_guest_isolation(installed):
     hass, entry, owner = installed
     rt = entry.runtime_data
     rt.settings.update(local_url="http://127.0.0.1", local_model="model", handoff=True)
+    rt.provider.health_supported = False
     rt.provider.request = AsyncMock(return_value=payload("Rund 8849 Meter."))
     question = "Wie hoch ist der Mount Everest?"
     await converse(hass, entry, owner.id, question, device="mobile_a")

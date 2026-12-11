@@ -3,7 +3,7 @@
 import contextvars
 import re
 from datetime import datetime, timedelta
-from time import time
+from time import monotonic, time
 from uuid import uuid4
 
 from homeassistant.exceptions import HomeAssistantError
@@ -14,7 +14,7 @@ from .bindings import satellites
 from .const import MAX_JOBS
 from .delivery import _speaker, _subject_ok, authorized_scope, deliver, destinations, room_group
 from .durations import TIME_CAP, seconds
-from .intents import BLOCK, strip_address
+from .intents import BLOCK, clean, strip_address
 from .model import Rejected, original_label, words
 
 ACTIVE = {"active", "arrival", "paused"}
@@ -283,24 +283,68 @@ def choice_key(s, choices):
     return matches[0] if len(matches) == 1 else None
 
 
+def timer_summary(msg, j, seconds, changed):
+    total = round(seconds)
+    mins, secs = divmod(total, 60)
+    status = msg.say("job_" + j["status"])
+    if mins:
+        span = msg.say(
+            "timer_span",
+            minutes=mins,
+            seconds=secs,
+            minute=msg.say("minute" if mins == 1 else "minutes"),
+            second=msg.say("second" if secs == 1 else "seconds"),
+        )
+    else:
+        span = msg.say("timer_secs", seconds=secs, second=msg.say("second" if secs == 1 else "seconds"))
+    return msg.reply("timer_edited" if changed else "timer_left", name=j["name"], state=status, span=span)
+
+
 class Scheduler:
     def __init__(self, rt):
         self.rt = rt
         self.handle = self.worker = self.arrival_task = None
         self.retry_after = 0
+        self.clocks = {}
 
-    def arm(self):
+    def remaining(self, key, j):
+        if j["status"] == "paused":
+            return j["left"]
+        if not j.get("due"):
+            return 0
+        if j["kind"] != "timer":
+            return max(0, j["due"] - time())
+        if key not in self.clocks or self.clocks[key][0] != j["due"]:
+            self.clocks[key] = (j["due"], monotonic() + j["due"] - time())
+        return max(0, self.clocks[key][1] - monotonic())
+
+    def arm(self, *, devices_only=False):
         if self.handle:
             self.handle.cancel()
             self.handle = None
         if self.rt.closed:
             return
         jobs = self.rt.db.jobs.values()
-        due = [j["due"] for j in jobs if j["status"] == "active" and j.get("due") is not None]
+        self.clocks = {
+            k: c
+            for k, c in self.clocks.items()
+            if k in self.rt.db.jobs and self.rt.db.jobs[k]["status"] == "active"
+        }
+        due = [
+            time() + self.remaining(k, j)
+            for k, j in self.rt.db.jobs.items()
+            if j["status"] == "active" and j.get("due") is not None
+        ]
         due.extend(j["ended"] + 7 * 86400 for j in jobs if "ended" in j)
+        if devices_only:
+            due = []
+        elif due:
+            due = [max(self.retry_after, min(due))]
+        if hasattr(self.rt, "planner"):
+            due.extend(self.rt.planner.due())
         if due:
             self.handle = self.rt.hass.loop.call_later(
-                max(0.03, max(min(due), self.retry_after) - time()),
+                max(0.03, min(due) - time()),
                 self.fire,
                 context=contextvars.Context(),
             )
@@ -325,6 +369,9 @@ class Scheduler:
 
     def fire(self):
         self.handle = None
+        if not self.rt.closed and hasattr(self.rt, "planner"):
+            self.rt.planner.fire()
+            self.arm(devices_only=True)
         if not self.rt.closed and not (self.worker and not self.worker.done()):
             self.worker = self.rt.spawn(self.drain(), "due")
 
@@ -338,7 +385,7 @@ class Scheduler:
             for key in list(rt.db.jobs):
                 async with rt.db.lock:
                     j = rt.db.jobs.get(key)
-                    if rt.closed or not j or j["status"] != "active" or j["due"] > time():
+                    if rt.closed or not j or j["status"] != "active" or self.remaining(key, j) > 0:
                         continue
                     job = dict(j, status="uncertain", ended=time())
                     # Claim durably first. After a crash an ambiguous send is never retried.
@@ -406,12 +453,12 @@ class Scheduler:
         rt = self.rt
         if j["kind"] == "reminder" and op not in {"status", "delete"}:
             raise Rejected("job_state")
-        remain = max(0, j.get("left", 0) if j["status"] == "paused" else (j.get("due") or time()) - time())
+        remain = self.remaining(key, j)
         if op == "status":
             _remember(session, key)
             if j["status"] == "arrival":
                 return msg.reply("job_list", count=1, names=msg.say("job_arrival"))
-            return msg.reply("remaining", name=j["name"], sec=round(remain))
+            return timer_summary(msg, j, remain, False)
         jobs = dict(rt.db.jobs)
         if op == "delete":
             del jobs[key]
@@ -421,6 +468,8 @@ class Scheduler:
             jobs[key] = dict(j, status="active", due=time() + remain, left=0)
         elif op in {"extend", "shorten"} and j["status"] in {"paused", "active"} and delta:
             n = max(0, remain + delta * (1 if op == "extend" else -1))
+            if not n:
+                return msg.reply("short_timer", ask=True)
             if n > TIME_CAP:
                 raise Rejected("duration")
             jobs[key] = dict(j, left=n) if j["status"] == "paused" else dict(j, due=time() + n)
@@ -431,11 +480,47 @@ class Scheduler:
         if op != "delete":
             _remember(session, key)
         self.arm()
+        if op != "delete":
+            return timer_summary(msg, jobs[key], self.remaining(key, jobs[key]), True)
+        if hasattr(rt, "journal") and j.get("scope") != "satellite":
+            async with rt.journal.lock:
+                await rt.journal.save(receipts=rt.journal.receipts(key, j, "cancelled"))
         return msg.reply("job_changed", name=j["name"])
 
     async def handle_request(self, actor, msg, raw, s, *, session=None, reference=None):
         rt = self.rt
         raw = addressed_request(raw)
+        if re.fullmatch(
+            r"(?:ist (?:ein|mein|noch ein) timer (?:aktuell |noch )?aktiv|gibt es (?:noch )?.*timer|welche timer (?:laufen|sind aktiv)|is (?:a|any|my) timer (?:currently )?active|are any timers running|list timers)",
+            s,
+        ):
+            s = "liste timer"
+        elif re.fullmatch(
+            r"(?:wie lange (?:laeuft|geht|braucht) (?:er|der timer|mein timer) noch|wie lange noch|how long (?:does it have left|is left|left)|how much time is left)",
+            s,
+        ):
+            s = "restzeit timer"
+        elif re.fullmatch(
+            r"(?:lass(?:e)? (?:den timer|ihn)(?: von vorhin)? (?:weiterlaufen|weiter laufen)|(?:den )?timer (?:fortsetzen|weiterlaufen lassen)|resume (?:the )?(?:earlier )?timer)",
+            s,
+        ):
+            s = "setze den timer fort"
+        elif re.fullmatch(
+            r"(?:mache? (?:ihn|den timer) .+ (?:laenger|kuerzer)|make it .+ (?:longer|shorter))", s
+        ):
+            _, span = seconds(raw, msg.lang)
+            if clean(raw[: span.start()]) not in {
+                "mach ihn",
+                "mache ihn",
+                "mach den timer",
+                "mache den timer",
+                "make it",
+            } or clean(raw[span.end() :]) not in {"laenger", "kuerzer", "longer", "shorter"}:
+                raise Rejected("duration")
+            raw = (
+                "verlängere timer um " if s.endswith(("laenger", "longer")) else "verkürze timer um "
+            ) + raw[span.start() : span.end()]
+            s = clean(raw)
         name = named_time_left(s)
         if name:
             s = "restzeit " + name
@@ -453,12 +538,19 @@ class Scheduler:
             kind = (
                 ref_job["kind"] if ref_job else "reminder" if re.search(r"erinner|remind", s) else "timer"
             )
-            if actor.personal:
+            if actor.personal or actor.owner:
                 await check_actor(rt, actor)
             scope = authorized_scope(rt, actor, kind)
             own = self._visible_jobs(rt.db.jobs, actor, scope, kind)
             open_jobs = {k: j for k, j in own.items() if j["status"] in ACTIVE}
             if reference and reference not in open_jobs:
+                if (
+                    kind == "timer"
+                    and reference in own
+                    and "ended" in own[reference]
+                    and re.match("restzeit|status|wie lange|how long", s)
+                ):
+                    return msg.reply("job_list", count=1, names=msg.say("job_" + own[reference]["status"]))
                 raise Rejected("no_job")
             if re.match(
                 r"^(?:(?:zeige?|liste|list|show)\b|(?:welche|meine|my) (?:timer|reminder|erinnerung)|(?:timer|erinnerung) (?:quittungen|receipts))",
@@ -532,7 +624,17 @@ class Scheduler:
                     raise Rejected("no_sensor")
             if not name or len(name.encode()) > 256:
                 raise Rejected("job_name")
-            output = destinations(rt, actor, scope, kind)
+            try:
+                output = destinations(rt, actor, scope, kind)
+            except Rejected as e:
+                if (
+                    e.key not in ("no_notify", "job_no_destination")
+                    or not rt.settings.get("everyday")
+                    or scope == "satellite"
+                    or kind != "timer"
+                ):
+                    raise
+                output = {"scope": scope, "local_only": True, "service_user": actor.key, "destination": ""}
             key = uuid4().hex
             job = {
                 "kind": kind,
@@ -549,7 +651,7 @@ class Scheduler:
             await rt.db.commit(jobs={**rt.db.jobs, key: job})
             _remember(session, key)
             self.arm()
-            return msg.reply("job_created", name=name)
+            return msg.reply("timer_local" if output.get("local_only") else "job_created", name=name)
 
     def close(self):
         if self.handle:

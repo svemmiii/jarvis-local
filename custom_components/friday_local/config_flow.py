@@ -1,4 +1,4 @@
-"""Native setup and option dialogs. All household rights initially disabled."""
+"""Native setup and option dialogs with explicit consent to everyday access."""
 
 import math
 import re
@@ -14,6 +14,7 @@ from .bindings import current_wake_grants, device_options, weather_options
 from .const import DEFAULTS, DOMAIN
 from .messages import Messages
 from .model import Rejected
+from .policy import setup_info
 from .profiles import member, pins, update_profile
 from .provider import Provider, local_base
 
@@ -67,16 +68,19 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
             owner = await self.hass.auth.async_get_owner()
             if owner is None:
                 return self.async_abort(reason="owner_missing")
-            self.initial = {**user_input, "owner": owner.id}
+            self.initial = {**user_input, "owner": owner.id, "policy_version": 1}
             if user_input.get("use_model"):
                 return await self.async_step_provider()
             return self.finish()
+        account = setup_info()
         return self.async_show_form(
             step_id="user",
+            description_placeholders={"account": account or "Home Assistant"},
             data_schema=vol.Schema(
                 {
                     vol.Required("name", default="FRIDAY Local"): vol.All(str, vol.Length(min=1, max=80)),
                     vol.Required("language", default="auto"): select(["auto", "de", "en"]),
+                    vol.Optional("everyday", default=bool(account)): bool,
                     vol.Optional("use_model", default=False): bool,
                 }
             ),
@@ -130,9 +134,9 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self.initial.pop("manual_model", None)
                 return self.finish()
         schema = {
-            vol.Required("local_model"): select(self.models)
-            if self.models
-            else vol.All(str, vol.Length(min=1, max=160))
+            vol.Required(
+                "local_model", default=self.models[0] if len(self.models) == 1 else vol.UNDEFINED
+            ): select(self.models) if self.models else vol.All(str, vol.Length(min=1, max=160))
         }
         if manual:
             schema[vol.Required("test_local", default=False)] = bool
@@ -205,6 +209,8 @@ class Options(config_entries.OptionsFlowWithReload):
             "honorific": vol.All(str, vol.Length(max=30)),
             "profile_name": vol.All(str, vol.Length(max=30)),
             "diagnostic_trace": bool,
+            "trace_count": num(16, 128),
+            "history_days": num(1, 30),
             "resource_guard": bool,
             "humor": slider(),
             "length": slider(),
@@ -479,6 +485,7 @@ class Options(config_entries.OptionsFlowWithReload):
                     vol.Optional("local_token", default=""): PASSWORD,
                     vol.Optional("clear_token", default=False): bool,
                     **field(d, "warm_timeout", num(15, 120)),
+                    **field(d, "auto_model", bool),
                     **field(d, "cold", bool),
                     **field(d, "cold_timeout", num(15, 180)),
                     **field(d, "cold_idle_minutes", num(1, 120)),

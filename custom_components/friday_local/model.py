@@ -62,7 +62,7 @@ class Item:
     @property
     def physical(self):
         return (
-            self.domain in CONTROL_DOMAINS
+            self.domain in CONTROL_DOMAINS | {"media_player", "remote"}
             and not self.restricted
             and not self.excluded
             and self.platform

@@ -1,7 +1,10 @@
 {
   "domain": "friday_local",
   "name": "FRIDAY Local",
-  "after_dependencies": ["tts"],
+  "after_dependencies": [
+    "recorder",
+    "tts"
+  ],
   "codeowners": [
     "@svemmiii"
   ],
@@ -17,5 +20,5 @@
   "issue_tracker": "https://github.com/svemmiii/friday-local/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.3"
+  "version": "0.1.4"
 }

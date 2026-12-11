@@ -99,6 +99,7 @@ async def test_real_assist_parallel_stop(installed):
                 raise
         return {"choices": [{"message": {"content": '{"intent":"answer","text":"8849 Meter."}'}}]}
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = delayed_model
 
     async def say(text, cid=None, user=owner):
@@ -194,11 +195,11 @@ async def test_trace_bounded_anonymous_and_no_idle_requests(installed, monkeypat
     await rt.handle(message(owner, "do-not-log-this"), "one")
     assert rt.report()["diagnostic_trace"] == []
     rt.settings["diagnostic_trace"] = True
-    for _ in range(40):
+    for _ in range(70):
         await rt.handle(message(owner, "do-not-log-this"), "one")
     report = rt.report()
-    assert len(report["diagnostic_trace"]) == 32
-    assert report["requests"]["local_answer"] == 41
+    assert len(report["diagnostic_trace"]) == 64
+    assert report["requests"]["local_answer"] == 71
     assert report["model_calls"] == report["active_requests"] == 0
     assert owner.id not in repr(report) and "do-not-log-this" not in repr(report)
     assert "private response" not in repr(report)

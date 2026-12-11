@@ -26,7 +26,7 @@ MORE = re.compile(
 
 CONTINUE = re.compile(
     r"(?:und |and )?(?:(?:erzaehl\w*|schreib\w*|mach\w*) (?:mir )?(?:(?:sie|es|die geschichte|die erzaehlung) )?weiter"
-    r"|wie (?:geht|ging) (?:es|die geschichte|die erzaehlung) weiter|(?:was (?:passiert|geschah) )?dann"
+    r"|was ist dann passiert|wie (?:geht|ging) (?:es|die geschichte|die erzaehlung) weiter|(?:was (?:passiert|geschah) )?dann"
     r"|(?:setze?|fuehre?) (?:sie|die geschichte) fort|continue(?: the story| it)?|what happened next|then what|go on)"
 )
 

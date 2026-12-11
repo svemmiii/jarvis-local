@@ -94,6 +94,7 @@ async def test_assist_two_turns_to_local_model(installed):
             "Rund 8849 Meter." if len(calls) == 1 else "Auf der Grenze zwischen Nepal und China."
         )
 
+    rt.provider.health_supported = False  # This fixture implements chat only.
     rt.provider.request = server
     eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
 
@@ -129,6 +130,7 @@ async def test_observed_cold_start_and_per_request_accounting():
         **DEFAULTS,
         "local_model": "small",
         "complex_model": "reasoner",
+        "auto_model": False,
         "local_url": "http://127.0.0.1",
         "cold": True,
     }
@@ -337,6 +339,7 @@ async def test_queued_requests_recheck_breaker_and_expiry(monkeypatch):
     p = Provider(None)
     p.request = AsyncMock(return_value=payload())
     settings = {**DEFAULTS, "local_url": "http://127.0.0.1", "local_model": "model"}
+    settings["auto_model"] = False
     await p.slot.acquire()
     task = asyncio.create_task(p.answer(settings, "Example?", "en"))
     await asyncio.sleep(0)

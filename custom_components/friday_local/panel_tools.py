@@ -22,6 +22,28 @@ async def list_rows(rt, describe, actor=None):
         if position and position % 32 == 0:
             await asyncio.sleep(0)
         row = describe(rt, item, known)
+        row["origin"] = (
+            "manual"
+            if item.entity_id in rt.db.grants
+            else "automatic"
+            if item.entity_id in getattr(rt, "automatic", {})
+            else "locked"
+        )
+        if hasattr(rt, "settings") and item.domain in {
+            "light",
+            "switch",
+            "fan",
+            "media_player",
+            "remote",
+            "climate",
+            "cover",
+            "number",
+            "vacuum",
+            "select",
+        }:
+            from .abilities import inspect_state
+
+            row.update(inspect_state(item, rt.hass.states.get(item.entity_id)))
         if actor is not None:
             row["effective"] = (
                 2 if permitted(rt, actor, item, 2) else 1 if permitted(rt, actor, item, 1) else 0
@@ -69,6 +91,7 @@ def ws_trace(hass, conn, msg):
         rt.settings["diagnostic_trace"] = enabled
         if not enabled:
             rt.traces.clear()
+            rt.trace_sizes.clear()
         conn.send_result(msg["id"], {"enabled": enabled})
     except Rejected as err:
         conn.send_error(msg["id"], err.key, err.key)

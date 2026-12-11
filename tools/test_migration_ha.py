@@ -1,4 +1,4 @@
-"""Boot genuine 0.1.1 or 0.1.2 in an isolated home, update and verify two FRIDAY restarts."""
+"""Boot genuine 0.1.1 or 0.1.3 in an isolated home, update and verify two FRIDAY restarts."""
 
 import argparse
 import asyncio
@@ -179,7 +179,7 @@ async def verify_upgrade(hass, home, phase, cold):
     from custom_components.friday_local import admin
     from custom_components.friday_local.const import VERSION
 
-    assert VERSION == ("0.1.2" if before else "0.1.3")
+    assert VERSION in ({"0.1.2","0.1.3"} if before else {"0.1.4"})
     reg = er.async_get(hass)
     ids = []
     for n in range(412):
@@ -221,6 +221,7 @@ async def verify_upgrade(hass, home, phase, cold):
             )
         )
     else:
+        assert rt.settings["auto_model"] and not rt.settings["everyday"] and not rt.automatic
         saved = json.loads(snapshot.read_text())
         assert entry.entry_id == saved["entry"] and all(
             entry.options[k] == v for k, v in saved["options"].items()
@@ -264,7 +265,7 @@ async def verify_upgrade(hass, home, phase, cold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy", type=Path)
-    parser.add_argument("--base", type=Path, help="Directory of an unmodified v0.1.2 source archive")
+    parser.add_argument("--base", type=Path, help="Directory of an unmodified v0.1.3 source archive")
     parser.add_argument("--phase", help=argparse.SUPPRESS)
     parser.add_argument("--cold", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, help=argparse.SUPPRESS)
@@ -324,7 +325,7 @@ def main():
         launch(NEW)
         launch(NEW)
     print(
-        "0.1.1 -> 0.1.3 -> restart: same config entry, owner, options, model token, sensor grant and timer."
+        "0.1.1 -> 0.1.4 -> restart: same config entry, owner, options, model token, sensor grant and timer."
     )
 
 

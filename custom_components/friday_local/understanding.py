@@ -213,6 +213,8 @@ def self_reply(rt, actor, msg, intent, items):
         return msg.reply("self_version", value=VERSION)
     if intent == "profile":
         name = msg.settings["profile_name"] if actor.owner or actor.personal else ""
+        if not name and (actor.owner or actor.personal) and actor.users:
+            name = actor.users[0].name or ""
         return msg.reply("self_profile", name=name) if name else msg.reply("self_no_profile")
     if intent == "model":
         status = rt.provider.status if rt.settings["local_url"] else "not_configured"
