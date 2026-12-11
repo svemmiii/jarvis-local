@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const { chromium } = require("playwright-core");
-const assets = path.resolve(__dirname, "../../custom_components/jarvis_local/www");
+const assets = path.resolve(__dirname, "../../custom_components/friday_local/www");
 
 async function main() {
   const options = { headless: true, executablePath: process.env.CHROMIUM_PATH || undefined };
@@ -20,12 +20,12 @@ async function main() {
     const page = await browser.newPage({ viewport: { width: 1024, height: 768 } });
     const pageErrors = [];
     page.on("pageerror", (e) => pageErrors.push(e.message));
-    await page.route("http://jarvis.test/**", async (route) => {
+    await page.route("http://friday.test/**", async (route) => {
       const file = new URL(route.request().url()).pathname.split("/").pop();
       if (!file)
         return route.fulfill({
           contentType: "text/html",
-          body: '<meta charset="utf-8"><jarvis-local-rights></jarvis-local-rights><script type="module" src="/jarvis_local_assets/rights.js"></script>',
+          body: '<meta charset="utf-8"><friday-local-rights></friday-local-rights><script type="module" src="/friday_local_assets/rights.js"></script>',
         });
       if (!["rights.js", "de.json", "en.json"].includes(file)) return route.abort();
       await route.fulfill({
@@ -33,9 +33,9 @@ async function main() {
         body: await fs.readFile(path.join(assets, file)),
       });
     });
-    await page.goto("http://jarvis.test/");
+    await page.goto("http://friday.test/");
     await page.evaluate(async () => {
-      await customElements.whenDefined("jarvis-local-rights");
+      await customElements.whenDefined("friday-local-rights");
       window.messages = [];
       const style = {
         humor: 35,
@@ -52,7 +52,8 @@ async function main() {
           id: domain + ".demo_" + i,
           name: "Fixture " + i,
           aliases: ["Alias " + i],
-          device: "Device " + i,
+          device: "Device " + Math.floor(i/2),
+          device_id: i < 998 ? "dev-" + Math.floor(i/2) : "",
           area: i < 200 ? "Flur" : "Küche",
           kind: i % 2 ? "" : "temperature",
           inferred_role: i % 2 ? "" : "temperature",
@@ -71,7 +72,7 @@ async function main() {
           ttl: 30,
         };
       });
-      const node = document.querySelector("jarvis-local-rights");
+      const node = document.querySelector("friday-local-rights");
       node.hass = {
         language: "de",
         callWS: async (msg) => {
@@ -82,12 +83,12 @@ async function main() {
               style,
               stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.1",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.2",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
           if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
             const subset =
-              msg.scope === "selected" || msg.scope === "visible"
+              ["selected","visible","device"].includes(msg.scope)
                 ? rows.filter((r) => msg.ids.includes(r.id))
                 : rows;
             return {
@@ -107,8 +108,14 @@ async function main() {
         },
       };
     });
-    const panel = page.locator("jarvis-local-rights");
+    const panel = page.locator("friday-local-rights");
     await panel.getByRole("heading", { name: "Entitätsfreigaben" }).waitFor();
+    assert.equal(await panel.locator("tbody tr").count(),0);
+    await panel.locator(".scroll summary").first().click();
+    await panel.getByRole("button",{name:"Geeignete Entitäten zum Lesen freigeben"}).first().click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Abbrechen"}).click();
+    assert.equal(await page.evaluate(()=>messages.find(m=>m.scope==="device").ids.length),2);
+    await panel.getByRole("button",{name:"Entitätenliste",exact:true}).click();
     assert.equal(await panel.locator("tbody tr").count(), 40);
     assert.ok(await panel.getByRole("button", { name: "Vorschau", exact: true }).isDisabled());
     await panel.getByRole("button", { name: "Weiter", exact: true }).click();
@@ -169,7 +176,7 @@ async function main() {
       ),
     );
     await page.evaluate(() => {
-      const node = document.querySelector("jarvis-local-rights");
+      const node = document.querySelector("friday-local-rights");
       node.hass = { ...node.ha, language: "en" };
     });
     await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
@@ -186,7 +193,7 @@ async function main() {
     await panel.getByText(/1 sources.+Answered locally/).waitFor();
     const download = page.waitForEvent("download");
     await panel.getByRole("button",{name:"Download diagnostic JSON"}).click();
-    assert.equal((await download).suggestedFilename(),"jarvis-local-diagnose.json");
+    assert.equal((await download).suggestedFilename(),"friday-local-diagnose.json");
     assert.deepEqual(pageErrors, []);
     console.log(
       "Passed: Chromium " +

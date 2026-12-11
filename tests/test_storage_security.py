@@ -5,14 +5,14 @@ import json
 import pytest
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.jarvis_local.model import Grant, Rejected
-from custom_components.jarvis_local.storage import Database, decode_payload, permitted_log, read_snapshot
+from custom_components.friday_local.model import Grant, Rejected
+from custom_components.friday_local.storage import Database, decode_payload, permitted_log, read_snapshot
 
 USER = "b" * 32
 IDENTITY = "a" * 64
 REVISION = "f" * 32
 JOB_ID = "e" * 32
-KEY = "jarvis_local.test"
+KEY = "friday_local.test"
 
 
 def grant(**changes):

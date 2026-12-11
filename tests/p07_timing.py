@@ -8,9 +8,9 @@ from unittest.mock import patch
 
 from homeassistant.core import EventBus, StateMachine
 
-from custom_components.jarvis_local.catalog import Catalog
-from custom_components.jarvis_local.presence import Presence
-from custom_components.jarvis_local.runtime import Runtime
+from custom_components.friday_local.catalog import Catalog
+from custom_components.friday_local.presence import Presence
+from custom_components.friday_local.runtime import Runtime
 
 
 @contextmanager

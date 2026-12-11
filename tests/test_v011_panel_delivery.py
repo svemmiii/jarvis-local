@@ -32,7 +32,7 @@ async def test_panel_mapping_trace_and_authorization(installed):
                 async def call(command, **params):
                     nonlocal seq
                     seq += 1
-                    await ws.send_json({"id": seq, "type": "jarvis_local/" + command, **params})
+                    await ws.send_json({"id": seq, "type": "friday_local/" + command, **params})
                     return await ws.receive_json()
 
                 edit = {
@@ -88,7 +88,7 @@ async def test_timer_notification_origin_and_locale(installed, language, command
     hass.services.async_register("notify", "mobile_app_fixture", notify)
     rt = entry.runtime_data
     rt.settings.update(jobs=True, private_notify="mobile_app_fixture", language=language)
-    agent = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    agent = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     await conversation.async_converse(hass, command, None, Context(user_id=user.id), language, agent)
     assert len(rt.db.jobs) == 1
     key, job = next(iter(rt.db.jobs.items()))
@@ -98,5 +98,5 @@ async def test_timer_notification_origin_and_locale(installed, language, command
     await rt.scheduler.drain()
     await rt.scheduler.drain()
     assert len(delivered) == 1
-    assert delivered[0]["title"] == "JARVIS Local" and delivered[0]["data"]["tag"] == "jarvis-" + key
+    assert delivered[0]["title"] == "FRIDAY Local" and delivered[0]["data"]["tag"] == "friday-" + key
     assert expected in delivered[0]["message"] and "Baguette" in delivered[0]["message"]

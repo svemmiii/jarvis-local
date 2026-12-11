@@ -9,10 +9,10 @@ from homeassistant.components import conversation
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local.const import DEFAULTS
-from custom_components.jarvis_local.history import chat_turn, general_followup, local_general_answer
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.provider import Provider, estimated_tokens, prompt
+from custom_components.friday_local.const import DEFAULTS
+from custom_components.friday_local.history import chat_turn, general_followup, local_general_answer
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.provider import Provider, estimated_tokens, prompt
 
 
 def payload(text="Eine Antwort.", usage=None):
@@ -95,7 +95,7 @@ async def test_assist_two_turns_to_local_model(installed):
         )
 
     rt.provider.request = server
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
 
     async def say(text, cid=None):
         return await conversation.async_converse(hass, text, cid, Context(user_id=user.id), "de", eid)
@@ -143,7 +143,7 @@ async def test_observed_cold_start_and_per_request_accounting():
     ]
     assert p.request.await_args_list[1].args[3]["model"] == "reasoner"
     assert p.request.await_args_list[1].args[3]["max_tokens"] == 512
-    assert p.request.await_args_list[2].args[-1] <= 12
+    assert 12 < p.request.await_args_list[2].args[-1] <= settings["cold_timeout"]
     assert states == ["idle_unloaded", "starting", "ready", "busy", "ready"]
     assert len(requests) == 2 and p.usage["reported_calls"] == 2
     assert p.usage["prompt_tokens"] == 124 and p.usage["completion_tokens"] == 22
@@ -332,7 +332,7 @@ async def test_provider_rejects_malformed_and_oversized_selector_without_dispatc
 async def test_queued_requests_recheck_breaker_and_expiry(monkeypatch):
     import asyncio
 
-    from custom_components.jarvis_local import provider as module
+    from custom_components.friday_local import provider as module
 
     p = Provider(None)
     p.request = AsyncMock(return_value=payload())
@@ -436,7 +436,7 @@ async def test_bound_voice_public_context_isolated_from_other_profiles_and_chann
         local_url="http://127.0.0.1",
         local_model="fixture",
     )
-    agent = registry.async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    agent = registry.async_get_entity_id("conversation", "friday_local", entry.entry_id)
     answer = "Der Mount Everest ist rund 8.848,86 Meter hoch."
     p = rt.provider
     p.request = AsyncMock(return_value=payload(answer))
@@ -500,6 +500,6 @@ async def test_bound_voice_public_context_isolated_from_other_profiles_and_chann
     ],
 )
 def test_shared_answer_requires_public_vocabulary_and_bounded_quantities(text, allowed):
-    from custom_components.jarvis_local.history import shared_answer
+    from custom_components.friday_local.history import shared_answer
 
     assert shared_answer(text) is allowed

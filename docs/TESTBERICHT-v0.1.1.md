@@ -1,4 +1,6 @@
-# JARVIS Local v0.1.1
+# FRIDAY Local v0.1.1
+
+Historischer Prüfstand der Vorgängerversion. [Entwicklungs- und Testbericht v0.1.2](TESTBERICHT-v0.1.2.md)
 
 Stand 10. Dezember 2026. Die Softwareabnahme lief mit Home Assistant Core 2026.11.0 und Python 3.14.10 auf einem Linux-x86-64-Testrechner. Der Workflow wiederholt die Prüfung zusätzlich auf 2026.12.1 und 2026.12.0b7.
 
@@ -11,7 +13,7 @@ Stand 10. Dezember 2026. Die Softwareabnahme lief mit Home Assistant Core 2026.1
 | Aufwand der Spracherkennung | Die Wort- und Zeichengruppen des Beispieldatensatzes belegten 116.717 Bytes an erreichbaren Python-Objekten. Die Klassifikation dauerte im Mittel 0,135 ms je Texteingabe. Es gibt keine zusätzliche Laufzeitabhängigkeit und kein Modelltraining in Home Assistant. |
 | CO₂ und Standort | Ein freigegebener Sensor ohne Bereich und ohne Geräteklasse lieferte aus seinem Namen und der Einheit ppm den Wert 841 ppm. Wohnmobil, Prognose, gesperrte Quelle und widersprüchliche Einheit flossen nicht ein. Der Wohnmobilwert war auf ausdrückliche Nachfrage verfügbar. „Hier“ im Textchat löste eine Ortsrückfrage aus. |
 | Gesprächszusammenhang | Der Test vergleicht 23,4 °C im Wohnzimmer mit 24,1 °C im Badezimmer. Der Unterschied beträgt 0,7 °C. Anschließend bezieht sich „Wie feucht ist es dort?“ auf das Badezimmer. Eine Zustandsänderung in HA erscheint in der nächsten Abfrage. |
-| Weitere Quellen | Geprüft sind unter anderem Lichtstärke im Außenbereich, Netzspannung, Geräteverbrauch in Watt, Akkuvergleich, offene Fenster, nicht verfügbare Entitäten, Lüftungsempfehlung und der periodenbezogene Energieverbrauch. Bei Tagesverbrauch verwendet JARVIS die Änderungen eines freigegebenen Energiezählers. Für unvollständige Vortage gibt es keinen Tagesgesamtwert. |
+| Weitere Quellen | Geprüft sind unter anderem Lichtstärke im Außenbereich, Netzspannung, Geräteverbrauch in Watt, Akkuvergleich, offene Fenster, nicht verfügbare Entitäten, Lüftungsempfehlung und der periodenbezogene Energieverbrauch. Bei Tagesverbrauch verwendet FRIDAY die Änderungen eines freigegebenen Energiezählers. Für unvollständige Vortage gibt es keinen Tagesgesamtwert. |
 | Zuordnungen | Nur ein bestätigter Vorschlag ändert den eigenen Wortschatz. Alias und Bereich überstehen den Neustart. Geänderte Gerätemetadaten machen eine Prüfung erforderlich. Die Detailansicht unterstützt Ändern und Zurücksetzen. Das Speichern einer Bezeichnung erteilt kein Steuerrecht. |
 | Aktionen und Modellbetrieb | Negierte, hypothetische, unbekannte und mehrdeutige Aufträge lösen im Test keinen unbeabsichtigten Serviceaufruf aus. Messwerte, Berechnungen, Identität und einfache Gespräche funktionieren bei offline gemeldetem Modell. Getestet sind zusätzlich Zeitüberschreitung und ein unerreichbarer Modellserver. |
 | Diagnose und Mobilgerät | Authentifizierte WebSocket-Tests prüfen die Adminrechte für Puffer und Zuordnungen. Chromium prüft Detailansicht, Widerspruchsfilter, JSON-Download und eine Bildschirmbreite von 390 px. Der Diagnoseexport enthält technische Entscheidungen, Quellenanzahl, Dauer und Ergebnis. |
@@ -34,9 +36,9 @@ Der eigene persistente Speicher umfasste bei allen vier Stufen 20.223 Bytes. Es 
 
 ## Praxisabnahme auf der Wohnungsinstallation
 
-1. Nach dem Update unter **Geräte & Dienste → JARVIS Local → Zahnrad** die vorhandenen Optionen öffnen. Unter **JARVIS Local → Diagnose → Diagnosepuffer einschalten** die Aufzeichnung aktivieren.
+1. Nach dem Update unter **Geräte & Dienste → FRIDAY Local → Zahnrad** die vorhandenen Optionen öffnen. Unter **FRIDAY Local → Diagnose → Diagnosepuffer einschalten** die Aufzeichnung aktivieren.
 2. Im Assist-Textchat zuerst nach dem CO₂-Wert der Wohnung fragen. Den genannten Wert mit dem eigenen HA-Sensor vergleichen. Im Diagnosebereich auf **Aktualisieren** klicken. Erwartet sind die Messgröße CO₂, mindestens eine geeignete Quelle und null KI-Aufrufe.
-3. Per Voice PE „Wie hoch ist das CO₂ hier?“ testen. Auf dem Smartphone ohne Raumbezug dieselbe Frage stellen. Einen benannten Timer auf dem Sprachgerät stellen. Bei Abwesenheit auf dem konfigurierten Handy Zustellung, Sprache und den Titel **JARVIS Local** prüfen. JARVIS versieht eigene Handyereignisse mit einem Tag, der mit `jarvis-` beginnt. Die frühere Meldung `0:02:00 timer finished` lässt sich ohne den ursprünglichen Zustellbeleg keinem Absender sicher zuordnen.
+3. Per Voice PE „Wie hoch ist das CO₂ hier?“ testen. Auf dem Smartphone ohne Raumbezug dieselbe Frage stellen. Einen benannten Timer auf dem Sprachgerät stellen. Bei Abwesenheit auf dem konfigurierten Handy Zustellung, Sprache und den Titel **FRIDAY Local** prüfen. FRIDAY versieht eigene Handyereignisse mit einem Tag, der mit `friday-` beginnt. Die frühere Meldung `0:02:00 timer finished` lässt sich ohne den ursprünglichen Zustellbeleg keinem Absender sicher zuordnen.
 4. Eine Messwertfrage und eine freie Wissensfrage mit beendetem, anschließend mit laufendem OlliteRT auf dem Tablet stellen. Für den Sprachweg außerdem Parakeet, Piper und die tatsächlich gehörte Ansage prüfen.
 5. Für die 72-Stunden-Abnahme Start, Ende, HA-Version, Freigabenanzahl und Neustarts protokollieren. Mit identischer Referenzlast den zusätzlichen RAM, die Idle-CPU, die HA-Startzeit und die Automationslatenz vergleichen. Der Messhelfer und das A/B-Verfahren stehen im Prüfprotokoll. [Prüfprotokoll](PRUEFUNG.md)
 

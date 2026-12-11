@@ -1,0 +1,274 @@
+{
+  "title": "FRIDAY Local",
+  "config": {
+    "step": {
+      "user": {
+        "title": "FRIDAY Local einrichten",
+        "description": "Beginnen Sie ohne Modell für rein lokale Geräte- und Sensoranfragen. Das persönliche Profil gehört dem HA-Eigentümer. Geräte geben Sie anschließend in der Seitenleiste unter FRIDAY Local frei.",
+        "data": {
+          "name": "Anzeigename",
+          "language": "Antwortsprache (auto = Assist-Sprache)",
+          "use_model": "Lokales Sprachmodell einrichten"
+        }
+      },
+      "provider": {
+        "title": "Lokales Modell verbinden",
+        "description": "Verwenden Sie den OpenAI-kompatiblen Endpunkt Ihres eigenen Servers. Die Modellliste löst keine Generierung aus.",
+        "data": {
+          "local_url": "Lokale Basis-URL mit privater IP-Adresse",
+          "local_token": "Optionaler API-Schlüssel",
+          "manual_model": "Server bietet keine Modellliste. Modell-ID manuell eingeben."
+        }
+      },
+      "model": {
+        "title": "Modell wählen",
+        "description": "Die Modell-ID muss zur installierten Version passen.",
+        "data": {
+          "local_model": "Modell-ID",
+          "test_local": "Eine kurze Testfrage an das gewählte lokale Modell senden"
+        }
+      },
+      "reconfigure": {
+        "title": "Eintrag umbenennen",
+        "description": "Verbindung und Profil bearbeiten Sie über Konfigurieren.",
+        "data": {
+          "name": "Anzeigename"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Lokalen Zugang erneuern",
+        "description": "Die Modellliste wird mit dem neuen Schlüssel geprüft.",
+        "data": {
+          "local_token": "Optionaler API-Schlüssel"
+        }
+      }
+    },
+    "error": {
+      "url": "Ungültige lokale IP-Adresse oder Basis-URL.",
+      "offline": "Modellserver nicht erreichbar.",
+      "auth": "Zugangsdaten abgelehnt.",
+      "timeout": "Zeitlimit erreicht.",
+      "schema": "Unerwartetes Antwortformat.",
+      "model_missing": "Modell oder API-Endpunkt fehlt.",
+      "busy": "Modellserver ausgelastet.",
+      "provider_error": "Fehler am Modellserver.",
+      "model_request": "Anfrage abgelehnt.",
+      "clock": "Bitte eine Uhrzeit im Format HH:MM angeben.",
+      "paid_disabled": "API-Schlüssel, Preise und Budget sind erforderlich.",
+      "test_required": "Ohne Modellliste ist ein einziger lokaler Test zur Prüfung erforderlich."
+    },
+    "abort": {
+      "single_instance_allowed": "Es ist bereits ein Eintrag eingerichtet.",
+      "owner_missing": "Zuerst ein HA-Eigentümerkonto einrichten.",
+      "reconfigure_successful": "Eintrag aktualisiert.",
+      "reauth_successful": "Zugang erneuert."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "FRIDAY Local konfigurieren",
+        "menu_options": {
+          "general": "Sprache und Gespräch",
+          "profiles": "Profil, Sprachgerät und Zustellung",
+          "model": "Lokales Sprachmodell",
+          "paid": "Optionale kostenpflichtige KI",
+          "devices": "Sprachgeräte und Modellstart",
+          "weather": "Wetterorte"
+        }
+      },
+      "general": {
+        "title": "Sprache und Gespräch",
+        "description": "Die Regler beeinflussen den Gesprächsstil. Zugriffsrechte werden in der Seitenleiste verwaltet.",
+        "data": {
+          "language": "Antwortsprache (auto = Assist-Sprache)",
+          "formal": "Förmliche Anrede verwenden",
+          "honorific": "Anrede im Eigentümerprofil (leer = aus)",
+          "humor": "Humor",
+          "length": "Antwortumfang",
+          "formality": "Förmlichkeit",
+          "initiative": "Gesprächsinitiative",
+          "context_ttl": "Gültigkeit von Folgeanweisungen in Sekunden",
+          "profile_name": "Name des Eigentümers (optional)",
+          "preview": "Stil mit Beispieldaten vor dem Speichern anhören bzw. lesen",
+          "diagnostic_trace": "Letzte 32 Anfragen ohne Inhalte im lokalen Diagnosepuffer erfassen",
+          "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)"
+        }
+      },
+      "profiles": {
+        "title": "Profil, Sprachgerät und Zustellung",
+        "description": "Zusätzlich zum Satelliten ist ein aktives HA-Konto ohne Administratorrechte erforderlich. In den Entitätsfreigaben vergeben Sie weitere Rechte für dieses Gerät. Persönliche Fälligkeiten werden über das ausgewählte Mobilgerät zugestellt. Freigaben für weitere Konten gelten nur für gewöhnliche Entitäten und nur innerhalb ihrer HA-Rechte. Das Sprachgerätekonto bleibt getrennt.",
+        "data": {
+          "satellite": "Gemeinsames Sprachgerät",
+          "guest_user": "Eingeschränktes HA-Benutzerkonto für den Satelliten",
+          "private_notify": "Privates Handy für fällige Timer und Erinnerungen",
+          "jobs": "Eigentümer darf Timer und Erinnerungen verwalten",
+          "todo_write": "Eigentümer darf Einträge zur zugeordneten Aufgabenliste hinzufügen",
+          "presence_enabled": "Anwesenheits- und Ruhebewertung für den Eigentümer aktivieren",
+          "quiet_start": "Ruhefenster ab (HH:MM, leer = aus)",
+          "quiet_end": "Ruhefenster bis (HH:MM)",
+          "shared_timers": "Gemeinsame Timer auf dem zugeordneten Sprachgerät erlauben (privates Handy als Ausweichziel)",
+          "voice_delivery": "Ansagen auf gebundenen Sprachgeräten zulassen. Persönliche Erinnerungen erfordern bestätigte Anwesenheit. Für gemeinsame Timer kann ein frischer Geräte- oder Anwesenheitshinweis genügen.",
+          "private_voice": "Persönliche Erinnerungstexte auf dem zugeordneten Sprachgerät laut zulassen",
+          "quiet_player": "Lautsprecher desselben Sprachgeräts für leise Timerclips",
+          "quiet_timer_level": "Vor Ort geprüfter leiser Timerclip (0 = aus; Signalamplitude in % der Referenz, kein garantierter Raumpegel)",
+          "profile_readers": "Weitere persönliche HA-Konten mit Leserechten",
+          "profile_controllers": "Davon auch für manuelle Steuerung zulassen"
+        }
+      },
+      "model": {
+        "title": "Lokales Sprachmodell",
+        "description": "Eine leere URL schaltet das lokale Modell ab. Der Verbindungstest ruft nur die Modellliste ab.",
+        "data": {
+          "local_url": "Lokale Basis-URL mit privater IP-Adresse",
+          "local_model": "Modell-ID",
+          "local_token": "Optionaler API-Schlüssel",
+          "cold": "Bedarfsweise längere Frist für lokalen Modellstart zulassen",
+          "test": "Modellliste beim Speichern prüfen",
+          "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden",
+          "cold_idle_minutes": "Inaktivitätsfrist für bedarfsbezogene Prüfung in Minuten",
+          "complex_model": "Lokales Modell für ausdrücklich komplexe Fragen (leer = Standardmodell)",
+          "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token"
+        }
+      },
+      "paid": {
+        "title": "Optionale kostenpflichtige KI",
+        "description": "Nur für bestätigte Allgemeinwissensfragen im Eigentümer-Chat. Preise selbst eintragen und aktuell halten. Es erfolgt kein automatischer Testaufruf.",
+        "data": {
+          "paid_model": "OpenAI-Modell-ID (leer = aus)",
+          "paid_token": "OpenAI-API-Schlüssel",
+          "paid_input_price": "Obergrenze USD pro Million Eingabetoken",
+          "paid_output_price": "Obergrenze USD pro Million Ausgabetoken",
+          "paid_budget": "Budget in USD pro bestätigter Frage"
+        }
+      },
+      "general_preview": {
+        "title": "Stilvorschau",
+        "description": "Beispiel mit fiktiven Daten: {sample}",
+        "data": {
+          "apply": "Einstellungen speichern (abgewählt = weiter bearbeiten)"
+        }
+      },
+      "devices": {
+        "title": "Sprachgeräte und Modellstart",
+        "description": "Zusätzliche Satelliten teilen das bereits eingerichtete Gastkonto. Für leise Antworten anschließend FRIDAY als Sprachausgabe in der betreffenden Assist-Pipeline wählen.",
+        "data": {
+          "extra_satellites": "Weitere gemeinsame Assist-Satelliten",
+          "extra_players": "Zugehörige Lautsprecher für leise Timer",
+          "voice_followup": "Natürliche Folgegespräche auf gebundenen Geräten mit geprüftem Hörfenster zulassen",
+          "followup_seconds": "Anschlussfrist ab Agentenantwort (5–20 s). Das Mikrofonfenster stellt das Gerät ein.",
+          "room_timers": "Neue gemeinsame Raumtimer auf allen hier gebundenen Geräten verwalten",
+          "handoff": "Eindeutigen Gesprächsbezug des Eigentümers auf seinem nächsten persönlichen Gerät fortsetzen",
+          "reply_gain": "Leiser Pegel der Piper-Ausgabe in Prozent (1–20)",
+          "source_tts": "Lokale Wyoming-TTS-Entität für die eigene Assist-Ausgabe",
+          "wake_devices": "Gebundene Sprachgeräte, die das Startskript auf Modellanfrage auslösen dürfen",
+          "start_script": "Festes HA-Skript zum Starten des lokalen Modellservers",
+          "stop_script": "Skript zum Beenden des lokalen KI-Servers",
+          "stop_idle_minutes": "Server nach Inaktivität stoppen (Minuten, 0 = aus)"
+        }
+      },
+      "weather": {
+        "title": "Wetterorte",
+        "description": "Jeweils eine Zone bearbeiten. Die Wetterentität muss zum Ort passen und eine Lesefreigabe haben. Gespeicherte Quellen: {sources}",
+        "data": {
+          "zone": "HA-Zone, deren Zuordnung bearbeitet wird",
+          "source_weather": "Wetterquelle dieser Zone (leer löscht die Zuordnung)",
+          "gps_tracker": "Eigener Standorttracker mit FRIDAY-Leserecht und GPS-Rolle"
+        }
+      }
+    },
+    "error": {
+      "url": "Ungültige lokale IP-Adresse oder Basis-URL.",
+      "offline": "Modellserver nicht erreichbar.",
+      "auth": "Zugangsdaten abgelehnt.",
+      "timeout": "Zeitlimit erreicht.",
+      "schema": "Unerwartetes Antwortformat.",
+      "model_missing": "Modell oder API-Endpunkt fehlt.",
+      "busy": "Modellserver ausgelastet.",
+      "provider_error": "Fehler am Modellserver.",
+      "model_request": "Anfrage abgelehnt.",
+      "clock": "Bitte eine Uhrzeit im Format HH:MM angeben.",
+      "paid_disabled": "API-Schlüssel, Preise und Budget sind erforderlich.",
+      "bound_device": "Ein registriertes Sprachgerät mit zugeordnetem HA-Gerät auswählen.",
+      "bound_guest": "Sprachgerät und eingeschränktes Benutzerkonto zuordnen.",
+      "enable_voice": "Zuerst die Sprachausgabe für Fälligkeiten aktivieren.",
+      "player_binding": "Bitte einen registrierten Mediaplayer desselben physischen Sprachgeräts auswählen.",
+      "enable_quiet_player": "Leise Timerclips benötigen Sprachzustellung, einen zugeordneten Player und einen Pegel von 5, 10, 15 oder 20 %.",
+      "invalid_binding": "Zuordnung ungültig oder Gerät ersetzt. Alte Zuordnung entfernen, speichern und das neue Gerät zuordnen.",
+      "wake_requires_local": "Zuerst einen lokalen Modellserver mit Kaltstart konfigurieren.",
+      "wake_device_binding": "Wähle ein gebundenes Sprachgerät mit Gastkonto und einem festen Startskript.",
+      "wake_rebind": "Für die geänderte Serveradresse das Startskript zunächst entfernen und speichern.",
+      "profiles_invalid": "Steuerkonten müssen unter den Lesekonten ausgewählt sein. Maximal 16 persönliche Konten, getrennt vom Sprachgerätekonto.",
+      "stop_requires_start": "Zum Stoppen sind ein separates Startskript, Kaltstart und mindestens eine Minute Leerlauf erforderlich."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "presence": {
+        "name": "Anwesenheit",
+        "state": {
+          "present": "Anwesend",
+          "away": "Abwesend",
+          "probably_present": "Vermutlich anwesend",
+          "probably_away": "Vermutlich abwesend",
+          "unknown": "Unklar"
+        }
+      },
+      "rest": {
+        "name": "Ruhezustand",
+        "state": {
+          "awake": "Wach",
+          "asleep": "Schlafend",
+          "quiet": "Ruhemodus",
+          "unknown": "Unklar"
+        }
+      },
+      "last_presence": {
+        "name": "Letzte bestätigte Anwesenheit"
+      },
+      "presence_reason": {
+        "name": "Grund der Anwesenheitsbewertung",
+        "state": {
+          "manual": "Manuelle Angabe",
+          "gps": "Frische Ortsmessung",
+          "router": "Frische Netzwerkbeobachtung",
+          "companion": "Frische Begleiterbeobachtung",
+          "conflict": "Widersprüchliche Beobachtungen",
+          "no_evidence": "Keine verwertbare Beobachtung"
+        }
+      },
+      "confirmed_count": {
+        "name": "Bestätigt anwesend"
+      },
+      "expected_count": {
+        "name": "Voraussichtlich anwesend"
+      },
+      "local_model_status": {
+        "name": "Lokaler Modellstatus",
+        "state": {
+          "disabled": "Deaktiviert",
+          "untested": "Noch ungeprüft",
+          "starting": "Wird geladen",
+          "idle_unloaded": "Entladen",
+          "ready": "Bereit",
+          "busy": "Beschäftigt",
+          "offline": "Offline",
+          "error": "Fehler"
+        }
+      }
+    },
+    "binary_sensor": {
+      "sleeping": {
+        "name": "Jemand schläft"
+      },
+      "quiet": {
+        "name": "Leisemodus"
+      }
+    },
+    "tts": {
+      "quiet_speech": {
+        "name": "FRIDAY – lokale Ruheausgabe"
+      }
+    }
+  }
+}

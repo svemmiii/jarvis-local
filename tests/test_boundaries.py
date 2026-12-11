@@ -3,7 +3,7 @@
 import pytest
 from test_household import create, grant, say
 
-from custom_components.jarvis_local.intents import parse_command
+from custom_components.friday_local.intents import parse_command
 
 
 @pytest.mark.parametrize(

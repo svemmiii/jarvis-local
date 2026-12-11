@@ -2,7 +2,7 @@
 
 import pytest
 
-DOMAIN = "jarvis_local"
+DOMAIN = "friday_local"
 
 
 async def menu(hass, entry, step):
@@ -146,7 +146,7 @@ async def test_real_model_setup_reauth_and_reconfigure(installed, monkeypatch, m
     from aiohttp import ClientSession, web
     from aiohttp.test_utils import TestServer
 
-    from custom_components.jarvis_local import config_flow
+    from custom_components.friday_local import config_flow
 
     hass, original, _ = installed
     manager = hass.config_entries.flow

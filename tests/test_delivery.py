@@ -7,11 +7,11 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local.access import Actor
-from custom_components.jarvis_local.context import Session
-from custom_components.jarvis_local.delivery import deliver
-from custom_components.jarvis_local.model import Rejected, words
-from custom_components.jarvis_local.schedule import is_job_followup, new_timer, seconds
+from custom_components.friday_local.access import Actor
+from custom_components.friday_local.context import Session
+from custom_components.friday_local.delivery import deliver
+from custom_components.friday_local.model import Rejected, words
+from custom_components.friday_local.schedule import is_job_followup, new_timer, seconds
 
 
 @pytest.mark.parametrize(
@@ -215,7 +215,7 @@ def test_quiet_recordings_have_the_declared_signal_peaks():
     import wave
     from pathlib import Path
 
-    root = Path(__file__).resolve().parents[1] / "custom_components" / "jarvis_local" / "www" / "timers"
+    root = Path(__file__).resolve().parents[1] / "custom_components" / "friday_local" / "www" / "timers"
     for language in ("de", "en"):
         for level in (5, 10, 15, 20):
             with wave.open(str(root / f"{language}-{level}.wav"), "rb") as stream:
@@ -289,7 +289,7 @@ async def test_quiet_clip_uses_bound_player_without_changing_volume(installed, m
             "assist_satellite",
             {
                 "entity_id": sid,
-                "media_id": f"/jarvis_local_assets/timers/de-{effective}.wav",
+                "media_id": f"/friday_local_assets/timers/de-{effective}.wav",
                 "preannounce": False,
             },
         )
@@ -307,7 +307,7 @@ async def test_quiet_clip_uses_bound_player_without_changing_volume(installed, m
 def test_calendar_reminders_and_malformed_commands():
     from datetime import UTC, datetime
 
-    from custom_components.jarvis_local.schedule import choice_key, new_reminder
+    from custom_components.friday_local.schedule import choice_key, new_reminder
 
     now = datetime(2026, 8, 24, 21, tzinfo=UTC).timestamp()
     expected = datetime(2026, 8, 25, 7, 45, tzinfo=UTC).timestamp()
@@ -392,7 +392,7 @@ async def test_arrival_reminder_receipt_and_pruning(installed, monkeypatch):
 
 @pytest.mark.asyncio
 async def test_timer_followup_bounds_and_stale_choice(installed, monkeypatch):
-    from custom_components.jarvis_local.schedule import MAX_JOBS
+    from custom_components.friday_local.schedule import MAX_JOBS
 
     hass, entry, owner = installed
     rt = entry.runtime_data

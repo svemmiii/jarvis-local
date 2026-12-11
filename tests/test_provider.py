@@ -8,9 +8,9 @@ import aiohttp
 import pytest
 from aiohttp import web
 
-from custom_components.jarvis_local.const import DEFAULTS, MAX_RESPONSE_BYTES
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.provider import (
+from custom_components.friday_local.const import DEFAULTS, MAX_RESPONSE_BYTES
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.provider import (
     Provider,
     decode_answer,
     local_base,
@@ -228,7 +228,7 @@ async def test_cancel_and_confirm_one_paid_question(installed):
         paid_budget=0.1,
     )
     rt.paid.answer = AsyncMock(return_value=("Eine Antwort.", False))
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
 
     async def say(line, cid=None):
         msg = await conversation.async_converse(hass, line, cid, Context(user_id=user.id), "de", eid)
@@ -283,7 +283,7 @@ async def test_slow_provider_leaves_local_action_available(installed):
     from homeassistant.core import Context
     from homeassistant.helpers import entity_registry as er
 
-    from custom_components.jarvis_local import admin
+    from custom_components.friday_local import admin
 
     hass, entry, owner = installed
     rt = entry.runtime_data
@@ -295,7 +295,7 @@ async def test_slow_provider_leaves_local_action_available(installed):
         suggested_object_id="provider_fixture",
         original_name="Testlampe",
     )
-    agent = registry.async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    agent = registry.async_get_entity_id("conversation", "friday_local", entry.entry_id)
     hass.states.async_set(lamp.entity_id, "off")
     await rt.catalog.rebuild()
     plan = await admin.prepare(rt, owner.id, "selected", "control", [lamp.entity_id])

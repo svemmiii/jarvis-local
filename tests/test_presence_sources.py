@@ -9,8 +9,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from test_household import create, grant
 
-from custom_components.jarvis_local import presence as presence_module
-from custom_components.jarvis_local.sensor import LastPresence
+from custom_components.friday_local import presence as presence_module
+from custom_components.friday_local.sensor import LastPresence
 
 
 async def enable(hass, entry):
@@ -220,7 +220,7 @@ def state(value, **attrs):
     ],
 )
 def test_time_contract(raw, expected):
-    from custom_components.jarvis_local.presence_sources import timestamp
+    from custom_components.friday_local.presence_sources import timestamp
 
     assert timestamp(raw) == expected
 
@@ -291,14 +291,14 @@ def test_time_contract(raw, expected):
     ],
 )
 def test_measurement_contract(s, r, p, motion, scan, expected):
-    from custom_components.jarvis_local.presence_sources import measurement
+    from custom_components.friday_local.presence_sources import measurement
 
     value, _ = measurement(s, r, p, 2000, 100, motion, scan)
     assert ((value.kind, value.direction) if value else None) == expected
 
 
 def test_location_signature():
-    from custom_components.jarvis_local.presence_sources import signature
+    from custom_components.friday_local.presence_sources import signature
 
     assert signature(None) is None
     assert signature(state("home", in_zones=["zone.home"])) == ("zones", ("zone.home",), "home")
@@ -320,7 +320,7 @@ async def test_optional_native_entities_follow_changes(installed):
         ("binary_sensor", ("sleeping", "quiet")),
     ]:
         for key in keys:
-            name = reg.async_get_entity_id(domain, "jarvis_local", entry.entry_id + "_" + key)
+            name = reg.async_get_entity_id(domain, "friday_local", entry.entry_id + "_" + key)
             assert name and reg.async_get(name).disabled_by
             names[key] = name
             reg.async_update_entity(name, disabled_by=None)

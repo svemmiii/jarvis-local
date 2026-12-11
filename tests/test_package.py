@@ -47,7 +47,7 @@ def test_source_rejects_inconsistent_contracts(tmp_path, issue):
         target = tmp_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-    component = tmp_path / "custom_components/jarvis_local"
+    component = tmp_path / "custom_components/friday_local"
     if issue in {"root_license", "shipped_license", "notice"}:
         path = {
             "root_license": tmp_path / "LICENSE",

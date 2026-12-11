@@ -9,8 +9,8 @@ from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.chat_session import async_get_chat_session
 
-from custom_components.jarvis_local import runtime as runtime_module
-from custom_components.jarvis_local.model import Reply
+from custom_components.friday_local import runtime as runtime_module
+from custom_components.friday_local.model import Reply
 
 
 def message(owner, text):
@@ -85,7 +85,7 @@ async def test_real_assist_parallel_stop(installed):
     hass, entry, owner = installed
     rt = entry.runtime_data
     rt.settings.update(local_url="http://127.0.0.1", local_model="fixture")
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     foreign = await hass.auth.async_create_user("Different profile")
     started, cancelled = asyncio.Event(), asyncio.Event()
 
@@ -205,7 +205,7 @@ async def test_trace_bounded_anonymous_and_no_idle_requests(installed, monkeypat
 
 
 def test_host_thresholds_and_recovery():
-    from custom_components.jarvis_local.resources import MIB, HostResources, Snapshot
+    from custom_components.friday_local.resources import MIB, HostResources, Snapshot
 
     res = HostResources(SimpleNamespace(settings={"resource_guard": True}))
     assert res.report() == {"mode": "not_sampled"}
@@ -228,8 +228,8 @@ def test_host_thresholds_and_recovery():
 
 @pytest.mark.asyncio
 async def test_optional_work_load_shedding(installed, monkeypatch):
-    from custom_components.jarvis_local import resources
-    from custom_components.jarvis_local.model import Rejected
+    from custom_components.friday_local import resources
+    from custom_components.friday_local.model import Rejected
 
     _, entry, owner = installed
     rt = entry.runtime_data

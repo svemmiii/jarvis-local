@@ -9,7 +9,7 @@ from test_household import create, grant
 async def test_live_optional_model_status(installed):
     hass, entry, owner = installed
     reg = er.async_get(hass)
-    eid = reg.async_get_entity_id("sensor", "jarvis_local", entry.entry_id + "_local_model_status")
+    eid = reg.async_get_entity_id("sensor", "friday_local", entry.entry_id + "_local_model_status")
     assert reg.async_get(eid).disabled_by is er.RegistryEntryDisabler.INTEGRATION
     reg.async_update_entity(eid, disabled_by=None)
     await hass.config_entries.async_reload(entry.entry_id)
@@ -27,9 +27,9 @@ async def test_live_optional_model_status(installed):
 async def test_sleep_observation_only_reports_profile_changes(installed, monkeypatch):
     hass, entry, owner = installed
     reg = er.async_get(hass)
-    model = reg.async_get_entity_id("sensor", "jarvis_local", entry.entry_id + "_local_model_status")
-    rest = reg.async_get_entity_id("sensor", "jarvis_local", entry.entry_id + "_rest")
-    agent = reg.async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    model = reg.async_get_entity_id("sensor", "friday_local", entry.entry_id + "_local_model_status")
+    rest = reg.async_get_entity_id("sensor", "friday_local", entry.entry_id + "_rest")
+    agent = reg.async_get_entity_id("conversation", "friday_local", entry.entry_id)
     for eid in (model, rest):
         reg.async_update_entity(eid, disabled_by=None)
     await hass.config_entries.async_reload(entry.entry_id)

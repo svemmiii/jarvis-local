@@ -10,8 +10,8 @@ from homeassistant.core import Context, SupportsResponse
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local import admin
-from custom_components.jarvis_local.model import Rejected
+from custom_components.friday_local import admin
+from custom_components.friday_local.model import Rejected
 
 
 def create(
@@ -54,7 +54,7 @@ async def grant(rt, uid, ids, mode="read", scope="selected", role=None):
 
 
 async def say(hass, entry, uid, line, cid=None, context=None, satellite_id=None):
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     response = await conversation.async_converse(
         hass,
         line,

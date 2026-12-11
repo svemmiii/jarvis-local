@@ -14,10 +14,10 @@ from test_household import create, grant, say
 from test_options import menu
 from test_revision_timers import converse, satellite
 
-from custom_components.jarvis_local.bindings import pin
-from custom_components.jarvis_local.intents import clean
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.schedule import new_timer
+from custom_components.friday_local.bindings import pin
+from custom_components.friday_local.intents import clean
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.schedule import new_timer
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ from custom_components.jarvis_local.schedule import new_timer
         ("de", "Timer für 10 Sekunden namens Bitte", 10, "bitte"),
         ("de", "Stelle einen Timer namens Bitte für 10 Sekunden", 10, "bitte"),
         ("de", "Timer namens Baguette für 10 Sekunden, bitte", 10, "baguette"),
-        ("de", "Okay, JARVIS, kannst du bitte einen Timer für 10 Sekunden stellen?", 10, "Timer"),
+        ("de", "Okay, FRIDAY, kannst du bitte einen Timer für 10 Sekunden stellen?", 10, "Timer"),
         ("en", "Set a timer for 1,000 seconds", 1000, "Timer"),
         ("en", "Set a timer for 1.000 seconds", 1, "Timer"),
         ("en", "Could you please set a timer for 1,234.50 seconds?", 1234.5, "Timer"),
@@ -81,7 +81,7 @@ def test_review_timer_language(lang, line, seconds, name):
         ("de", "Kannst du einen Timer für 00.000 Sekunden stellen?"),
         ("de", "Kannst du mir sagen, ob ein Timer für 7 Minuten läuft?"),
         ("de", "Soll ich einen Timer für 7 Minuten stellen?"),
-        ("de", "Stelle einen Timer für 7 Minuten, JARVIS?"),
+        ("de", "Stelle einen Timer für 7 Minuten, FRIDAY?"),
         ("de", "Timer für 7 Minuten?"),
         ("de", "Timer für 7 Minuten, oder?"),
         ("de", "Kannst du einen Timer für 7 Minuten oder 8 Minuten stellen?"),
@@ -242,7 +242,7 @@ async def test_room_prompt_language_expiry_and_cancel(installed, lang, formal, l
 
 @pytest.mark.parametrize("change", ["registry", "revoke", "saving"])
 async def test_concurrent_target_change_requires_a_new_request(installed, monkeypatch, change):
-    from custom_components.jarvis_local import router
+    from custom_components.friday_local import router
 
     hass, entry, owner = installed
     rt = entry.runtime_data

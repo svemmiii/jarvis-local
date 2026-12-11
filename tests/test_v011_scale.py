@@ -1,6 +1,7 @@
 """Isolated Assist measurements with realistic registry-to-grant ratios."""
 
 import json
+from math import ceil
 from statistics import median
 from time import perf_counter
 
@@ -38,6 +39,7 @@ async def test_growth_to_ten_thousand(installed):
             "rebuild_ms": round(rebuild * 1000, 1),
             "median_ms": round(median(times), 2),
             "max_ms": round(max(times), 2),
+            "p95_ms": round(sorted(times)[ceil(0.95 * len(times)) - 1], 2),
             "storage_bytes": rt.db.bytes,
             "model_calls": rt.provider.calls + rt.paid.calls,
         }

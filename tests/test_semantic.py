@@ -8,13 +8,13 @@ from homeassistant.core import Context
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local import admin
-from custom_components.jarvis_local.access import candidates, identify
-from custom_components.jarvis_local.const import DEFAULTS
-from custom_components.jarvis_local.context import Session
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.provider import Provider
-from custom_components.jarvis_local.semantic import semantic_read
+from custom_components.friday_local import admin
+from custom_components.friday_local.access import candidates, identify
+from custom_components.friday_local.const import DEFAULTS
+from custom_components.friday_local.context import Session
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.provider import Provider
+from custom_components.friday_local.semantic import semantic_read
 
 
 def proposal(intent, refs):
@@ -81,7 +81,7 @@ async def test_semantic_read_local_metadata_live_value_and_revocation(installed)
     rt.provider.request = local
     sess = Session()
     raw = "Was meldet der Messfühler neben dem Sofa?"
-    items = candidates(rt, actor)
+    items = await candidates(rt, actor)
     result = await semantic_read(rt, actor, rt.messages("de"), sess, raw, items)
     assert "25,19" in result.text
     assert params[0]["candidates"] == [
@@ -107,8 +107,8 @@ async def test_semantic_read_local_metadata_live_value_and_revocation(installed)
 async def test_shortlist_excludes_private_revoked_and_unsupported_sources(monkeypatch):
     from types import SimpleNamespace
 
-    from custom_components.jarvis_local import semantic
-    from custom_components.jarvis_local.model import Grant, Item
+    from custom_components.friday_local import semantic
+    from custom_components.friday_local.model import Grant, Item
 
     items = [
         Item("sensor.admitted", "id", "Fläche", aliases=("Sofa",), area="Salon", kind="temperature"),
@@ -131,8 +131,8 @@ async def test_shortlist_excludes_private_revoked_and_unsupported_sources(monkey
 
 
 async def test_ambiguity_limit_mixed_types_and_model_disagreement(installed, monkeypatch):
-    from custom_components.jarvis_local import semantic
-    from custom_components.jarvis_local.model import Grant, Item
+    from custom_components.friday_local import semantic
+    from custom_components.friday_local.model import Grant, Item
 
     _, entry, user = installed
     rt = entry.runtime_data

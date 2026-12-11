@@ -9,9 +9,9 @@ from homeassistant.exceptions import HomeAssistantError
 from test_household import create, grant, say
 from test_semantic import proposal
 
-from custom_components.jarvis_local.access import identify
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.readings import local_day, measure
+from custom_components.friday_local.access import identify
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.readings import local_day, measure
 
 
 async def test_live_unit_conversion_ranges_and_staleness(installed):

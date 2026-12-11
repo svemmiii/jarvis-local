@@ -37,21 +37,21 @@ def p95_ms(seconds):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     "negative_control",
-    [False, True] if os.environ.get("JARVIS_LATENCY_AA") == "1" else [False],
-    ids=lambda control: "baseline_control" if control else "jarvis",
+    [False, True] if os.environ.get("FRIDAY_LATENCY_AA") == "1" else [False],
+    ids=lambda control: "baseline_control" if control else "friday",
 )
 async def test_event_loop_responsiveness(installed, monkeypatch, negative_control):
     hass, entry, owner = installed
     loop = asyncio.get_running_loop()
     app = web.Application()
     payloads = []
-    detail = os.environ.get("JARVIS_LATENCY_DETAIL") == "1"
-    instrument = detail or os.environ.get("JARVIS_LATENCY_TRACE") == "1"
+    detail = os.environ.get("FRIDAY_LATENCY_DETAIL") == "1"
+    instrument = detail or os.environ.get("FRIDAY_LATENCY_TRACE") == "1"
     phase_trace = []
     pauses = []
     gc_start = None
     actions, emitted_at, intervals = [], {}, []
-    comparison = "control" if negative_control else "jarvis"
+    comparison = "control" if negative_control else "friday"
 
     def collection(phase, _info):
         nonlocal gc_start
@@ -71,7 +71,7 @@ async def test_event_loop_responsiveness(installed, monkeypatch, negative_contro
     async with test_utils.TestServer(app) as server, ClientSession() as session:
         # Literal loopback only. Both clients share a connector without host mDNS/discovery.
         monkeypatch.setattr(
-            "custom_components.jarvis_local.runtime.async_get_clientsession", lambda hass: session
+            "custom_components.friday_local.runtime.async_get_clientsession", lambda hass: session
         )
         base = str(server.make_url("/v1"))
         url = str(server.make_url("/v1/chat/completions"))
@@ -174,7 +174,7 @@ async def test_event_loop_responsiveness(installed, monkeypatch, negative_contro
         try:
             # ABBA counterbalances order. Entry setup, unload and initial catalog builds are untimed.
             for mode in ("baseline", comparison, comparison, "baseline"):
-                active = mode == "jarvis"
+                active = mode == "friday"
                 if active and entry.state.value != "loaded":
                     assert await hass.config_entries.async_setup(entry.entry_id)
                 if not active and entry.state.value == "loaded":

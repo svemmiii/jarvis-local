@@ -14,11 +14,11 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.util.dt import get_default_time_zone
 from test_household import create, grant, say
 
-from custom_components.jarvis_local import admin
-from custom_components.jarvis_local.intents import clean
-from custom_components.jarvis_local.metadata import description, subject
-from custom_components.jarvis_local.model import Grant, Item
-from custom_components.jarvis_local.understanding import TRAINED, social
+from custom_components.friday_local import admin
+from custom_components.friday_local.intents import clean
+from custom_components.friday_local.metadata import description, subject
+from custom_components.friday_local.model import Grant, Item
+from custom_components.friday_local.understanding import TRAINED, social
 
 HELD_OUT = {
     "greeting": [
@@ -124,7 +124,7 @@ def test_metadata_matrix(name, kind, unit, expected, form, conflict):
 async def test_real_options_and_site_measurements(installed):
     hass, entry, user = installed
     rt = entry.runtime_data
-    assert hass.data[DATA_PANELS]["jarvis-local"].config_panel_domain is None
+    assert hass.data[DATA_PANELS]["friday-local"].config_panel_domain is None
     flow = await hass.config_entries.options.async_init(entry.entry_id)
     assert {"model", "devices", "general", "profiles"} <= set(flow["menu_options"])
     cases = [
@@ -324,18 +324,19 @@ async def test_offline_identity_safety_and_model_status(installed):
     hass.services.async_register("light", "turn_off", turn_on)
     rt.provider.answer = AsyncMock(side_effect=AssertionError("unexpected model call"))
     for question, expected in [
-        ("Wer bist du?", "JARVIS"),
-        ("Wie heißt du?", "JARVIS"),
+        ("Wer bist du?", "FRIDAY"),
+        ("Wie heißt du?", "FRIDAY"),
         ("Was kannst du?", "schalten"),
         ("Weißt du, wie ich heiße?", "Sven"),
         ("Funktioniert deine KI gerade?", "offline"),
         ("Kannst du auf meine Geräte zugreifen?", "1 Entität"),
-        ("Welche Version bist du?", "0.1.1"),
+        ("Welche Version bist du?", "0.1.2"),
         ("Wie viele Entitäten kennst du?", "1 Entität"),
         ("Hay", "Guten Tag"),
         ("Danke für deine Hilfe", "Sehr gern"),
         ("Das hast du gut gemacht", "Danke"),
-        ("Erzähl mir einen Witz", "Bienen"),
+        ("Und wer bin ich?", "Sven"),
+        ("Wieviele Entitäten kannst du lesen?", "1 Entität"),
     ]:
         reply, _ = await say(hass, entry, user.id, question)
         assert expected in reply, (question, reply)

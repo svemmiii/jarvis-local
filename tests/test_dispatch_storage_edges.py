@@ -9,9 +9,9 @@ import pytest
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local import actions, admin, storage
-from custom_components.jarvis_local.access import identify
-from custom_components.jarvis_local.model import Rejected
+from custom_components.friday_local import actions, admin, storage
+from custom_components.friday_local.access import identify
+from custom_components.friday_local.model import Rejected
 
 
 @pytest.fixture

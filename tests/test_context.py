@@ -2,8 +2,8 @@
 
 import pytest
 
-from custom_components.jarvis_local import context
-from custom_components.jarvis_local.model import Rejected
+from custom_components.friday_local import context
+from custom_components.friday_local.model import Rejected
 
 
 async def test_session_and_dedup_capacity_expiry_and_locked_turn(monkeypatch):

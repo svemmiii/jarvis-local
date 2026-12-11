@@ -7,10 +7,10 @@ from unittest.mock import Mock
 
 import pytest
 
-from custom_components.jarvis_local import admin
-from custom_components.jarvis_local.access import Actor, edited_grant, permitted
-from custom_components.jarvis_local.catalog import sensitive_name
-from custom_components.jarvis_local.model import Grant, Item, Rejected
+from custom_components.friday_local import admin
+from custom_components.friday_local.access import Actor, edited_grant, permitted
+from custom_components.friday_local.catalog import sensitive_name
+from custom_components.friday_local.model import Grant, Item, Rejected
 
 
 def runtime(items):
@@ -147,8 +147,8 @@ async def test_hiding_existing_entity_requires_new_individual_grant(installed):
     assert admin.describe(rt, hidden)["level"] == 1
 
 
-def test_policy_levels_roles_and_transitions():
-    from custom_components.jarvis_local.access import candidates, require, valid_role
+async def test_policy_levels_roles_and_transitions():
+    from custom_components.friday_local.access import candidates, require, valid_role
 
     lamp = Item("light.desk", "1", "Desk")
     sensor = Item("sensor.air", "2", "Air", kind="temperature")
@@ -183,7 +183,7 @@ def test_policy_levels_roles_and_transitions():
     require(rt, actor, lamp)
     rt.catalog.over_limit = True
     with pytest.raises(Rejected, match="index_limit"):
-        candidates(rt, actor)
+        await candidates(rt, actor)
 
 
 @pytest.mark.asyncio

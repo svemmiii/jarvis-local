@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 @pytest.mark.asyncio
 async def test_install(installed):
     hass, entry, owner = installed
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     assert eid and hass.states.get(eid)
     result = await conversation.async_converse(
         hass, "Schalte das Flurlicht ein", None, Context(user_id=owner.id), "de", eid

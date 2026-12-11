@@ -10,11 +10,11 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from test_household import create, grant, say
 
-from custom_components.jarvis_local.bindings import pin
-from custom_components.jarvis_local.delivery import deliver
-from custom_components.jarvis_local.intents import clean
-from custom_components.jarvis_local.model import Rejected
-from custom_components.jarvis_local.schedule import new_timer
+from custom_components.friday_local.bindings import pin
+from custom_components.friday_local.delivery import deliver
+from custom_components.friday_local.intents import clean
+from custom_components.friday_local.model import Rejected
+from custom_components.friday_local.schedule import new_timer
 
 
 @pytest.mark.parametrize(
@@ -85,7 +85,7 @@ async def test_exact_baguette_dialog_through_assist(installed):
     assert "Baguette" in reply and "420" in reply
     reply, cid = await say(hass, entry, user.id, "Verlängere ihn um zwei Minuten.", cid)
     assert "aktualisiert" in reply and abs(rt.db.jobs[key]["due"] - job["due"] - 120) < 1
-    reply, cid = await say(hass, entry, user.id, "Mach den Timer aus, JARVIS.", cid)
+    reply, cid = await say(hass, entry, user.id, "Mach den Timer aus, FRIDAY.", cid)
     assert "aktualisiert" in reply and [j["name"] for j in rt.db.jobs.values()] == ["Reis"]
     assert rt.provider.calls == 0
 
@@ -100,7 +100,7 @@ def satellite(hass, entry, room):
 
 
 async def converse(hass, entry, uid, line, *, cid=None, device=None, sat=None):
-    eid = er.async_get(hass).async_get_entity_id("conversation", "jarvis_local", entry.entry_id)
+    eid = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     return await conversation.async_converse(
         hass, line, cid, Context(user_id=uid), "de", eid, device_id=device, satellite_id=sat
     )
@@ -164,13 +164,13 @@ async def test_room_scope_timer_and_followup_limits(installed, monkeypatch):
             assert heard[-1][1]["entity_id"] == a and "baguette" not in heard[-1][1]["message"].casefold()
     for k in range(10):
         ans = await converse(
-            hass, entry, guest.id, "Hey JARVIS", device=db, sat=b, cid=ans.conversation_id if k else None
+            hass, entry, guest.id, "Hey FRIDAY", device=db, sat=b, cid=ans.conversation_id if k else None
         )
         assert ans.continue_conversation == (k < 9)
     ans = await converse(hass, entry, guest.id, "Danke", device=da, sat=a)
     assert not ans.continue_conversation
     reply = await converse(
-        hass, entry, guest.id, "Mach den Timer im Kitchen aus, JARVIS.", device=db, sat=b
+        hass, entry, guest.id, "Mach den Timer im Kitchen aus, FRIDAY.", device=db, sat=b
     )
     assert "aktualisiert" in reply.response.speech["plain"]["speech"] and key not in rt.db.jobs
 
@@ -226,14 +226,14 @@ async def test_sensor_followup_expiry_and_stop_on_verified_voice(installed):
     late = await converse(hass, entry, None, "Und in ppm?", cid=cid, device=device, sat=sid)
     assert "789" not in late.response.speech["plain"]["speech"]
     sess.started = monotonic() - 121
-    ended = await converse(hass, entry, None, "Hey Jarvis", cid=cid, device=device, sat=sid)
+    ended = await converse(hass, entry, None, "Hey Friday", cid=cid, device=device, sat=sid)
     assert not ended.continue_conversation
     end = await converse(hass, entry, None, "Das war alles", cid=cid, device=device, sat=sid)
     assert not end.continue_conversation
 
 
 async def test_low_memory_reduces_optional_buffers_and_preserves_a_local_query(installed, monkeypatch):
-    from custom_components.jarvis_local import resources
+    from custom_components.friday_local import resources
 
     hass, entry, owner = installed
     rt = entry.runtime_data
@@ -241,7 +241,7 @@ async def test_low_memory_reduces_optional_buffers_and_preserves_a_local_query(i
     rt.traces.extend((0, {"duration_ms": 0}) for _ in range(25))
     sample = resources.Snapshot(200 * resources.MIB, 200_000_000, None)
     monkeypatch.setattr(resources, "read_headroom", lambda _: sample)
-    assert (await say(hass, entry, owner.id, "Hey Jarvis"))[0]
+    assert (await say(hass, entry, owner.id, "Hey Friday"))[0]
     if rt.resources.pending:
         await rt.resources.pending
     assert len(rt.traces) <= 4 and rt.resources.report()["block_reasons"] == ["ram"]

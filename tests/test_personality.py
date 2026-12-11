@@ -2,9 +2,9 @@
 
 import pytest
 
-from custom_components.jarvis_local.const import DEFAULTS
-from custom_components.jarvis_local.messages import Messages, load_catalogs
-from custom_components.jarvis_local.personality import style_preview
+from custom_components.friday_local.const import DEFAULTS
+from custom_components.friday_local.messages import Messages, load_catalogs
+from custom_components.friday_local.personality import style_preview
 
 
 @pytest.fixture(scope="module")
@@ -123,7 +123,7 @@ async def test_live_style_preview_uses_fictitious_data(installed):
         assert (await ws.receive_json())["type"] == "auth_required"
         await ws.send_json({"type": "auth", "access_token": token})
         assert (await ws.receive_json())["type"] == "auth_ok"
-        await ws.send_json({"id": 1, "type": "jarvis_local/list"})
+        await ws.send_json({"id": 1, "type": "friday_local/list"})
         settings = (await ws.receive_json())["result"]["style"]
         assert {
             "formal",
@@ -136,7 +136,7 @@ async def test_live_style_preview_uses_fictitious_data(installed):
         } == settings.keys()
         settings.update(humor=90, initiative=80, formal=False, profile_name="Vega", honorific="Captain")
         await ws.send_json(
-            {"id": 2, "type": "jarvis_local/style_preview", "style": settings, "language": "de"}
+            {"id": 2, "type": "friday_local/style_preview", "style": settings, "language": "de"}
         )
         response = await ws.receive_json()
         assert response["success"]

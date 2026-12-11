@@ -1,4 +1,4 @@
-name: Validate JARVIS Local
+name: Validate FRIDAY Local
 
 on: [push, pull_request, workflow_dispatch]
 
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        core: ["2026.11.0", "2026.12.1", "2026.12.0b7"]
+        core: ["2026.11.3", "2026.12.1"]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -35,9 +35,9 @@ jobs:
         run: |
           python -m ruff check .
           python tools/check_package.py
-          python -m mypy custom_components/jarvis_local/model.py
-          python -m pytest -q -s --ignore=tests/test_responsiveness.py --cov=custom_components.jarvis_local --cov-branch --cov-report=term-missing --cov-fail-under=90
-          python -m coverage report --precision=2 --fail-under=100 --include="*/jarvis_local/access.py,*/jarvis_local/admin.py,*/jarvis_local/config_flow.py"
+          python -m mypy custom_components/friday_local/model.py
+          python -m pytest -q -s --ignore=tests/test_responsiveness.py --cov=custom_components.friday_local --cov-branch --cov-report=term-missing --cov-fail-under=90
+          python -m coverage report --precision=2 --fail-under=100 --include="*/friday_local/access.py,*/friday_local/admin.py,*/friday_local/config_flow.py"
       - name: Measure event-loop responsiveness without instrumentation
         run: python -m pytest -qs -p no:cov tests/test_responsiveness.py
   marketplace:
@@ -89,6 +89,6 @@ jobs:
           persist-credentials: false
       - name: Test the permission panel in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/jarvis-ui" --no-package-lock --ignore-scripts --no-audit playwright-core@1.65.2
-          node "$RUNNER_TEMP/jarvis-ui/node_modules/playwright-core/cli.js" install --with-deps chromium
-          NODE_PATH="$RUNNER_TEMP/jarvis-ui/node_modules" node tests/ui/rights.cjs
+          npm install --prefix "$RUNNER_TEMP/friday-ui" --no-package-lock --ignore-scripts --no-audit playwright-core@1.65.2
+          node "$RUNNER_TEMP/friday-ui/node_modules/playwright-core/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/friday-ui/node_modules" node tests/ui/rights.cjs

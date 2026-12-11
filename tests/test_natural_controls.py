@@ -7,9 +7,9 @@ import pytest
 from test_household import create, grant, say
 from test_semantic import proposal
 
-from custom_components.jarvis_local.control_proposal import alternative_command
-from custom_components.jarvis_local.intents import FOLLOW, clean, parse_command
-from custom_components.jarvis_local.public_questions import eligible
+from custom_components.friday_local.control_proposal import alternative_command
+from custom_components.friday_local.intents import FOLLOW, clean, parse_command
+from custom_components.friday_local.public_questions import eligible
 
 
 @pytest.mark.parametrize(
@@ -117,7 +117,7 @@ async def test_proposal_confirmation_and_local_followups(installed):
         await say(hass, entry, user.id, line, cid)
     assert calls == ["turn_on", "turn_off", "turn_on"]
     assert rt.provider.request.await_count == 1
-    reply, _ = await say(hass, entry, user.id, "Hey JARVIS", cid)
+    reply, _ = await say(hass, entry, user.id, "Hey FRIDAY", cid)
     assert reply == rt.messages("de").for_actor(True).say("greeting")
     await say(hass, entry, user.id, "Wieder aus", cid)
     assert len(calls) == 3
@@ -150,7 +150,7 @@ async def test_proposal_refusals_do_not_dispatch(installed):
     for line in ("Bring das Segelboot zum Leuchten", "Schalte die Schreibtischleuchte ein"):
         assert (await say(hass, entry, owner.id, line))[0] == msg.say("no_target")
     # A model timeout yields a provider error and a new turn cannot approve it.
-    from custom_components.jarvis_local.model import Rejected
+    from custom_components.friday_local.model import Rejected
 
     rt.provider.request = AsyncMock(side_effect=Rejected("timeout"))
     _, cid = await say(hass, entry, owner.id, "Bring die Lampe beim Sofa zum Leuchten")
@@ -170,8 +170,8 @@ async def test_proposal_refusals_do_not_dispatch(installed):
 
 
 async def test_disallowed_proposal_metadata_and_reported_speech():
-    from custom_components.jarvis_local.control_proposal import ranked_targets
-    from custom_components.jarvis_local.model import Item
+    from custom_components.friday_local.control_proposal import ranked_targets
+    from custom_components.friday_local.model import Item
 
     candidates = [
         Item("light.one", "1", "Sofa", area="Salon"),

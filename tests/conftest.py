@@ -4,6 +4,7 @@ import shutil
 import socket
 from pathlib import Path
 
+import aiohttp
 import ifaddr
 import pytest_asyncio
 from homeassistant import bootstrap, loader
@@ -12,6 +13,15 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest_asyncio.fixture
+async def loopback_install(installed):
+    """Use a real HTTP client without multicast discovery for loopback-only model fixtures."""
+    _, entry, _ = installed
+    async with aiohttp.ClientSession() as session:
+        entry.runtime_data.provider.http = session
+        yield installed
 
 
 @pytest_asyncio.fixture
@@ -47,11 +57,11 @@ async def installed(tmp_path, monkeypatch):
         assert await bootstrap.async_from_config_dict(config, hass) is not None
         owner = await hass.auth.async_create_user("Fixture owner")
         assert owner.is_owner
-        assert await async_setup_component(hass, "jarvis_local", {})
-        flow = await hass.config_entries.flow.async_init("jarvis_local", context={"source": SOURCE_USER})
+        assert await async_setup_component(hass, "friday_local", {})
+        flow = await hass.config_entries.flow.async_init("friday_local", context={"source": SOURCE_USER})
         assert flow["step_id"] == "user"
         result = await hass.config_entries.flow.async_configure(
-            flow["flow_id"], {"name": "JARVIS Local", "language": "de", "use_model": False}
+            flow["flow_id"], {"name": "FRIDAY Local", "language": "de", "use_model": False}
         )
         assert result["type"] == "create_entry"
         await hass.async_block_till_done()

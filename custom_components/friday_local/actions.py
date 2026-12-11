@@ -1,0 +1,115 @@
+"""Dispatch once, with bounded state observation and fresh authorization checks."""
+
+import asyncio
+
+from homeassistant.components.light import brightness_supported
+from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.event import async_track_state_change_event
+
+from .access import check_actor, require
+from .const import MAX_GROUP
+from .model import Rejected
+
+
+def confirmed(state, action, pct):
+    if not state or state.state != ("off" if action == "off" or pct == 0 else "on"):
+        return False
+    if action != "level" or pct == 0:
+        return True
+    brightness = state.attributes.get("brightness")
+    return isinstance(brightness, (int, float)) and abs(brightness - round(255 * pct / 100)) <= 2
+
+
+async def switch(rt, actor, items, action, pct):
+    ids = {item.entity_id for item in items}
+    if not ids or len(ids) != len(items) or len(ids) > MAX_GROUP:
+        raise Rejected("too_many")
+    if (
+        action not in ("on", "off", "level")
+        or action != "level"
+        and pct is not None
+        or action == "level"
+        and (type(pct) is not int or not 0 <= pct <= 100)
+    ):
+        raise Rejected("unsupported")
+
+    def ready(item):
+        require(rt, actor, item, 2)
+        state = rt.hass.states.get(item.entity_id)
+        if not state or state.state not in ("on", "off") or "entity_id" in state.attributes:
+            raise Rejected("unavailable")
+        if action == "level":
+            modes = state.attributes.get("supported_color_modes")
+            if (
+                item.domain != "light"
+                or not isinstance(modes, (list, tuple, set, frozenset))
+                or not all(isinstance(mode, str) for mode in modes)
+                or not brightness_supported(modes)
+            ):
+                raise Rejected("unsupported")
+
+    for item in items:
+        ready(item)
+    changed = asyncio.Event()
+    errors = set()
+    sent = set()
+
+    @callback
+    def update(_event):
+        changed.set()
+
+    unsub = async_track_state_change_event(rt.hass, list(ids), update)
+
+    def matches():
+        result = set()
+        for item in items:
+            if item.entity_id in sent:
+                require(rt, actor, item, 2)
+                if confirmed(rt.hass.states.get(item.entity_id), action, pct):
+                    result.add(item.entity_id)
+        return result
+
+    try:
+        try:
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 2
+            async with asyncio.timeout_at(deadline):
+                for item in items:
+                    await check_actor(rt, actor)
+                    # Integrations can swallow cancellation. Never start the next
+                    # service after cancellation or an expired absolute deadline.
+                    if asyncio.current_task().cancelling():
+                        raise asyncio.CancelledError
+                    if loop.time() >= deadline:
+                        raise TimeoutError
+                    ready(item)
+                    data = {"entity_id": item.entity_id}
+                    service = "turn_off" if action == "off" or pct == 0 else "turn_on"
+                    if action == "level" and pct:
+                        data["brightness_pct"] = pct
+                    sent.add(item.entity_id)
+                    try:
+                        await rt.hass.services.async_call(
+                            item.domain,
+                            service,
+                            data,
+                            blocking=True,
+                            context=actor.context,
+                        )
+                    except HomeAssistantError:
+                        errors.add(item.entity_id)
+                while not errors and matches() != ids:
+                    if asyncio.current_task().cancelling():
+                        raise asyncio.CancelledError
+                    if loop.time() >= deadline:
+                        raise TimeoutError
+                    changed.clear()
+                    await changed.wait()
+        except TimeoutError:
+            pass
+        for item in items:
+            require(rt, actor, item, 2)
+        return matches() - errors, sent, errors
+    finally:
+        unsub()

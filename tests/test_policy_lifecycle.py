@@ -7,10 +7,10 @@ from homeassistant.core import Context
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from custom_components.jarvis_local import admin
-from custom_components.jarvis_local.access import Actor, edited_grant, identify
-from custom_components.jarvis_local.actions import switch
-from custom_components.jarvis_local.model import Item, Rejected
+from custom_components.friday_local import admin
+from custom_components.friday_local.access import Actor, edited_grant, identify
+from custom_components.friday_local.actions import switch
+from custom_components.friday_local.model import Item, Rejected
 
 
 def test_explicit_harmless_purposes():
@@ -117,7 +117,7 @@ async def test_cancelled_group_never_sends_deferred_second_target(installed):
 async def test_inflight_user_and_speaker_authorization_is_revalidated(installed):
     from dataclasses import replace
 
-    from custom_components.jarvis_local.access import check_actor
+    from custom_components.friday_local.access import check_actor
 
     hass, entry, owner = installed
     rt = entry.runtime_data

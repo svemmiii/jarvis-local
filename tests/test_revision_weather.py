@@ -8,7 +8,7 @@ from homeassistant.core import SupportsResponse
 from test_household import create, grant, say
 from test_options import menu
 
-from custom_components.jarvis_local.bindings import pin
+from custom_components.friday_local.bindings import pin
 
 
 async def test_forecast_selection_temperature_and_local_evening(installed):

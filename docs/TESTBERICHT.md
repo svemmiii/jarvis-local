@@ -1,10 +1,12 @@
-# Testbericht für JARVIS Local v0.1.0
+# Testbericht für FRIDAY Local v0.1.0
 
-**9. Dezember 2026.** Die Tests prüfen die vier neuen Timerfälle und messen, wie viel Zeit JARVIS anderen Automationen lässt. Die drei HA-Core-Versionen liefen unter Python 3.14.10 auf Linux x86-64. Das Paket ist für einen kontrollierten Praxistest vorbereitet.
+Historischer Prüfstand der Vorgängerversion. [Entwicklungs- und Testbericht v0.1.2](TESTBERICHT-v0.1.2.md)
+
+**9. Dezember 2026.** Die Tests prüfen die vier neuen Timerfälle und messen, wie viel Zeit FRIDAY anderen Automationen lässt. Die drei HA-Core-Versionen liefen unter Python 3.14.10 auf Linux x86-64. Das Paket ist für einen kontrollierten Praxistest vorbereitet.
 
 ## Ergebnis
 
-| HA Core | Funktionstests bestanden | Automationslast unter Grenzwert | Kontrollen ohne JARVIS unter Grenzwert | Lastfälle mit 8.000 Freigaben bestanden |
+| HA Core | Funktionstests bestanden | Automationslast unter Grenzwert | Kontrollen ohne FRIDAY unter Grenzwert | Lastfälle mit 8.000 Freigaben bestanden |
 | --- | ---: | ---: | ---: | ---: |
 | 2026.11.0 | 448 | 4/4 | 2/2 | 2/2 |
 | 2026.12.1 | 448 | 4/4 | 2/2 | 2/2 |
@@ -20,7 +22,7 @@ Der offizielle Hassfest-Validator für 2026.12.1 beendete 25 Prüfer mit null un
 
 | Prüffall | Ergebnis |
 | --- | --- |
-| Neue Timerfälle aus Prüfung Nr. 4 | „1 000 Sekunden“ ergab 1.000 Sekunden. „1 Stunde und 0 Minuten“ ergab 3.600 Sekunden. „Timer für 5 Minuten, bitte?“ legte einen unbenannten 300-Sekunden-Timer an. Bei „1.00 Sekunden“ im deutschen Dialog bat JARVIS um einen vollständig wiederholten Auftrag. „Ja“ legte nichts an. Die eindeutige neue Anweisung legte den gewünschten Timer an. Bei einer mehrdeutigen Verlängerung und einer Erinnerung blieb der gespeicherte Bestand unverändert. |
+| Neue Timerfälle aus Prüfung Nr. 4 | „1 000 Sekunden“ ergab 1.000 Sekunden. „1 Stunde und 0 Minuten“ ergab 3.600 Sekunden. „Timer für 5 Minuten, bitte?“ legte einen unbenannten 300-Sekunden-Timer an. Bei „1.00 Sekunden“ im deutschen Dialog bat FRIDAY um einen vollständig wiederholten Auftrag. „Ja“ legte nichts an. Die eindeutige neue Anweisung legte den gewünschten Timer an. Bei einer mehrdeutigen Verlängerung und einer Erinnerung blieb der gespeicherte Bestand unverändert. |
 | Deutsche und englische Zeitangaben | „1.000 Sekunden“ (DE) und „1,000 seconds“ (EN) ergaben jeweils 1.000 Sekunden. Die andersherum geschriebenen Dezimalzahlen ergaben in der jeweiligen Sprache eine Sekunde. „1,5 Minuten“ (DE) ergab 90 Sekunden. Die HA-Tests verglichen die gespeicherten Fälligkeiten nach Anlage, Verlängern und Kürzen sowie bei Erinnerungen. |
 | Höfliche Timeraufträge | „Stelle bitte einen Timer für 7 Minuten“, „Timer für 10 Sekunden, bitte“ und „Kannst du einen Timer für 7 Minuten stellen?“ ergaben 420, 10 und 420 Sekunden. Alle drei heißen „Timer“. Negative Zeiten, indirekte Fragen und alternative Dauern wurden abgelehnt. „Bitte“ als ausdrücklich gewählter Timername blieb erhalten. |
 | Folgefrage nach dem Schalten | Nach „Schalte das Licht im Wohnzimmer aus“ blieb das Küchenlicht bei „Und die Küche?“ und bei der punktlosen Variante an. Die Tests protokollierten HA-Dienstaufrufe und Gerätezustände. „Nur den Zustand“ las eine zwischenzeitliche Zustandsänderung. Erst der ausdrückliche Schaltauftrag löste einen Aufruf für die Küche aus. „Ja“, abgelaufene Rückfragen und entzogene Rechte erteilten keine Steuerfreigabe. |
@@ -32,11 +34,11 @@ Die Kurzform „Baguette-Timer“ und der vollständige Auftrag haben eigene Tes
 
 | Tatsächliche Eingabe | Beobachtetes Ergebnis |
 | --- | --- |
-| „Stelle einen Timer für mein Baguette für 7 Minuten“ | JARVIS speicherte den Timer „baguette“. Die Fälligkeit lag 420 Sekunden nach der Anlage. |
+| „Stelle einen Timer für mein Baguette für 7 Minuten“ | FRIDAY speicherte den Timer „baguette“. Die Fälligkeit lag 420 Sekunden nach der Anlage. |
 | „Stelle einen Reis-Timer für zwanzig Minuten.“ | Ein zweiter benannter Timer wurde angelegt. |
-| „Wie lange braucht mein Baguette noch?“ | JARVIS nannte „baguette“ und unmittelbar nach Anlage 420 Sekunden Restzeit. |
+| „Wie lange braucht mein Baguette noch?“ | FRIDAY nannte „baguette“ und unmittelbar nach Anlage 420 Sekunden Restzeit. |
 | „Verlängere ihn um zwei Minuten.“ | Die Fälligkeit desselben Baguette-Timers verschob sich um 120 Sekunden. |
-| „Mach den Timer aus, JARVIS.“ | Der Baguette-Timer wurde beendet. Der Reis-Timer war anschließend weiter aktiv. |
+| „Mach den Timer aus, FRIDAY.“ | Der Baguette-Timer wurde beendet. Der Reis-Timer war anschließend weiter aktiv. |
 
 Weitere einzelne Parsertests ergeben für „eine halbe Stunde“ 1.800 Sekunden, „anderthalb Stunden“ 5.400, „zwei Stunden und dreißig Minuten“ 9.000, „1,5 Minuten“ 90 und „twenty-one minutes and forty seconds“ 1.300. Geprüfte Ablehnungen umfassen „−5 Minuten“, „minus fünf Minuten“, „drei Minuten oder vier Stunden“, 367 Tage und einen angehängten zweiten Auftrag. Der Baguette-Dialog hat keine Modellanfrage ausgelöst.
 
@@ -48,10 +50,10 @@ Weitere einzelne Parsertests ergeben für „eine halbe Stunde“ 1.800 Sekunden
 | Zwei Räume | Zwei verschiedene Geräte- und Registry-Identitäten in HA. Ein neuer gemeinsamer Timer aus der Küche lässt sich bei Gruppenfreigabe im Bad abfragen und per Raumbezeichnung beenden. Ohne Gruppenfreigabe entfällt der Zugriff. Der Versandtest sieht den ursprünglichen Küchensatelliten als Ziel. |
 | Eigentümer auf zwei Geräten | Ein eindeutiger Sensorbezug oder ein allgemeines Wissenspaar folgt dem authentifizierten Eigentümer auf einen zweiten persönlichen Kanal. Ein Gast erhält das Paar nicht. Konkurrenz mehrerer Dialoge und Entzug des Leserechts wurden geprüft. |
 | Zustellentscheidung | Wahrscheinliche Anwesenheit mit Wachstatus oder eine frische, HA-seitig gebundene lokale Interaktion kann die generische Timeransage erlauben. Tests mit Abwesenheit, Widerspruch, Schlaf, veraltetem Hinweis, belegtem Ausgang und unklarem Versand prüfen Ersatzweg bzw. Beleg. Persönliche Erinnerungen erfordern für die Ansage bestätigte Anwesenheit, Wachzustand und eigene Freigabe. |
-| Leise normale Antworten | Im echten HA-Optionsdialog wurde eine Wyoming-TTS-Entität als Quelle ausgewählt. Die registrierte JARVIS-TTS-Entität verarbeitet den Text „Im Flur sind es 21 Grad.“ mit einem simulierten Piper-Signal. Bei 10 % wurden die PCM-Werte −16.000 und 24.000 zu −1.600 und 2.400. Wach-, Ruhe- und unbekannter Zustand, getrennte Cache-Schlüssel, zwei gestreamte Sprachblöcke und Quellenentzug wurden geprüft. Das ist eine digitale Pegelmessung. |
+| Leise normale Antworten | Im echten HA-Optionsdialog wurde eine Wyoming-TTS-Entität als Quelle ausgewählt. Die registrierte FRIDAY-TTS-Entität verarbeitet den Text „Im Flur sind es 21 Grad.“ mit einem simulierten Piper-Signal. Bei 10 % wurden die PCM-Werte −16.000 und 24.000 zu −1.600 und 2.400. Wach-, Ruhe- und unbekannter Zustand, getrennte Cache-Schlüssel, zwei gestreamte Sprachblöcke und Quellenentzug wurden geprüft. Das ist eine digitale Pegelmessung. |
 | Modellstart | Beim simulierten Ausfall erhielt genau das gebundene HA-Skript einen Startauftrag im Eigentümerkontext. Die Rückkehr des Servers verursachte eine einzige Generierung. Eine verzögerte Statusmeldung und die Endantwort erschienen einmal im nativen HA-Chatstream. Die Statusmeldung gelangte nicht als Wissensinhalt in den nächsten Modellprompt. Abkühlzeit, Geräteersatz und die Bindung an die konfigurierte Modelladresse wurden geprüft. |
 
-Die zentrale JARVIS-Timerverwaltung führt pro Timer einen persistenten Countdown. Native Firmware-Timer bleiben separat. Die neue Raumgruppe gibt ausschließlich eigens für diese Gruppe angelegte Timer frei. Ein Satellit bestätigt Geräteherkunft und Gastprofil. Für den privaten Kanalwechsel ist die tatsächliche Identität des Eigentümers erforderlich.
+Die zentrale FRIDAY-Timerverwaltung führt pro Timer einen persistenten Countdown. Native Firmware-Timer bleiben separat. Die neue Raumgruppe gibt ausschließlich eigens für diese Gruppe angelegte Timer frei. Ein Satellit bestätigt Geräteherkunft und Gastprofil. Für den privaten Kanalwechsel ist die tatsächliche Identität des Eigentümers erforderlich.
 
 ## Wetter
 
@@ -62,9 +64,9 @@ Die zentrale JARVIS-Timerverwaltung führt pro Timer einen persistenten Countdow
 | „Wie wird das Wetter morgen?“ | Tagesprognose für den Folgetag mit 3 °C Tiefstwert. |
 | „Regnet es heute Abend?“ | Stundenwerte von 18 bis 24 Uhr in der HA-Zeitzone, einschließlich Regen und bis zu 85 % Niederschlagswahrscheinlichkeit. Die 28 °C vom Vormittag und die 95 % nach Mitternacht flossen nicht ein. |
 | „Wie ist das Wetter an meinem aktuellen Standort?“ | Ein frischer, freigegebener GPS-Tracker in der eingerichteten Zone Bonn wählte deren Wetterquelle mit 3 °C. Bei veraltetem Standortbericht nannte die Antwort ausdrücklich das Zuhause mit 11 °C. |
-| Frische unbekannte Zone, dann „Bonn“ | JARVIS fragte nach dem Ort. Der Ortsname im selben Dialog genügte zur Auswahl der eingerichteten Quelle. Ein explizites „zu Hause“ hatte Vorrang vor dem Tracker. Nach Entzug des Leserechts wurde der Ortswert nicht mehr ausgegeben. |
+| Frische unbekannte Zone, dann „Bonn“ | FRIDAY fragte nach dem Ort. Der Ortsname im selben Dialog genügte zur Auswahl der eingerichteten Quelle. Ein explizites „zu Hause“ hatte Vorrang vor dem Tracker. Nach Entzug des Leserechts wurde der Ortswert nicht mehr ausgegeben. |
 
-Ein eigener Test verwendet eine Quelle mit ausschließlich Tag-/Nachtabschnitten. Daraus kann JARVIS eine Nachtprognose lesen. Für die engere Frage nach dem Abend meldet es die fehlende passende Prognose.
+Ein eigener Test verwendet eine Quelle mit ausschließlich Tag-/Nachtabschnitten. Daraus kann FRIDAY eine Nachtprognose lesen. Für die engere Frage nach dem Abend meldet es die fehlende passende Prognose.
 
 ## Ressourcen und Laufzeit
 
@@ -76,7 +78,7 @@ Auf Core 2026.12.1 wurden pro Vorgang 25 HA-Textdialoge nach dem Aufwärmen geme
 
 ### Frühere Überschreitung auf Core 2026.11.0
 
-Im vorigen Paket stieg der p95 einer anderen HA-Automation einmal von 2,131 auf 57,994 ms. Die **55,863 ms zusätzliche Verzögerung** überstiegen den vereinbarten Grenzwert von 50 ms. Dem damaligen Lauf fehlt eine Aufzeichnung der einzelnen Aufrufe. Fünf Wiederholungen mit dem vorigen Programm und dessen damaligem Test ergaben zusätzlich 0,021 bis 1,254 ms. Sechs zeitlich aufgeschlüsselte Vergleiche mit demselben Programm ergaben 0,189 bis 5,000 ms. Ihre Kontrollmessungen mit durchgehend entladenem JARVIS reichten von −0,492 bis 3,049 ms.
+Im vorigen Paket stieg der p95 einer anderen HA-Automation einmal von 2,131 auf 57,994 ms. Die **55,863 ms zusätzliche Verzögerung** überstiegen den vereinbarten Grenzwert von 50 ms. Dem damaligen Lauf fehlt eine Aufzeichnung der einzelnen Aufrufe. Fünf Wiederholungen mit dem vorigen Programm und dessen damaligem Test ergaben zusätzlich 0,021 bis 1,254 ms. Sechs zeitlich aufgeschlüsselte Vergleiche mit demselben Programm ergaben 0,189 bis 5,000 ms. Ihre Kontrollmessungen mit durchgehend entladenem FRIDAY reichten von −0,492 bis 3,049 ms.
 
 In einem dieser Diagnoseläufe kam ein einzelnes Testereignis 46,232 ms nach seinem Solltermin. Die Automation reagierte weitere 3,915 ms später. Zwei überlappende Aufrufe für Licht- und Modellanfragen liefen 26,441 und 10,714 ms im Eventloop. Während dieser Verzögerung wurde keine Garbage Collection gemessen. Die Ursache des historischen p95 von 55,863 ms bleibt offen.
 
@@ -96,9 +98,9 @@ Die Tabelle zeigt für die gelieferte Fassung je Anfrage die **längste Unterbre
 
 ### Zusätzlicher Befund bei Statusänderungen
 
-In einer Zwischenfassung mit optimierter Suche, aber noch gemeinsamer Benachrichtigung aller JARVIS-Entitäten, lag ein instrumentierter Vergleich auf 2026.12.1 bei **99,137 ms zusätzlicher Automationsverzögerung**. Ein Aufruf des Test-Ereigniserzeugers lief 150,642 ms am Stück. Das am stärksten verspätete Ereignis wurde 146,696 ms nach seinem Solltermin ausgelöst. Die HA-Automation reagierte darauf nach weiteren 0,863 ms. Eine Garbage Collection überlappte diese fünf verspäteten Aktionen nicht.
+In einer Zwischenfassung mit optimierter Suche, aber noch gemeinsamer Benachrichtigung aller FRIDAY-Entitäten, lag ein instrumentierter Vergleich auf 2026.12.1 bei **99,137 ms zusätzlicher Automationsverzögerung**. Ein Aufruf des Test-Ereigniserzeugers lief 150,642 ms am Stück. Das am stärksten verspätete Ereignis wurde 146,696 ms nach seinem Solltermin ausgelöst. Die HA-Automation reagierte darauf nach weiteren 0,863 ms. Eine Garbage Collection überlappte diese fünf verspäteten Aktionen nicht.
 
-Acht weitere Messpaare auf diesem Core zeichneten die beteiligten Funktionen auf. Sie enthielten eine erneute Automationsüberschreitung von **68,992 ms**. Ein synchroner Aufruf zur erneuten Berechtigungsprüfung derselben Profilquelle dauerte 59,975 ms. Weitere Zeit entfiel auf HA-Zustandsmeldungen für fachlich unveränderte Entitäten. Auch in einer Phase mit entladenem JARVIS wurde ein einzelner langer HA-Callback gemessen (68,990 ms). Die gemessenen Aufrufe zeigen, wo in diesen Läufen Zeit verging. Die Einzelzeiten lassen sich nicht auf den früheren unaufgezeichneten Lauf übertragen.
+Acht weitere Messpaare auf diesem Core zeichneten die beteiligten Funktionen auf. Sie enthielten eine erneute Automationsüberschreitung von **68,992 ms**. Ein synchroner Aufruf zur erneuten Berechtigungsprüfung derselben Profilquelle dauerte 59,975 ms. Weitere Zeit entfiel auf HA-Zustandsmeldungen für fachlich unveränderte Entitäten. Auch in einer Phase mit entladenem FRIDAY wurde ein einzelner langer HA-Callback gemessen (68,990 ms). Die gemessenen Aufrufe zeigen, wo in diesen Läufen Zeit verging. Die Einzelzeiten lassen sich nicht auf den früheren unaufgezeichneten Lauf übertragen.
 
 Die gelieferte Fassung verwendet innerhalb desselben synchronen Zustandsereignisses die eben geprüfte Quelle erneut. Bei jeder neuen Beobachtung erfolgt eine frische Rechteprüfung. Ein geänderter Ruhe- oder Modellstatus aktualisiert die betroffenen HA-Entitäten. Freigabeänderungen und geänderte Registryeinträge aktualisieren die Steuerfähigkeit des Assist-Agenten. Ein Vergleich mit 120 identischen Ruhewechseln auf Core 2026.12.1 ergab folgende Aufrufzahlen.
 
@@ -110,7 +112,7 @@ Die gelieferte Fassung verwendet innerhalb desselben synchronen Zustandsereignis
 
 ### Automationsmessung der gelieferten Fassung
 
-Pro Vergleich lief dieselbe HA-Instanz ohne, mit, mit und ohne JARVIS. Je Modus wurden 240 periodische Zeitsignale, 240 Zustandsereignisse und 48 Aktionen einer echten HA-Automation erfasst. Parallel liefen pro Phase zwanzig Lichtabfragen und sechs verzögerte Modellantworten. Auf jedem Core waren zwei normale und zwei instrumentierte Vergleiche vorgesehen. Eine Negativkontrolle pro instrumentiertem Vergleich verwendete vier durchgehend entladene Phasen.
+Pro Vergleich lief dieselbe HA-Instanz ohne, mit, mit und ohne FRIDAY. Je Modus wurden 240 periodische Zeitsignale, 240 Zustandsereignisse und 48 Aktionen einer echten HA-Automation erfasst. Parallel liefen pro Phase zwanzig Lichtabfragen und sechs verzögerte Modellantworten. Auf jedem Core waren zwei normale und zwei instrumentierte Vergleiche vorgesehen. Eine Negativkontrolle pro instrumentiertem Vergleich verwendete vier durchgehend entladene Phasen.
 
 | HA Core | Normal 1 | Normal 2 | Callbackmessung | Detailmessung | Kontrolle 1 | Kontrolle 2 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -118,7 +120,7 @@ Pro Vergleich lief dieselbe HA-Instanz ohne, mit, mit und ohne JARVIS. Je Modus 
 | 2026.12.1 | 1,790 | 1,118 | −0,904 | 0,405 | 0,044 | −7,767 |
 | 2026.12.0b7 | −8,125 | −2,647 | 0,849 | 0,641 | −0,131 | −0,716 |
 
-Alle Tabellenwerte sind zusätzliche p95-Millisekunden für die Automationsaktion. Bei negativen Werten war der Baseline-p95 höher. Der größte zusätzliche p95 in den zwölf JARVIS-Vergleichen betrug für Automationsaktionen **9,343 ms**, für Zeitsignale 10,146 ms und für Zustandslistener 9,807 ms. Alle drei Messgrößen lagen in jedem der zwölf Vergleiche unter 50 ms. Alle erwarteten Ereignisse wurden gezählt.
+Alle Tabellenwerte sind zusätzliche p95-Millisekunden für die Automationsaktion. Bei negativen Werten war der Baseline-p95 höher. Der größte zusätzliche p95 in den zwölf FRIDAY-Vergleichen betrug für Automationsaktionen **9,343 ms**, für Zeitsignale 10,146 ms und für Zustandslistener 9,807 ms. Alle drei Messgrößen lagen in jedem der zwölf Vergleiche unter 50 ms. Alle erwarteten Ereignisse wurden gezählt.
 
 In den instrumentierten Phasen dieser Abschlussserie dauerte auch keine einzelne gemessene Automationsaktion vom Solltermin bis zum Dienstaufruf länger als 50 ms. Für die Freigabe auf dem Referenz-Pi fehlen die Messungen unter der tatsächlichen Last der Wohnung.
 

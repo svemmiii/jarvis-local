@@ -6,10 +6,10 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from custom_components.jarvis_local.model import Rejected, words
-from custom_components.jarvis_local.presence import assess, quiet_window
-from custom_components.jarvis_local.readings import local_day, numeric
-from custom_components.jarvis_local.schedule import (
+from custom_components.friday_local.model import Rejected, words
+from custom_components.friday_local.presence import assess, quiet_window
+from custom_components.friday_local.readings import local_day, numeric
+from custom_components.friday_local.schedule import (
     choose_job,
     new_reminder,
     new_timer,

@@ -11,10 +11,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.helpers import entity_registry as er
 
-from custom_components import jarvis_local as integration
-from custom_components.jarvis_local.const import DOMAIN, PANEL, VERSION
-from custom_components.jarvis_local.diagnostics import async_get_config_entry_diagnostics as diagnostics
-from custom_components.jarvis_local.model import Rejected
+from custom_components import friday_local as integration
+from custom_components.friday_local.const import DOMAIN, PANEL, VERSION
+from custom_components.friday_local.diagnostics import async_get_config_entry_diagnostics as diagnostics
+from custom_components.friday_local.model import Rejected
 
 
 async def test_failed_runtime_start_cancels_resources_before_forwarding(installed, monkeypatch):
@@ -66,6 +66,7 @@ async def test_rollback_preserves_primary_error_even_if_cleanup_fails(monkeypatc
     )
     failure = RuntimeError("initial platform setup failed")
     manager = SimpleNamespace(
+        async_entries=lambda domain: [],
         async_forward_entry_setups=AsyncMock(side_effect=failure),
         async_unload_platforms_or_raise=AsyncMock(side_effect=OSError("unload failed")),
     )

@@ -13,7 +13,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.coverage.run]
 branch = true
-source = ["custom_components.jarvis_local"]
+source = ["custom_components.friday_local"]
 
 [tool.mypy]
 python_version = "3.14"

@@ -8,12 +8,12 @@ Eine temporäre HA-Konfiguration dient als Testwohnung. Der Testbenutzer, seine 
 python3.14 -m venv .venv
 source .venv/bin/activate
 python -m pip install 'homeassistant==2026.11.0' -r tools/test-requirements.txt
-python tools/test_requirements.py > /tmp/jarvis-test-deps.txt
-python -m pip install -r /tmp/jarvis-test-deps.txt
+python tools/test_requirements.py > /tmp/friday-test-deps.txt
+python -m pip install -r /tmp/friday-test-deps.txt
 python -m ruff check .
-python -m mypy custom_components/jarvis_local/model.py
-python -m pytest -qs --ignore=tests/test_responsiveness.py --cov=custom_components.jarvis_local --cov-branch --cov-report=term-missing --cov-fail-under=90
-python -m coverage report --fail-under=100 --include="*/jarvis_local/access.py,*/jarvis_local/admin.py,*/jarvis_local/config_flow.py"
+python -m mypy custom_components/friday_local/model.py
+python -m pytest -qs --ignore=tests/test_responsiveness.py --cov=custom_components.friday_local --cov-branch --cov-report=term-missing --cov-fail-under=90
+python -m coverage report --fail-under=100 --include="*/friday_local/access.py,*/friday_local/admin.py,*/friday_local/config_flow.py"
 python -m pytest -qs -p no:cov tests/test_responsiveness.py
 ```
 
@@ -39,7 +39,7 @@ python3 tools/measure_process.py HA_PID --seconds 600 --interval 5
 
 | Messung | Durchführung und Auswertung |
 |---|---|
-| Idle | Je zehn Minuten mit und ohne JARVIS, mindestens drei Durchläufe. Differenzen in RSS/PSS und CPU ausweisen. Ziel unter 30 MB und 0,5 % eines Kerns. |
+| Idle | Je zehn Minuten mit und ohne FRIDAY, mindestens drei Durchläufe. Differenzen in RSS/PSS und CPU ausweisen. Ziel unter 30 MB und 0,5 % eines Kerns. |
 | Normal-/Spitzenlast | 100 lokale Anfragen über zehn Minuten. Separater Lauf mit gefüllter Providerwarteschlange, Timeout, konkurrierendem Lichtbefehl und Registry-Änderungen. Ziele für zusätzliches RAM unter 60 bzw. 100 MB. |
 | Start | Je drei Kaltstarts mit und ohne Integration. Dasselbe HA-Bereitschaftssignal verwenden und Median der Zusatzdauer gegen 1 s prüfen. |
 | Reload und Dauerlauf | Zehn Reloads, fünf Minuten Ruhe, danach Aufgaben-, Listener-, Dateideskriptor- und Speicherstände vergleichen. Über 72 Stunden einen Neustart, Timerfälligkeiten und einen Provider-Ausfall mit Wiederkehr einbeziehen. |
@@ -49,7 +49,7 @@ python3 tools/measure_process.py HA_PID --seconds 600 --interval 5
 Der 72-Stunden-Verlauf kann mit konstantem Speicherbedarf in eine neue CSV geschrieben werden. Auf dem Docker-Host liefert `docker top homeassistant -eo pid,comm,args` die PID des Home-Assistant-Pythonprozesses. In den folgenden Befehl dessen PID einsetzen. Losgelöst davon einen Vergleichslauf mit demselben HA-Zustand und deaktivierter Integration erfassen.
 
 ```bash
-python3 tools/measure_process.py HA_PID --seconds 259200 --interval 60 --series jarvis-72h.csv
+python3 tools/measure_process.py HA_PID --seconds 259200 --interval 60 --series friday-72h.csv
 ```
 
 Jede Zeile enthält vergangene Zeit, Prozess-CPU-Ticks, RSS und soweit lesbar PSS. Bei einem geplanten HA-Neustart nach dem Neustart eine neue Datei mit der neuen PID beginnen und beide Zeitabschnitte im Abnahmeprotokoll zuordnen. Die CSV bleibt auch bei Unterbrechung bis zur letzten geschriebenen Stichprobe lesbar. Ein paralleler Lastwechsel anderer Integrationen gehört als Ereignis ins Protokoll.
@@ -78,14 +78,28 @@ node tests/ui/rights.cjs
 
 ## Archiv und Eventloop prüfen
 
-Aus dem Repository-Stamm erstellt `python tools/check_package.py --build JARVIS-Local_0.1.0_GitHub.zip` ein neues Quellarchiv. `--archive DATEI.zip` prüft Größe und Inhalt jeder Datei gegen den Quellbaum und kontrolliert unter anderem die konsistente Version, die Workflow-Datei und deutsche und englische Sprachkataloge.
+Aus dem Repository-Stamm erstellt `python tools/check_package.py --build FRIDAY-Local_0.1.0_GitHub.zip` ein neues Quellarchiv. `--archive DATEI.zip` prüft Größe und Inhalt jeder Datei gegen den Quellbaum und kontrolliert unter anderem die konsistente Version, die Workflow-Datei und deutsche und englische Sprachkataloge.
 
-Der Eventloop-Test vergleicht dieselbe HA-Instanz ohne, mit, mit und ohne JARVIS. Erfasst werden ein regelmäßiges Zeitsignal, Zustandsereignisse und Aktionen einer HA-Automation. Die Höchstgrenze beträgt 50 ms **zusätzliche p95-Verzögerung** je Messgröße. Ein zweiter Test misst bei 8.000 Freigaben die längste Unterbrechung des Zeitsignals während einzelner Geräte- und Wissensfragen. Er gibt verstrichene Zeit und CPU-Zeit des Eventloop-Threads getrennt aus.
+Der Eventloop-Test vergleicht dieselbe HA-Instanz ohne, mit, mit und ohne FRIDAY. Erfasst werden ein regelmäßiges Zeitsignal, Zustandsereignisse und Aktionen einer HA-Automation. Die Höchstgrenze beträgt 50 ms **zusätzliche p95-Verzögerung** je Messgröße. Ein zweiter Test misst bei 8.000 Freigaben die längste Unterbrechung des Zeitsignals während einzelner Geräte- und Wissensfragen. Er gibt verstrichene Zeit und CPU-Zeit des Eventloop-Threads getrennt aus.
 
 Die Ursachenanalyse läuft auf einem Linux-Testsystem mit der CPython-Standardereignisschleife über folgenden Befehl.
 
 ```bash
-JARVIS_LATENCY_AA=1 JARVIS_LATENCY_DETAIL=1 python -m pytest -qs -p no:cov tests/test_responsiveness.py -k event_loop
+FRIDAY_LATENCY_AA=1 FRIDAY_LATENCY_DETAIL=1 python -m pytest -qs -p no:cov tests/test_responsiveness.py -k event_loop
 ```
 
-`baseline_control` führt alle vier Messphasen mit entladenem JARVIS aus. Die JSON-Ausgabe schlüsselt für verspätete Automationsaktionen die Zeit bis zur tatsächlichen Ereignisauslösung (`before_emit_ms`) und die Zeit von dort bis zur Aktion (`after_emit_ms`) auf. Zusätzlich erscheinen zeitlich überlappende Callbacks, Wartezeiten des Betriebssystems über die angeforderte Dauer hinaus und Garbage-Collection-Pausen. Mit `JARVIS_LATENCY_DETAIL=1` werden auch Aufrufe der HA-Zustandsverwaltung sowie der Rechte- und Profilaktualisierung zeitlich erfasst. Verschachtelte Zeiten überlappen sich. Für die Aufzeichnung allein auf Callback-Ebene genügt `JARVIS_LATENCY_TRACE=1`. Die Zusatzmessung ist auf den Testprozess begrenzt. Beim Referenzvergleich auf dem Pi auch HA-Version, aktive Integrationen, parallele Last und die Messwerte ohne JARVIS mitprotokollieren. Tritt die Verzögerung dort wieder auf, kann der HA-Profiler während eines eigenen kurzen Durchlaufs ein Zeitprofil erstellen. [HA-Profiler](https://www.home-assistant.io/integrations/profiler/)
+`baseline_control` führt alle vier Messphasen mit entladenem FRIDAY aus. Die JSON-Ausgabe schlüsselt für verspätete Automationsaktionen die Zeit bis zur tatsächlichen Ereignisauslösung (`before_emit_ms`) und die Zeit von dort bis zur Aktion (`after_emit_ms`) auf. Zusätzlich erscheinen zeitlich überlappende Callbacks, Wartezeiten des Betriebssystems über die angeforderte Dauer hinaus und Garbage-Collection-Pausen. Mit `FRIDAY_LATENCY_DETAIL=1` werden auch Aufrufe der HA-Zustandsverwaltung sowie der Rechte- und Profilaktualisierung zeitlich erfasst. Verschachtelte Zeiten überlappen sich. Für die Aufzeichnung allein auf Callback-Ebene genügt `FRIDAY_LATENCY_TRACE=1`. Die Zusatzmessung ist auf den Testprozess begrenzt. Beim Referenzvergleich auf dem Pi auch HA-Version, aktive Integrationen, parallele Last und die Messwerte ohne FRIDAY mitprotokollieren. Tritt die Verzögerung dort wieder auf, kann der HA-Profiler während eines eigenen kurzen Durchlaufs ein Zeitprofil erstellen. [HA-Profiler](https://www.home-assistant.io/integrations/profiler/)
+
+
+## Reproduzierbare Zusatzprüfungen für v0.1.2
+
+In einer für die oben genannten HA-Tests eingerichteten Python-Umgebung aus dem Repository starten. Die Migrationsprobe erwartet einen separat entpackten, unveränderten Quellstand v0.1.1. Sie erstellt eine temporäre Testwohnung und führt die beiden Domains in getrennten Python-Prozessen aus.
+
+```bash
+python tools/test_migration_ha.py --legacy /pfad/zum/entpackten-v0.1.1-repository
+python -m pytest -qs tests/test_v012.py tests/test_v012_power.py tests/test_v012_migration.py
+python -m pytest -qs -p no:cov tests/test_v011_scale.py tests/test_benchmark.py tests/test_responsiveness.py
+python tools/bench_idle.py --seconds 60
+```
+
+Der letzte Befehl erzeugt unter Linux zwei frische HA-Prozesse mit identischen 2.921 synthetischen Registrierungen. Der zweite Prozess lädt FRIDAY, vergibt 84 Lesefreigaben und führt zwölf Abfragen aus. CPU wird während einer ruhigen Messphase ohne wiederholtes Auslesen von Prozessspeicherdaten ermittelt. Auf echter Hardware bleibt anschließend das längere Messverfahren erforderlich. [Messwerte und Einschränkungen](TESTBERICHT-v0.1.2.md)
