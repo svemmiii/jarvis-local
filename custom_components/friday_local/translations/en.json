@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Set up FRIDAY Local",
-        "description": "Start without a model for fully local device and sensor requests. The personal profile belongs to the HA owner. Grant access afterwards under FRIDAY Local in the sidebar.",
+        "description": "Start without a model for fully local device and sensor requests. Additional personal HA accounts can be configured later under profiles, voice devices and delivery. Grant access afterwards under FRIDAY Local in the sidebar.",
         "data": {
           "name": "Display name",
           "language": "Reply language (auto = Assist language)",
@@ -70,7 +70,7 @@
         "title": "Configure FRIDAY Local",
         "menu_options": {
           "general": "Language and conversation",
-          "profiles": "Profile, satellite and delivery",
+          "profiles": "Profiles, voice devices and delivery",
           "model": "Local language model",
           "paid": "Optional paid AI",
           "devices": "Voice devices and model startup",
@@ -92,12 +92,13 @@
           "profile_name": "Owner name (optional)",
           "preview": "Preview style using sample data before saving",
           "diagnostic_trace": "Keep the last 32 content-free request summaries in local diagnostics",
-          "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests"
+          "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests",
+          "confirmation_seconds": "State confirmation in seconds (1–10)"
         }
       },
       "profiles": {
-        "title": "Profile, satellite and delivery",
-        "description": "The satellite requires an active non-admin HA account. Assign satellite access in the entity permissions. Personal timers and reminders are delivered to the selected phone. Additional personal accounts can use ordinary granted entities within their HA permissions. The shared voice account is separate.",
+        "title": "Profiles, voice devices and delivery",
+        "description": "Select a personal account and continue. HA permissions still apply. Shared voice devices and the owner have separate delivery settings.",
         "data": {
           "satellite": "Shared voice satellite",
           "guest_user": "Restricted HA user for the satellite",
@@ -113,33 +114,41 @@
           "quiet_player": "Player on the same satellite device for quiet timer audio",
           "quiet_timer_level": "Locally checked quiet timer clip (0 = off; signal amplitude as % of reference, room level depends on the device)",
           "profile_readers": "Additional personal HA accounts with read access",
-          "profile_controllers": "Of these, also allow manual control"
+          "profile_controllers": "Of these, also allow manual control",
+          "edit_profile": "Edit or add a personal account",
+          "owner_timer": "Allow owner timers",
+          "owner_reminder": "Allow owner reminders",
+          "owner_phones": "Owner phone battery sensors",
+          "owner_tablets": "Owner tablet battery sensors"
         }
       },
       "model": {
         "title": "Local language model",
-        "description": "An empty URL disables the local model. The connection test only fetches the model list.",
+        "description": "An empty URL disables the local model. The connection test only fetches the model list. Leave the key blank to retain the stored key.",
         "data": {
           "local_url": "Local base URL with a private IP address",
           "local_model": "Model ID",
           "local_token": "Optional API key",
-          "cold": "Allow longer local cold-start requests on demand",
+          "cold": "Support cold starts",
           "test": "Check the model list when saving",
-          "cold_timeout": "Overall cold-start deadline in seconds",
+          "cold_timeout": "Cold start total timeout in seconds (15–180)",
           "cold_idle_minutes": "Idle interval before checking on demand, in minutes",
           "complex_model": "Local model for explicitly complex questions (empty = default)",
-          "local_context_limit": "Available local model context window in tokens"
+          "local_context_limit": "Available local model context window in tokens",
+          "warm_timeout": "Local total timeout in seconds (15–120)",
+          "clear_token": "Clear stored key"
         }
       },
       "paid": {
         "title": "Optional paid AI",
-        "description": "Only for approved general knowledge questions in owner chat. Enter and maintain current prices. No test request runs automatically.",
+        "description": "Only for approved general knowledge questions in owner chat. Enter and maintain current prices. No test request runs automatically. Leave the key blank to retain the stored key.",
         "data": {
           "paid_model": "OpenAI model ID (empty to disable)",
           "paid_token": "OpenAI API key",
           "paid_input_price": "Maximum USD per million input tokens",
           "paid_output_price": "Maximum USD per million output tokens",
-          "paid_budget": "USD budget per confirmed question"
+          "paid_budget": "USD budget per confirmed question",
+          "clear_token": "Clear stored key"
         }
       },
       "general_preview": {
@@ -175,6 +184,23 @@
           "source_weather": "Weather source for this zone (empty removes the mapping)",
           "gps_tracker": "Owner’s location tracker with FRIDAY read access and the GPS role"
         }
+      },
+      "account": {
+        "title": "Personal account",
+        "description": "HA account {account}. Style sliders are global. Enable the profile to apply selected rights. Delivery only goes to this phone. Battery sensors also require read access. Disabling clears this profile’s preferences.",
+        "data": {
+          "enabled": "Profile active",
+          "profile_name": "Display name",
+          "formal": "Formal address",
+          "honorific": "Title",
+          "read": "Read",
+          "control": "Manual control",
+          "timer": "Timers",
+          "reminder": "Reminders",
+          "private_notify": "Private phone",
+          "phones": "Phone battery sensors",
+          "tablets": "Tablet battery sensors"
+        }
       }
     },
     "error": {
@@ -199,7 +225,12 @@
       "wake_device_binding": "Select a bound voice device with a guest account and a dedicated startup script.",
       "wake_rebind": "Clear and save the old startup script before binding it to a different server address.",
       "profiles_invalid": "Select control accounts from the readers. Maximum 16 personal accounts, separate from the shared voice account.",
-      "stop_requires_start": "Stopping requires a separate start script, cold start enabled and at least one idle minute."
+      "stop_requires_start": "Stopping requires a separate start script, cold start enabled and at least one idle minute.",
+      "budget_order": "Cold start must allow at least the normal timeout.",
+      "token_target": "Enter a new key or explicitly clear the old one before changing servers."
+    },
+    "abort": {
+      "account_unavailable": "Account unavailable or reserved for a shared voice device."
     }
   },
   "entity": {

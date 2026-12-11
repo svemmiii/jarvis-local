@@ -171,7 +171,10 @@ def needs_live(text):
 
 def identity(text):
     text = re.sub(r"\bwieviel(e[rns]?)?\b", r"wie viel\1", text)
-    if re.fullmatch(r"(?:und |and )?(?:wer bin ich|who am i)(?: eigentlich)?", text):
+    if re.search(
+        r"\b(?:wer (?:bin )?ich|wer ich bin|who am i|who i am|(?:mein(?:en)?|my) (?:name[n]?|nahme)|(?:wie )?(?:hei+s{1,3}[et]?|heisze|hiesse) i(?:ch|hc)|ich hei+s{1,3}e?|wie werd[e]? ich genannt|what am i called)\b",
+        text,
+    ):
         return "profile"
     if not re.search(r"\b(du|sie|deine?\w*|ihre?\w*|dir|friday|you|your)\b", text):
         return ""
@@ -196,7 +199,7 @@ def identity(text):
     ):
         return "capabilities"
     if re.search(
-        r"wer (?:bist du|sind sie)|wie (?:heisst du|heissen sie)|who are you|what is your name", text
+        r"wer (?:bist du|sind sie)|wie (?:heis{1,3}t du|heissen sie)|who are you|what is your name", text
     ):
         return "identity"
     return ""
@@ -209,7 +212,7 @@ def self_reply(rt, actor, msg, intent, items):
     if intent == "version":
         return msg.reply("self_version", value=VERSION)
     if intent == "profile":
-        name = rt.settings["profile_name"] if actor.owner else ""
+        name = msg.settings["profile_name"] if actor.owner or actor.personal else ""
         return msg.reply("self_profile", name=name) if name else msg.reply("self_no_profile")
     if intent == "model":
         status = rt.provider.status if rt.settings["local_url"] else "not_configured"
@@ -230,7 +233,13 @@ def self_reply(rt, actor, msg, intent, items):
             options.append(msg.say("self_read"))
         if any(i.physical and permitted(rt, actor, i, 2) for i in items):
             options.append(msg.say("self_control"))
-        if rt.settings["jobs"] and (actor.owner or rt.settings["shared_timers"]):
-            options.append(msg.say("self_jobs"))
+        from .delivery import job_rights
+
+        rights = job_rights(rt, actor)
+        for key in ("timer", "reminder"):
+            if rights[key + "_delivery"]:
+                options.append(msg.say("self_" + key))
+            elif rights[key]:
+                options.append(msg.say("self_" + key + "_limited"))
         return msg.reply("self_can", abilities=", ".join(options))
     return msg.reply("self_identity")

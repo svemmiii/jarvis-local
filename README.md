@@ -2,7 +2,9 @@
 
 Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im selben Gespräch schaltet „Und jetzt wieder aus“ genau die Geräte aus, deren Einschalten FRIDAY zuvor bestätigt hat. Dafür braucht er weder ein Sprachmodell noch einen zusätzlichen Container.
 
-**v0.1.2 · Testversion für Home Assistant ab 2026.11.0.** Wer bereits v0.1.0 oder v0.1.1 verwendet, sollte vor dem ersten Start die Offline-Migration durchführen. Die vollständige ZIP enthält auch Migrationswerkzeug, Tests und GitHub Actions. [Migration bestehender Installationen](docs/MIGRATION.md) · [Testbericht v0.1.2](docs/TESTBERICHT-v0.1.2.md)
+**v0.1.3 · Testversion für Home Assistant ab 2026.11.0.** [Update von v0.1.2 und Migration älterer Installationen](docs/MIGRATION.md) · [Testbericht mit offenen Hardwareprüfungen](docs/TESTBERICHT-v0.1.3.md)
+
+**Für ein Update von v0.1.2** zuerst sichern, dann den Ordner `custom_components/friday_local` ersetzen und HA neu starten. Der vorhandene Einrichtungseintrag bleibt erhalten. Unter **Konfigurieren → Lokales Sprachmodell** die normale Frist (Vorgabe 30 s) und die bisherige Kaltstartwahl prüfen. Für ein persönliches HA-Konto unter **Profile, Sprachgeräte und Zustellung → Persönliches Konto bearbeiten oder hinzufügen** Timer und Erinnerungen einzeln freigeben und das eigene Handy auswählen. [Anleitung](docs/INSTALLATION.md)
 
 ## Neuinstallation
 
@@ -14,7 +16,7 @@ Ein lokaler deutsch- und englischsprachiger Assist-Agent für Home Assistant. Im
 
 Für eine erste Probe genügt ein zum Lesen freigegebener CO₂-Sensor. Frage im Assist-Textchat „Wie hoch ist der CO₂-Wert meiner Wohnung?“. Ein eindeutiger Sensor kann auch ohne HA-Bereich antworten. Unter **FRIDAY Local → Diagnose** lässt sich der Puffer direkt einschalten und als JSON herunterladen. Für denselben Versuch am Voice PE braucht das gebundene Sprachgerät eine eigene Lesefreigabe. **[Installation, Berechtigungen und Bedienung](docs/INSTALLATION.md)**
 
-Das Zahnrad unter **Geräte & Dienste → FRIDAY Local** öffnet Profile, Sprache, Persönlichkeit und Modellkonfiguration. Die Seitenleiste gruppiert Freigaben nach Bereich und Gerät. Sie zeigt die gespeicherte Freigabe und das für den angemeldeten Zugang wirksame Recht. In der Konfiguration lassen sich weitere persönliche HA-Konten gezielt zuordnen.
+Das Zahnrad unter **Geräte & Dienste → FRIDAY Local** öffnet Profile, Sprache, Persönlichkeit und Modellkonfiguration. Die Seitenleiste gruppiert Freigaben nach Bereich und Gerät. Sie zeigt die gespeicherte Freigabe und das für das ausgewählte Profil wirksame Recht. In der Konfiguration lassen sich weitere persönliche HA-Konten gezielt zuordnen.
 
 ## Beispiele
 
@@ -46,10 +48,11 @@ Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sp
 - [Datenschutz, Berechtigungen und Grenzen](docs/SICHERHEIT.md)
 - [Prüfverfahren und Pi-Messung](docs/PRUEFUNG.md)
 - [Auftrag mit den 31 Punkten](docs/AUFTRAG-v0.1.2.md)
-- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.1.2.md)
+- [Entwicklungsauftrag für v0.1.3](docs/AUFTRAG-v0.1.3.md)
+- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.1.3.md)
 - [Änderungen](CHANGELOG.md)
 
-Der Repositoryname in den Manifestlinks ist für `svemmiii/friday-local` vorbereitet. Für ein anderes Ziel die URLs und den Codeowner vor dem GitHub-Upload anpassen. Zum Hochladen das Archiv entpacken und seinen **Inhalt** auf die oberste Ebene des bestehenden Git-Checkouts legen, einschließlich `.github`. Beim Wechsel auf v0.1.2 den früheren Integrationsordner als Löschung im selben Commit erfassen. Beim bloßen Überkopieren blieben sonst beide Ordner im Repository. Der passende Release-Tag lautet `v0.1.2`.
+Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.1.3`.
 
 ## Lizenz und Mitarbeit
 

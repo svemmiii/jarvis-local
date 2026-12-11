@@ -12,6 +12,7 @@ import aiohttp
 
 from . import trace_data
 from .const import MAX_RESPONSE_BYTES
+from .history import CURRENT
 from .model import Rejected
 
 NETWORKS = tuple(
@@ -97,6 +98,12 @@ def prompt(
         "Mention uncertainty when relevant. Never invent readings or actions. Follow local permissions. "
         "No Markdown. Style: " + json.dumps(style, separators=(",", ":"))
     )
+    if not paid:
+        system += " Answer clear questions directly and briefly. Use prior turns for pronouns and rankings. Do not add unsolicited follow-up questions."
+        if settings.get("clarify_topic"):
+            system += " Your last reply was a question, not a fact. Resolve the unanswered reference before comparing. If unknown, say so."
+        if settings.get("creative_task"):
+            system += " Continue the prior story if asked. Never repeat an earlier joke."
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     budget, _ = input_budget(settings, complexity, paid)
     if estimated_tokens(messages) > budget:
@@ -108,6 +115,8 @@ def prompt(
             if estimated_tokens(candidate) > budget:
                 break
             messages = candidate
+    if settings.get("continuation") and len(messages) == 2:
+        raise Rejected("model_budget")
     trace_data.record(history_pairs=(len(messages) - 2) // 2, input_estimate=estimated_tokens(messages))
     return messages
 
@@ -176,6 +185,7 @@ class Provider:
                 raise
             if err.key in {"model_missing", "schema"}:
                 self.health_supported = False
+            trace_data.record(health_result=err.key)
             return "unknown"
         status = data.get("status") if isinstance(data, dict) else None
         idle = data.get("is_idle_unloaded") if isinstance(data, dict) else None
@@ -206,10 +216,19 @@ class Provider:
 
     async def request(self, base, path, token, body=None, timeout=12):
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if (
+            base != "https://api.openai.com/v1"
+            and (trace := trace_data.current.get())
+            and "request_id" in trace
+        ):
+            headers["X-Request-ID"] = trace["request_id"]
         operation = "generation" if body is not None else "models" if path == "/models" else "health"
         trace_data.record(
             http_operation=operation, http_limit_s=round(timeout, 2), transport_error="", http_status=None
         )
+        if trace := trace_data.current.get():
+            trace.setdefault("http_phases", []).append((operation, round(timeout, 3)))
+            del trace["http_phases"][:-8]
         try:
             http = self.http() if callable(self.http) else self.http
             async with http.request(
@@ -222,6 +241,20 @@ class Provider:
             ) as response:
                 trace_data.record(http_status=response.status)
                 if not 200 <= response.status < 300:
+                    if (
+                        response.status == 503
+                        and body is not None
+                        and self.health_supported is True
+                        and base != "https://api.openai.com/v1"
+                    ):
+                        # Only recognise explicit pre-admission rejections. Never retry a generic
+                        # gateway error, a disconnected client or malformed response.
+                        try:
+                            detail = json.loads(await response.content.read(4096))["error"]["message"]
+                        except TypeError, KeyError, ValueError, RecursionError:
+                            detail = None
+                        if detail in ("Model is not loaded", "Server not ready", "Model is loading"):
+                            raise Rejected("model_loading")
                     code = {
                         401: "auth",
                         403: "auth",
@@ -321,7 +354,12 @@ class Provider:
         try:
             observed = await self.cold_state(base, token)
             if can_wake and observed == "unknown":
-                await self.models(base, token)
+                try:
+                    await self.models(base, token)
+                except Rejected as err:
+                    if err.key not in {"timeout", "model_missing", "schema"}:
+                        raise
+                    trace_data.record(models_result=err.key)
             if observed != "offline":
                 return observed
         except Rejected as err:
@@ -330,6 +368,8 @@ class Provider:
         if not can_wake or monotonic() < self.next_wake:
             raise Rejected("offline")
         async with asyncio.timeout_at(deadline):
+            if chat := CURRENT.get():
+                chat.progress_key = "cold_notice"
             trace_data.record(stage="wake_script")
             await self.wake(base)
             trace_data.record(stage="wait_server")
@@ -351,6 +391,7 @@ class Provider:
         raise Rejected("timeout")
 
     async def _generate(self, settings, messages_now, decode, *, paid, complexity=False):
+        started_wait = monotonic()
         if self.before_slot:
             trace_data.record(stage="wait_stop")
             await self.before_slot()
@@ -366,11 +407,13 @@ class Provider:
         if complexity is True and not paid and settings.get("complex_model"):
             model = settings["complex_model"]
         cold = bool(settings.get("cold") and not paid)
-        if cold and self.cold_notice:
+        if not paid and self.cold_notice:
             self.cold_notice()
-        absolute = monotonic() + (min(60, max(15, settings.get("cold_timeout", 45))) if cold else 15)
-        absolute = min(absolute, trace_data.deadline.get() or absolute)
-        trace_data.record(stage="queue", budget_s=round(absolute - monotonic(), 1))
+        origin = trace_data.started_at.get() or monotonic()
+        normal = 15 if paid else settings.get("warm_timeout", 30)
+        limit = settings.get("cold_timeout", 60) if cold else normal
+        absolute = min(origin + limit, trace_data.deadline.get() or origin + limit)
+        trace_data.record(stage="queue", budget_s=round(absolute - origin, 2))
         self.waiting += 1
         try:
             try:
@@ -391,10 +434,25 @@ class Provider:
                 or self.last_model != model
                 or monotonic() - self.last_activity >= settings.get("cold_idle_minutes", 5) * 60
             )
-            trace_data.record(stage="readiness")
-            observed = (
-                await self.on_demand_state(base, token, settings, absolute) if check_cold else "recent"
+            trace_data.record(
+                stage="readiness",
+                status_age_s=round(monotonic() - self.last_activity, 2)
+                if self.last_activity is not None
+                else None,
+                status_source="probe"
+                if check_cold
+                else "assumption"
+                if self.last_activity is not None
+                else "unchecked",
             )
+            observed = (
+                await self.on_demand_state(base, token, settings, absolute)
+                if check_cold
+                else "recent"
+                if self.last_activity is not None and self.last_model == model
+                else "unknown"
+            )
+            trace_data.record(model_state=observed)
             if observed in {"offline", "busy"}:
                 raise Rejected(observed)
             if (
@@ -403,40 +461,92 @@ class Provider:
                 and self.observed_model.casefold() != model.casefold()
             ):
                 observed = "unknown"
-            # Recheck metadata after the semaphore and any on-demand health check.
-            messages = messages_now()
-            budget, output = input_budget(settings, complexity, paid)
-            if estimated_tokens(messages) > budget:
-                raise Rejected("model_budget")
-            self.set_status("starting" if observed in {"idle_unloaded", "starting"} else "busy")
-            timeout = absolute - monotonic()
-            if not cold:
-                timeout = min(12, timeout)
-            if timeout <= 0:
-                raise Rejected("timeout")
-            self.calls += 1
-            self.usage["missing_calls"] += 1
-            if self.on_call:
-                self.on_call()
-            body = {"model": model, "messages": messages, "max_tokens": output, "stream": False}
+            cold_ceiling = absolute
+            # Only a positive reply identifying this exact model warrants a shorter budget.
+            confirmed = observed == "ready" and bool(self.observed_model)
+            if cold and confirmed:
+                absolute = min(absolute, origin + normal)
+                trace_data.deadline.set(absolute)
+            if not paid and (chat := CURRENT.get()) and observed in {"starting", "idle_unloaded"}:
+                chat.progress_key = "cold_notice"
             trace_data.record(
-                stage="generation", model_state=observed, generation_budget_s=round(timeout, 2)
+                model_state=observed,
+                budget_s=round(absolute - origin, 2),
+                load_path="cold" if cold and not confirmed else "normal",
+                model_variant="complex"
+                if complexity is True and settings.get("complex_model") and not paid
+                else "standard",
             )
-            started = monotonic()
-            try:
-                async with asyncio.timeout(timeout):
-                    data = await self.request(base, "/chat/completions", token, body, timeout)
-            except TimeoutError as err:
-                raise Rejected("timeout") from err
-            finally:
-                trace_data.record(api_ms=round((monotonic() - started) * 1000, 1))
+            api_ms = 0.0
+            for attempt in range(2):
+                if attempt:
+                    absolute = cold_ceiling
+                    trace_data.deadline.set(absolute)
+                    trace_data.record(
+                        stage="loading",
+                        load_path="retry_not_accepted",
+                        rejected_status=503,
+                        budget_s=round(absolute - origin, 2),
+                    )
+                    if chat := CURRENT.get():
+                        chat.progress_key = "cold_notice"
+                    async with asyncio.timeout_at(absolute):
+                        await asyncio.sleep(1)
+                        observed = await self.cold_state(base, token)
+                    if observed in {"busy", "offline", "unknown"}:
+                        raise Rejected("model_loading")
+                    confirmed = False
+                # Recheck any permission-sensitive payload after every wait.
+                messages = messages_now()
+                budget, output = input_budget(settings, complexity, paid)
+                if estimated_tokens(messages) > budget:
+                    raise Rejected("model_budget")
+                self.set_status("starting" if observed in {"idle_unloaded", "starting"} else "busy")
+                timeout = absolute - monotonic()
+                if paid:
+                    timeout = min(12, timeout)
+                elif output > 128:
+                    reserve = 16 if cold and not confirmed else 3
+                    output = min(output, max(128, int((timeout - reserve) * 13)))
+                if timeout <= 0:
+                    raise Rejected("timeout")
+                self.calls += 1
+                self.usage["missing_calls"] += 1
+                if self.on_call:
+                    self.on_call()
+                body = {"model": model, "messages": messages, "max_tokens": output, "stream": False}
+                trace_data.record(
+                    stage="generation",
+                    model_state=observed,
+                    generation_budget_s=round(timeout, 3),
+                    output_limit=output,
+                    model_wait_ms=round(max(0, (monotonic() - started_wait) * 1000 - api_ms), 1),
+                )
+                started = monotonic()
+                try:
+                    async with asyncio.timeout(timeout):
+                        data = await self.request(base, "/chat/completions", token, body, timeout)
+                    break
+                except Rejected as err:
+                    if err.key != "model_loading" or attempt or not cold:
+                        raise
+                except TimeoutError as err:
+                    trace_data.record(timeout_kind="generation", phase_limit_s=round(timeout, 2))
+                    raise Rejected("timeout") from err
+                finally:
+                    api_ms += (monotonic() - started) * 1000
+                    trace_data.record(api_ms=round(api_ms, 1))
             self.record_usage(data, settings, paid)
             choices = data.get("choices") if isinstance(data, dict) else None
             if isinstance(choices, list) and any(
                 isinstance(c, dict) and c.get("finish_reason") == "length" for c in choices
             ):
                 raise Rejected("model_truncated")
-            answer = decode(data)
+            try:
+                answer = decode(data)
+            except Rejected:
+                trace_data.record(response_invalid=True)
+                raise
             self.last_model, self.last_activity = model, monotonic()
             self.set_status("ready")
             self.failures, self.blocked_until = 0, 0.0

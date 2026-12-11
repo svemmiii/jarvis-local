@@ -14,6 +14,7 @@ from .bindings import current_wake_grants, device_options, weather_options
 from .const import DEFAULTS, DOMAIN
 from .messages import Messages
 from .model import Rejected
+from .profiles import member, pins, update_profile
 from .provider import Provider, local_base
 
 
@@ -33,8 +34,20 @@ def slider():
     )
 
 
+class WholeNumber(sel.NumberSelector):
+    """Use HA's numeric input while rejecting silently rounded or boolean values."""
+
+    def __call__(self, value):
+        if isinstance(value, bool):
+            raise vol.Invalid("Expected a whole number")
+        number = super().__call__(value)
+        if not number.is_integer():
+            raise vol.Invalid("Expected a whole number")
+        return int(number)
+
+
 def num(lo, hi):
-    return vol.All(vol.Coerce(int), vol.Range(min=lo, max=hi))
+    return WholeNumber(sel.NumberSelectorConfig(min=lo, max=hi, step=1, mode=sel.NumberSelectorMode.BOX))
 
 
 PASSWORD = sel.TextSelector(sel.TextSelectorConfig(type=sel.TextSelectorType.PASSWORD))
@@ -198,6 +211,7 @@ class Options(config_entries.OptionsFlowWithReload):
             "formality": slider(),
             "initiative": slider(),
             "context_ttl": num(30, 600),
+            "confirmation_seconds": num(1, 10),
         }.items():
             schema.update(field(d, key, validator))
         schema[vol.Optional("preview", default=False)] = bool
@@ -293,7 +307,22 @@ class Options(config_entries.OptionsFlowWithReload):
             ):
                 errors["quiet_timer_level"] = "enable_quiet_player"
             if not errors:
-                return self.save(user_input)
+                profiles = dict(d["profiles"])
+                for uid in set(d["profile_readers"]) - readers:
+                    profiles[uid] = {"revoked": True}
+                if profiles.get(user_input["guest_user"], {}).get("jobs_only"):
+                    errors["guest_user"] = "profiles_invalid"
+                else:
+                    try:
+                        for key in ("owner_phones", "owner_tablets"):
+                            user_input[key] = pins(self.config_entry.runtime_data, user_input[key], d[key])
+                        self._account = user_input.pop("edit_profile")
+                        self._draft = {**user_input, "profiles": profiles}
+                        if self._account:
+                            return await self.async_step_account()
+                        return self.save(self._draft)
+                    except Rejected as err:
+                        errors["base"] = err.key
         users = [
             {"value": u.id, "label": u.name or u.id}
             for u in accounts
@@ -321,7 +350,9 @@ class Options(config_entries.OptionsFlowWithReload):
                 for eid in self.hass.states.async_entity_ids("assist_satellite")
             ],
         ]
-        schema = {}
+        schema = {vol.Optional("edit_profile", default=""): select([none, *personal_users])}
+        for key in ("owner_phones", "owner_tablets"):
+            schema[vol.Optional(key, default=[p["entity"] for p in d[key]])] = self.batteries()
         for key, validator in {
             "guest_user": select([none, *users]),
             "profile_readers": personal_picker,
@@ -329,6 +360,8 @@ class Options(config_entries.OptionsFlowWithReload):
             "satellite": select(sats),
             "private_notify": select(targets),
             "jobs": bool,
+            "owner_timer": bool,
+            "owner_reminder": bool,
             "quiet_player": select(
                 [
                     none,
@@ -349,15 +382,84 @@ class Options(config_entries.OptionsFlowWithReload):
             schema.update(field(d, key, validator))
         return self.async_show_form(step_id="profiles", data_schema=vol.Schema(schema), errors=errors)
 
+    @staticmethod
+    def batteries():
+        return sel.EntitySelector(sel.EntitySelectorConfig(domain="sensor", multiple=True))
+
+    async def async_step_account(self, user_input=None):
+        uid = self._account
+        account = await self.hass.auth.async_get_user(uid)
+        d = self._draft
+        if (
+            not account
+            or not account.is_active
+            or account.system_generated
+            or account.is_owner
+            or uid == d["guest_user"]
+        ):
+            return self.async_abort(reason="account_unavailable")
+        errors = {}
+        if user_input is not None:
+            try:
+                return self.save(update_profile(self.config_entry.runtime_data, d, uid, user_input))
+            except Rejected as err:
+                errors["base"] = err.key
+        pref = d["profiles"].get(uid, {})
+        notify = [
+            {"label": k or "—", "value": k}
+            for k in [
+                "",
+                *sorted(
+                    n
+                    for n in self.hass.services.async_services().get("notify", {})
+                    if n.startswith("mobile_app_")
+                ),
+            ]
+        ]
+        schema = {}
+        for key, default, validator in (
+            ("enabled", member(d, uid), bool),
+            ("profile_name", "", vol.All(str, vol.Length(max=30))),
+            ("formal", self.current["formal"], bool),
+            ("honorific", "", vol.All(str, vol.Length(max=30))),
+            ("read", uid in d["profile_readers"], bool),
+            ("control", uid in d["profile_controllers"], bool),
+            ("timer", False, bool),
+            ("reminder", False, bool),
+            ("private_notify", "", select(notify)),
+        ):
+            schema[vol.Optional(key, default=pref.get(key, default))] = validator
+        for key in ("phones", "tablets"):
+            schema[vol.Optional(key, default=[p["entity"] for p in pref.get(key, ())])] = self.batteries()
+        return self.async_show_form(
+            step_id="account",
+            data_schema=vol.Schema(schema),
+            errors=errors,
+            description_placeholders={"account": account.name or account.id},
+        )
+
     async def async_step_model(self, user_input=None):
         d = self.current
         errors = {}
         if user_input is not None:
             try:
+                if user_input["cold"] and user_input["cold_timeout"] < user_input["warm_timeout"]:
+                    raise Rejected("budget_order")
+                clear = user_input.pop("clear_token")
+                if clear:
+                    user_input["local_token"] = ""
+                elif not user_input["local_token"]:
+                    user_input["local_token"] = d["local_token"]
                 if user_input["local_url"]:
                     base = local_base(user_input["local_url"])
                     if not user_input["local_model"]:
                         raise Rejected("model_missing")
+                    if (
+                        d["local_token"]
+                        and base != d["local_url"]
+                        and user_input["local_token"] == d["local_token"]
+                    ):
+                        raise Rejected("token_target")
                     user_input["local_url"] = base
                     if user_input.pop("test", False):
                         models = await Provider(lambda: async_get_clientsession(self.hass)).models(
@@ -374,9 +476,11 @@ class Options(config_entries.OptionsFlowWithReload):
                 {
                     **field(d, "local_url", URL),
                     **field(d, "local_model", SHORT),
-                    **field(d, "local_token", PASSWORD),
+                    vol.Optional("local_token", default=""): PASSWORD,
+                    vol.Optional("clear_token", default=False): bool,
+                    **field(d, "warm_timeout", num(15, 120)),
                     **field(d, "cold", bool),
-                    **field(d, "cold_timeout", num(15, 60)),
+                    **field(d, "cold_timeout", num(15, 180)),
                     **field(d, "cold_idle_minutes", num(1, 120)),
                     **field(d, "complex_model", SHORT),
                     **field(d, "local_context_limit", num(512, 131072)),
@@ -462,6 +566,9 @@ class Options(config_entries.OptionsFlowWithReload):
         d = self.current
         errors = {}
         if user_input is not None:
+            user_input["paid_token"] = (
+                "" if user_input.pop("clear_token") else user_input["paid_token"] or d["paid_token"]
+            )
             if user_input["paid_model"] and (
                 not user_input["paid_token"]
                 or any(
@@ -477,8 +584,9 @@ class Options(config_entries.OptionsFlowWithReload):
             step_id="paid",
             data_schema=vol.Schema(
                 {
+                    vol.Optional("clear_token", default=False): bool,
                     **field(d, "paid_model", SHORT),
-                    **field(d, "paid_token", PASSWORD),
+                    vol.Optional("paid_token", default=""): PASSWORD,
                     **field(d, "paid_input_price", price),
                     **field(d, "paid_output_price", price),
                     **field(d, "paid_budget", price),

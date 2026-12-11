@@ -123,7 +123,8 @@ async def test_manual_follow_isolation_and_revoke(installed):
     assert "Flurlicht" in reply
     await grant(rt, user.id, [eid], "revoke")
     await say(hass, entry, user.id, "Wieder aus", cid)
-    assert len(calls) == 5 and rt.provider.calls == 0
+    # The first lamp was already on at 35%. Only the still-off target needed dispatch.
+    assert calls[3:] == [("turn_on", second, user.id)] and rt.provider.calls == 0
     assert (
         await say(
             hass,

@@ -105,7 +105,16 @@ def read_grant(key, raw):
     blocked = raw.get("block_bulk", False)
     valid(type(blocked) is bool and (not blocked or level == 0))
     return Grant(
-        raw["identity"], level, shared, raw["role"], raw["fresh_minutes"], purpose, alias, room, proof, blocked
+        raw["identity"],
+        level,
+        shared,
+        raw["role"],
+        raw["fresh_minutes"],
+        purpose,
+        alias,
+        room,
+        proof,
+        blocked,
     )
 
 
@@ -127,7 +136,7 @@ def validate_job(key, j):
     destination = j.get("destination", "")
     valid(destination == "" or text(destination, 255, PHONE))
     scope = j.get("scope", "owner")
-    valid(scope in ("owner", "satellite"))
+    valid(scope in ("owner", "satellite", "personal"))
     if "local_interaction" in j:
         valid(scope == "satellite" and type(j["local_interaction"]) is bool)
     if "room_group" in j:
@@ -156,6 +165,15 @@ def validate_job(key, j):
         )
     else:
         valid(quiet_player == quiet_identity == "")
+    if scope == "personal":
+        valid(
+            not speaker
+            and not voice
+            and not j.get("voice")
+            and bool(j.get("destination"))
+            and j["status"] != "arrival"
+            and j.get("service_user") == j["owner"]
+        )
     if scope == "satellite":
         valid(
             bool(speaker)

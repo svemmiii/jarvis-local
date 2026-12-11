@@ -107,22 +107,23 @@ MATCHERS = {
 }
 VARIANTS = {
     "forecast": r"vorhersage|forecast|prognose|prediction",
-    "trend": r"ableitung|derivative|trend|aenderungsrate",
+    "trend": r"ableitung|derivative|trend|aenderungsrate|differenz|delta|difference|taupunkt|dew point|dewpoint|gefuehlt|feels like|heat index",
     "historical": r"historie|historisch|historical|yesterday|gestern|durchschnitt|average",
-    "setpoint": r"sollwert|solltemperatur|setpoint|target temp|zieltemperatur",
+    "setpoint": r"sollwert|solltemperatur|setpoint|target temp|zieltemperatur|(?:eco|komfort|comfort|soll|ziel) ?temperatur|preset",
     "assessment": r"status|bewertung|assessment|rating",
 }
 VARIANT = {k: re.compile(v) for k, v in VARIANTS.items()}
 TECHNICAL = re.compile(
-    r"\b(?:cpu|prozessor|processor|thermal|chip|geraetetemperatur|device temperature|akku|batterie|battery|vorlauf|kessel|heizung|heater)\b"
+    r"\b(?:cpu|gpu|gehaeuse|gehaeusetemperatur|chassis|prozessor|processor|thermal|chip|geraetetemperatur|device temperature|akku|batterie|battery|vorlauf|kessel|heizung|heater)\b"
 )
 OUTDOOR = re.compile(r"aussen|draussen|outside|outdoor|balkon|balcony|garten|garden")
 REMOTE = {
     "wohnmobil": ("wohnmobil", "motorhome", "camper"),
+    "elternhaus": ("elternhaus", "eltern", "parents home"),
     "ferienhaus": ("ferienhaus", "holiday home"),
     "buero": ("buero standort", "office site"),
 }
-HOME = re.compile(r"\b(?:wohnung|zuhause|zu hause|daheim|haus|home|house|apartment)\b")
+HOME = re.compile(r"\b(?:wohnung|zuhause|zu hause|daheim|bei mir|haus|home|house|apartment)\b")
 
 
 def term_roles(text):
@@ -211,14 +212,22 @@ class Meaning:
 
 
 def infer(domain, name, declared, unit, platform, state_class="", manual=""):
+    if domain == "climate":
+        return Meaning("temperature", "current", False, "ha")
     if domain not in {"sensor", "binary_sensor"}:
         return Meaning(manual or ("weather" if domain == "weather" else ""))
     if domain == "binary_sensor":
+        if re.search(
+            r"thermostat|heizkoerper|window open detected|fenster offen erkannt|fenstererkennung", name
+        ):
+            return Meaning(manual or declared, "assessment")
         return Meaning(
             manual or declared or next((r for r in term_roles(name) if r in BINARY), ""),
             source="ha" if declared else "name",
         )
     form = next((v for v, rx in VARIANT.items() if rx.search(name)), "current")
+    if form == "current" and re.search(r"wetter|weather|meteorolog", name):
+        form = "weather"
     if platform in {"derivative", "trend"}:
         form = "trend"
     if manual == "ventilation" or re.search(
@@ -250,7 +259,15 @@ def infer(domain, name, declared, unit, platform, state_class="", manual=""):
         and not MATCHERS["temperature"].search(name)
     ):
         conflict = True
-    if role == "temperature" and TECHNICAL.search(name):
+    if role == "humidity" and re.search(
+        r"absolute? (?:luft)?feucht|absolute humidity|bodenfeucht|soil moisture", name
+    ):
+        conflict = True
+    if (
+        role == "temperature"
+        and TECHNICAL.search(name)
+        and not re.search(r"thermostat|isttemperatur", name)
+    ):
         form = "equipment"
     if (
         form == "current"

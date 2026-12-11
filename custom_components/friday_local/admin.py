@@ -10,7 +10,7 @@ import probatio as vol
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
-from homeassistant.core import callback
+from homeassistant.core import Context, callback
 
 from .access import PURPOSES, edited_grant, identify
 from .const import DOMAIN, MAX_INDEX, PANEL, ROLES
@@ -19,6 +19,7 @@ from .metadata import display
 from .model import Rejected
 from .panel_tools import list_rows, ws_diagnosis, ws_mapping, ws_trace
 from .personality import STYLE_KEYS, style_preview
+from .profiles import member
 
 MODES = (
     "read",
@@ -81,18 +82,33 @@ def describe(rt, item, known=None):
     }
 
 
-@ws.websocket_command({vol.Required("type"): DOMAIN + "/list"})
+@ws.websocket_command({vol.Required("type"): DOMAIN + "/list", vol.Optional("profile"): str})
 @ws.require_admin
 @ws.async_response
 async def ws_list(hass, conn, msg):
     try:
         rt = active(hass)
-        actor = await identify(rt, conn.context(msg), None, None)
+        accounts = {
+            u.id: u.name or u.id
+            for u in await hass.auth.async_get_users()
+            if u.is_active
+            and not u.system_generated
+            and (u.id == rt.entry.data["owner"] or member(rt.settings, u.id))
+        }
+        selected = msg.get("profile")
+        if selected and selected not in accounts:
+            raise Rejected("denied")
+        actor = await identify(rt, Context(user_id=selected) if selected else conn.context(msg), None, None)
         rows = await list_rows(rt, describe, actor)
         conn.send_result(
             msg["id"],
             {
                 "items": rows,
+                "profiles": accounts,
+                "profile": actor.key,
+                "model_config": {
+                    k: rt.settings[k] for k in ("local_model", "cold", "cold_timeout", "warm_timeout")
+                },
                 "stats": {**rt.report(), **rights_summary(rt, rows)},
                 "trace_enabled": rt.settings["diagnostic_trace"],
                 "roles": ROLES,

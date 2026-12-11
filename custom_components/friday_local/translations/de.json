@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "FRIDAY Local einrichten",
-        "description": "Beginnen Sie ohne Modell für rein lokale Geräte- und Sensoranfragen. Das persönliche Profil gehört dem HA-Eigentümer. Geräte geben Sie anschließend in der Seitenleiste unter FRIDAY Local frei.",
+        "description": "Beginnen Sie ohne Modell für rein lokale Geräte- und Sensoranfragen. Zusätzliche persönliche HA-Konten richten Sie später unter „Profile, Sprachgeräte und Zustellung“ ein. Geräte geben Sie anschließend in der Seitenleiste unter FRIDAY Local frei.",
         "data": {
           "name": "Anzeigename",
           "language": "Antwortsprache (auto = Assist-Sprache)",
@@ -70,7 +70,7 @@
         "title": "FRIDAY Local konfigurieren",
         "menu_options": {
           "general": "Sprache und Gespräch",
-          "profiles": "Profil, Sprachgerät und Zustellung",
+          "profiles": "Profile, Sprachgeräte und Zustellung",
           "model": "Lokales Sprachmodell",
           "paid": "Optionale kostenpflichtige KI",
           "devices": "Sprachgeräte und Modellstart",
@@ -92,12 +92,13 @@
           "profile_name": "Name des Eigentümers (optional)",
           "preview": "Stil mit Beispieldaten vor dem Speichern anhören bzw. lesen",
           "diagnostic_trace": "Letzte 32 Anfragen ohne Inhalte im lokalen Diagnosepuffer erfassen",
-          "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)"
+          "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)",
+          "confirmation_seconds": "Schaltbestätigung in Sekunden (1–10)"
         }
       },
       "profiles": {
-        "title": "Profil, Sprachgerät und Zustellung",
-        "description": "Zusätzlich zum Satelliten ist ein aktives HA-Konto ohne Administratorrechte erforderlich. In den Entitätsfreigaben vergeben Sie weitere Rechte für dieses Gerät. Persönliche Fälligkeiten werden über das ausgewählte Mobilgerät zugestellt. Freigaben für weitere Konten gelten nur für gewöhnliche Entitäten und nur innerhalb ihrer HA-Rechte. Das Sprachgerätekonto bleibt getrennt.",
+        "title": "Profile, Sprachgeräte und Zustellung",
+        "description": "Für ein persönliches Profil das Konto auswählen und weitergehen. Lesen und Steuern gelten innerhalb der HA-Rechte. Gemeinsame Sprachgeräte und das Eigentümerkonto haben eigene Zustellwege.",
         "data": {
           "satellite": "Gemeinsames Sprachgerät",
           "guest_user": "Eingeschränktes HA-Benutzerkonto für den Satelliten",
@@ -113,33 +114,41 @@
           "quiet_player": "Lautsprecher desselben Sprachgeräts für leise Timerclips",
           "quiet_timer_level": "Vor Ort geprüfter leiser Timerclip (0 = aus; Signalamplitude in % der Referenz, kein garantierter Raumpegel)",
           "profile_readers": "Weitere persönliche HA-Konten mit Leserechten",
-          "profile_controllers": "Davon auch für manuelle Steuerung zulassen"
+          "profile_controllers": "Davon auch für manuelle Steuerung zulassen",
+          "edit_profile": "Persönliches Konto bearbeiten oder hinzufügen",
+          "owner_timer": "Davon Timer erlauben",
+          "owner_reminder": "Davon Erinnerungen erlauben",
+          "owner_phones": "Akkusensoren eigener Handys (Eigentümer)",
+          "owner_tablets": "Akkusensoren eigener Tablets (Eigentümer)"
         }
       },
       "model": {
         "title": "Lokales Sprachmodell",
-        "description": "Eine leere URL schaltet das lokale Modell ab. Der Verbindungstest ruft nur die Modellliste ab.",
+        "description": "Eine leere URL schaltet das lokale Modell ab. Der Verbindungstest ruft nur die Modellliste ab. Ein leeres Schlüsselfeld behält den gespeicherten Schlüssel.",
         "data": {
           "local_url": "Lokale Basis-URL mit privater IP-Adresse",
           "local_model": "Modell-ID",
           "local_token": "Optionaler API-Schlüssel",
-          "cold": "Bedarfsweise längere Frist für lokalen Modellstart zulassen",
+          "cold": "Automatischen Kaltstart unterstützen",
           "test": "Modellliste beim Speichern prüfen",
-          "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden",
+          "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden (15–180)",
           "cold_idle_minutes": "Inaktivitätsfrist für bedarfsbezogene Prüfung in Minuten",
           "complex_model": "Lokales Modell für ausdrücklich komplexe Fragen (leer = Standardmodell)",
-          "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token"
+          "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token",
+          "warm_timeout": "Normale lokale Gesamtfrist in Sekunden (15–120)",
+          "clear_token": "Gespeicherten Schlüssel löschen"
         }
       },
       "paid": {
         "title": "Optionale kostenpflichtige KI",
-        "description": "Nur für bestätigte Allgemeinwissensfragen im Eigentümer-Chat. Preise selbst eintragen und aktuell halten. Es erfolgt kein automatischer Testaufruf.",
+        "description": "Nur für bestätigte Allgemeinwissensfragen im Eigentümer-Chat. Preise selbst eintragen und aktuell halten. Es erfolgt kein automatischer Testaufruf. Ein leeres Schlüsselfeld behält den gespeicherten Schlüssel.",
         "data": {
           "paid_model": "OpenAI-Modell-ID (leer = aus)",
           "paid_token": "OpenAI-API-Schlüssel",
           "paid_input_price": "Obergrenze USD pro Million Eingabetoken",
           "paid_output_price": "Obergrenze USD pro Million Ausgabetoken",
-          "paid_budget": "Budget in USD pro bestätigter Frage"
+          "paid_budget": "Budget in USD pro bestätigter Frage",
+          "clear_token": "Gespeicherten Schlüssel löschen"
         }
       },
       "general_preview": {
@@ -175,6 +184,23 @@
           "source_weather": "Wetterquelle dieser Zone (leer löscht die Zuordnung)",
           "gps_tracker": "Eigener Standorttracker mit FRIDAY-Leserecht und GPS-Rolle"
         }
+      },
+      "account": {
+        "title": "Persönliches Konto",
+        "description": "HA-Konto {account}. Die Stilregler gelten global. Erst das aktivierte Profil erhält die hier gewählten Rechte. Benachrichtigungen gehen nur an das gewählte Handy. Akkusensoren benötigen zusätzlich eine Lesefreigabe. Deaktivieren löscht die persönlichen Einstellungen dieses Profils.",
+        "data": {
+          "enabled": "Profil aktiv",
+          "profile_name": "Anzeigename",
+          "formal": "Sie statt Du",
+          "honorific": "Anrede",
+          "read": "Lesen",
+          "control": "Manuell steuern",
+          "timer": "Timer",
+          "reminder": "Erinnerungen",
+          "private_notify": "Privates Handy",
+          "phones": "Akkusensoren eigener Handys",
+          "tablets": "Akkusensoren eigener Tablets"
+        }
       }
     },
     "error": {
@@ -199,7 +225,12 @@
       "wake_device_binding": "Wähle ein gebundenes Sprachgerät mit Gastkonto und einem festen Startskript.",
       "wake_rebind": "Für die geänderte Serveradresse das Startskript zunächst entfernen und speichern.",
       "profiles_invalid": "Steuerkonten müssen unter den Lesekonten ausgewählt sein. Maximal 16 persönliche Konten, getrennt vom Sprachgerätekonto.",
-      "stop_requires_start": "Zum Stoppen sind ein separates Startskript, Kaltstart und mindestens eine Minute Leerlauf erforderlich."
+      "stop_requires_start": "Zum Stoppen sind ein separates Startskript, Kaltstart und mindestens eine Minute Leerlauf erforderlich.",
+      "budget_order": "Die Kaltstartfrist muss mindestens so lang sein wie die normale Frist.",
+      "token_target": "Vor einem Serverwechsel bitte den neuen Schlüssel eintragen oder den alten ausdrücklich entfernen."
+    },
+    "abort": {
+      "account_unavailable": "Konto nicht verfügbar oder als gemeinsames Sprachkonto hinterlegt."
     }
   },
   "entity": {

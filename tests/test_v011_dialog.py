@@ -330,7 +330,7 @@ async def test_offline_identity_safety_and_model_status(installed):
         ("Weißt du, wie ich heiße?", "Sven"),
         ("Funktioniert deine KI gerade?", "offline"),
         ("Kannst du auf meine Geräte zugreifen?", "1 Entität"),
-        ("Welche Version bist du?", "0.1.2"),
+        ("Welche Version bist du?", "0.1.3"),
         ("Wie viele Entitäten kennst du?", "1 Entität"),
         ("Hay", "Guten Tag"),
         ("Danke für deine Hilfe", "Sehr gern"),

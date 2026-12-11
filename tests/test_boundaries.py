@@ -78,5 +78,6 @@ async def test_undelayed_write_is_never_retried(installed):
     hass.services.async_register("light", "turn_on", device)
     reply, cid = await say(hass, entry, user.id, "Schalte das Flurlicht ein")
     assert "noch nicht bestätigt" in reply
-    assert "Welches" in (await say(hass, entry, user.id, "Wieder aus", cid))[0]
+    followup, _ = await say(hass, entry, user.id, "Wieder aus", cid)
+    assert "Flurlicht" in followup and "ausschalten" in followup and "?" in followup
     assert calls == [lamp] and rt.provider.calls == 0

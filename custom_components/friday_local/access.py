@@ -10,6 +10,7 @@ from .bindings import satellites
 from .intents import search_items
 from .metadata import BINARY, NUMERIC, supports_sensor_role
 from .model import Grant, Item, Rejected
+from .profiles import member
 
 PURPOSES = {
     "light": ("lighting",),
@@ -107,7 +108,7 @@ async def identify(rt, context: Context, device_id: str | None, satellite_id: st
         return Actor("guest:" + key, (), False, False, context, "sat:" + key)
     if user and user.id == rt.entry.data["owner"] and user.is_owner and not user.system_generated:
         return Actor(user.id, (user,), True, False, context, "assist:" + (device_id or "text"))
-    if user and profile_level(rt.settings, user.id):
+    if user and member(rt.settings, user.id):
         return Actor(
             user.id, (user,), False, False, context, "assist:" + (device_id or "text"), personal=True
         )
@@ -131,7 +132,7 @@ async def check_actor(rt, actor):
             raise Rejected("denied")
     if actor.owner and (not actor.users[0].is_owner or actor.key != rt.entry.data["owner"]):
         raise Rejected("denied")
-    if actor.personal and not profile_level(rt.settings, actor.key):
+    if actor.personal and not member(rt.settings, actor.key):
         raise Rejected("denied")
     if actor.shared:
         satellite = actor.key.removeprefix("sat:")

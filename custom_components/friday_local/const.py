@@ -5,7 +5,7 @@ from homeassistant.components.sensor import DEVICE_CLASS_UNITS
 
 DOMAIN = "friday_local"
 PANEL = "friday-local"
-VERSION = "0.1.2"
+VERSION = "0.1.3"
 MAX_INDEX = 10_000
 MAX_GROUP = 24
 MAX_SESSIONS = 32
@@ -85,7 +85,14 @@ DEFAULTS = {
     "paid_output_price": 0.0,
     "paid_budget": 0.0,
     "cold": False,
-    "cold_timeout": 45,
+    "warm_timeout": 30,
+    "cold_timeout": 60,
+    "profiles": {},
+    "owner_timer": True,
+    "owner_reminder": True,
+    "owner_phones": [],
+    "owner_tablets": [],
+    "confirmation_seconds": 3,
     "cold_idle_minutes": 5,
     "complex_model": "",
     "local_context_limit": 8192,

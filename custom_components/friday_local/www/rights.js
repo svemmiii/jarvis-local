@@ -84,8 +84,11 @@ class FridayRights extends HTMLElement {
   }
   async refresh() {
     const id = ++this.loadId;
-    const data = await this.call("list");
+    const data = await this.call("list",this.profile ? {profile:this.profile} : {});
     if (this.loadId !== id) return;
+    this.profiles=data.profiles;
+    this.profile=data.profiles?.[data.profile] ? data.profile : null;
+    this.modelConfig=data.model_config;
     this.rows = data.items;
     this.stats = data.stats;
     this.styleDefaults = data.style;
@@ -100,6 +103,16 @@ class FridayRights extends HTMLElement {
     const main = element("main");
     this.shadowRoot.replaceChildren(element("style", css), main);
     main.append(element("h1", t.title));
+    if (this.profiles && Object.keys(this.profiles).length) {
+      const field=element("label",t.view_profile+" ");
+      const picker=element("select");
+      for (const [id,label] of Object.entries(this.profiles)) picker.add(new Option(label,id,false,id===this.profile));
+      picker.onchange=()=>{this.profile=picker.value;this.selected.clear();this.refresh().catch(()=>{this.profile=null;this.refresh()});};
+      field.append(picker);
+      main.append(field,element("p",t.selection_note));
+    }
+    const model=this.modelConfig;
+    if (model) main.append(element("p",[model.local_model||t.model_off, t.warm_limit+" "+model.warm_timeout+" s", t.cold_limit+" "+model.cold_timeout+" s ("+(model.cold?t.enabled_label:t.disabled_label)+")"].join(" · ")));
     if (this.stats.effective_read !== undefined) {
       main.append(element("p", ["devices","indexed","saved_read","effective_read","effective_control","protected","invalid_grants","ha_limited"].map(k => t["stat_"+k]+" "+this.stats[k]).join(" · ")));
     }
@@ -267,7 +280,7 @@ class FridayRights extends HTMLElement {
     const draw = () => {
       trace.textContent = (this.stats.diagnostic_trace || []).map(x =>
         [x.sequence, t["decision_"+x.intent] || x.intent, x.metric ? (t["topic_"+x.metric] || this.roleName(x.metric)) : "", t["scope_"+x.scope] || x.scope, x.candidates == null ? "" : x.candidates+" "+t.sources, t["result_"+x.result] || x.result, x.duration_ms+" ms", x.model_calls+" "+t.calls,
-          x.profile && t["profile_"+x.profile],x.channel && t["channel_"+x.channel],
+          x.utc,x.request_id,x.error_phase && (t["stage_"+x.error_phase]||x.error_phase),x.profile && t["profile_"+x.profile],x.channel && t["channel_"+x.channel],
           x.history_pairs == null ? "" : x.history_pairs+" "+t.pairs,
           x.effective_read == null ? "" : (x.effective_read+"/"+x.stored_read+" "+t.effective_right),
           x.classifier_confidence == null ? "" : Math.round(x.classifier_confidence*100)+" %",
@@ -275,13 +288,18 @@ class FridayRights extends HTMLElement {
           x.timeout_kind ? (t.timeout_limit+" "+(t["stage_"+x.timeout_kind] || t["timeout_"+x.timeout_kind] || x.timeout_kind)+" "+(x.phase_limit_s ?? "")+" s") : "",
           x.generation_budget_s == null ? "" : t.generation_budget+" "+x.generation_budget_s+" s",
           x.local_ms == null ? "" : t.local_processing+" "+x.local_ms+" ms",
+          x.timer == null ? "" : [t.timer_access+" "+(x.timer?"✓":"–"),t.reminder_access+" "+(x.reminder?"✓":"–"),t.delivery_access+" "+(x.timer_delivery?"✓":"–")+"/"+(x.reminder_delivery?"✓":"–")].join(" · "),
+          x.prompt_tokens == null ? "" : t.reported_tokens+" "+x.prompt_tokens+"/"+x.completion_tokens,
+          x.target_count == null ? "" : t.dispatch_status+" "+x.confirmed+"/"+x.unconfirmed+"/"+x.failed,
           x.input_estimate == null ? "" : t.token_estimate+" "+x.input_estimate,
           x.excluded && Object.entries(x.excluded).map(([reason,n]) => (t["exclude_"+reason] || reason)+" "+n).join(", "),
           (x.stages || []).map(stage => t["stage_" + stage] || stage).join(" → "),
           x.transport_error && (t["transport_"+x.transport_error] || x.transport_error),
           x.http_status == null ? "" : "HTTP "+x.http_status,
-          x.provider_error || "",x.error || "",x.api_ms ? "API "+x.api_ms+" ms" : "",
-          x.prompt_tokens == null ? "" : x.prompt_tokens+" / "+x.completion_tokens+" Token"].filter(v=>v!=="").join(" · ")
+          x.provider_error || "",t["error_"+x.error]||x.error||"",x.api_ms ? "API "+x.api_ms+" ms" : "",
+          x.cold==null ? "" : t.warm_limit+" "+x.warm_timeout+" s / "+t.cold_limit+" "+x.cold_timeout+" s ("+(x.cold?t.enabled_label:t.disabled_label)+")",
+          x.status_source && t["status_"+x.status_source],x.dispatch_ms==null?"":t.dispatch_time+" "+x.dispatch_ms+" ms"
+        ].filter(v=>v != null && v!=="").join(" · ")
       ).join("\n") || t.empty_trace;
     };
     const update = async () => {

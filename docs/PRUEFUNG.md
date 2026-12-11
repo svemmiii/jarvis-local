@@ -7,7 +7,7 @@ Eine temporäre HA-Konfiguration dient als Testwohnung. Der Testbenutzer, seine 
 ```bash
 python3.14 -m venv .venv
 source .venv/bin/activate
-python -m pip install 'homeassistant==2026.11.0' -r tools/test-requirements.txt
+python -m pip install 'homeassistant==2026.12.2' -r tools/test-requirements.txt
 python tools/test_requirements.py > /tmp/friday-test-deps.txt
 python -m pip install -r /tmp/friday-test-deps.txt
 python -m ruff check .
@@ -17,7 +17,7 @@ python -m coverage report --fail-under=100 --include="*/friday_local/access.py,*
 python -m pytest -qs -p no:cov tests/test_responsiveness.py
 ```
 
-Der Workflow prüft zusätzlich Core 2026.12.1 und den Beta-Kompatibilitätsstand 2026.12.0b7. Ruff prüft den Python-Code, Mypy vorerst den Typvertrag des Datenmodells. Die Coverage-Ausgabe weist fehlende Zweige aus. Die CI verlangt mindestens 90 % kombinierte Abdeckung und 100 % für access.py, admin.py sowie config_flow.py. Die Abdeckung weiterer Module und die hardwarebezogenen Abnahmekriterien stehen im Testbericht. Die Matrix bei neuen HA-Versionen einschließlich verfügbarer Vorabversion aktualisieren.
+Für die zweite Umgebung dieselben Schritte mit Core 2026.11.3 wiederholen. Die CI verwendet diese beiden Versionen. Ruff prüft den Python-Code, Mypy vorerst den Typvertrag des Datenmodells. Die Coverage-Ausgabe weist fehlende Zweige aus. Die CI verlangt mindestens 90 % kombinierte Abdeckung und 100 % für access.py, admin.py sowie config_flow.py. Die Abdeckung weiterer Module und die hardwarebezogenen Abnahmekriterien stehen im Testbericht. Die Matrix bei neuen HA-Versionen einschließlich verfügbarer Vorabversion aktualisieren.
 
 Hassfest läuft bei jedem Workflow-Durchlauf. Die HACS-Prüfung läuft bei öffentlichen Repositories. Der lokale Hassfest-Lauf dieser Version ist im Testbericht dokumentiert. Die Marketplace-Prüfung benötigt die endgültigen GitHub-Metadaten einschließlich Beschreibung, Themen und Release gemäß den aktuellen Katalogregeln. Der Secret-Scan durchsucht die eingecheckte Historie. Dependency Review untersucht Abhängigkeitsänderungen in Pull Requests und benötigt den GitHub-Dependency-Graph. Der Teststand eines ZIPs und der Lauf eines auf GitHub veröffentlichten Workflows werden im Testbericht getrennt ausgewiesen.
 
@@ -90,6 +90,18 @@ FRIDAY_LATENCY_AA=1 FRIDAY_LATENCY_DETAIL=1 python -m pytest -qs -p no:cov tests
 
 `baseline_control` führt alle vier Messphasen mit entladenem FRIDAY aus. Die JSON-Ausgabe schlüsselt für verspätete Automationsaktionen die Zeit bis zur tatsächlichen Ereignisauslösung (`before_emit_ms`) und die Zeit von dort bis zur Aktion (`after_emit_ms`) auf. Zusätzlich erscheinen zeitlich überlappende Callbacks, Wartezeiten des Betriebssystems über die angeforderte Dauer hinaus und Garbage-Collection-Pausen. Mit `FRIDAY_LATENCY_DETAIL=1` werden auch Aufrufe der HA-Zustandsverwaltung sowie der Rechte- und Profilaktualisierung zeitlich erfasst. Verschachtelte Zeiten überlappen sich. Für die Aufzeichnung allein auf Callback-Ebene genügt `FRIDAY_LATENCY_TRACE=1`. Die Zusatzmessung ist auf den Testprozess begrenzt. Beim Referenzvergleich auf dem Pi auch HA-Version, aktive Integrationen, parallele Last und die Messwerte ohne FRIDAY mitprotokollieren. Tritt die Verzögerung dort wieder auf, kann der HA-Profiler während eines eigenen kurzen Durchlaufs ein Zeitprofil erstellen. [HA-Profiler](https://www.home-assistant.io/integrations/profiler/)
 
+
+## Zusatzprüfungen für v0.1.3
+
+Die normale Suite enthält die neuen HTTP-, Profil-, Messwert- und Gesprächsfälle. Für eine Einzelprüfung in der Testumgebung den folgenden Ausschnitt ausführen. Für die Migration wird zusätzlich ein separat entpackter Originalstand v0.1.2 benötigt. Die Testskripte verwenden temporäre Testdaten.
+
+```bash
+python -m pytest -qs tests/test_v013_*.py tests/test_websocket.py
+python tools/test_migration_ha.py --base /pfad/zur/entpackten-v0.1.2
+python -m pytest -qs -p no:cov tests/test_v011_scale.py tests/test_benchmark.py tests/test_v013_measurements.py::test_two_profiles_411_reads tests/test_responsiveness.py
+```
+
+[Ergebnisse, Reproduktionswege und offene Geräteabnahme](TESTBERICHT-v0.1.3.md)
 
 ## Reproduzierbare Zusatzprüfungen für v0.1.2
 

@@ -189,6 +189,7 @@ async def test_room_followup_needs_explicit_intent(installed, suffix):
     hass.services.async_register("light", "turn_off", device)
 
     async def ask(cid=None):
+        hass.states.async_set(first, "on")  # Each case must require a new dispatch.
         _, cid = await say(hass, entry, owner.id, "Schalte das Licht im Wohnzimmer aus.", cid)
         prompt, _ = await say(hass, entry, owner.id, "Und die Küche" + suffix, cid)
         assert "Küche" in prompt and "Zustand" in prompt and "ausschalten" in prompt
@@ -231,6 +232,7 @@ async def test_room_prompt_language_expiry_and_cancel(installed, lang, formal, l
 
     hass.services.async_register("light", "turn_on", device)
     for answer in ("No", "Switch it on too"):
+        hass.states.async_set(ids[1], "off")
         _, cid = await say(hass, entry, owner.id, "Switch on the light in the Hall")
         prompt, _ = await say(hass, entry, owner.id, "And the Kitchen?", cid)
         assert prompt.startswith(lead)
@@ -254,8 +256,8 @@ async def test_concurrent_target_change_requires_a_new_request(installed, monkey
     matched, resume = asyncio.Event(), asyncio.Event()
     resolve = router.target_matches
 
-    async def hold(target, items):
-        hits = await resolve(target, items)
+    async def hold(target, items, grants):
+        hits = await resolve(target, items, grants)
         matched.set()
         await resume.wait()
         return hits

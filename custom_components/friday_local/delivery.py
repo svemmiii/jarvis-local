@@ -16,10 +16,12 @@ from homeassistant.helpers import entity_registry as er
 from .bindings import bound as bound_item
 from .bindings import satellites
 from .model import Rejected
+from .profiles import enabled, owner_enabled, personal
 
 
-def private_target(rt):
-    target = rt.settings.get("private_notify", "")
+def private_target(rt, uid=None):
+    settings = personal(rt.settings, uid) if uid else rt.settings
+    target = settings.get("private_notify", "")
     return (
         target
         if re.fullmatch(r"mobile_app_[a-z0-9_]+", target) and rt.hass.services.has_service("notify", target)
@@ -121,9 +123,29 @@ def _output_idle(rt, user, sid=None):
 
 
 def authorized_scope(rt, actor, kind):
+    if actor.personal:
+        if (
+            not actor.users
+            or not actor.users[0].is_active
+            or actor.users[0].id != actor.key
+            or actor.users[0].system_generated
+        ):
+            raise Rejected("job_revoked")
+        if enabled(rt.settings, actor.key, kind):
+            return "personal"
+        pref = personal(rt.settings, actor.key)
+        raise Rejected("job_revoked" if pref.get(kind + "_revoked") else "job_" + kind + "_disabled")
+    if not actor.users:
+        uid = actor.context.user_id
+        if uid and (
+            personal(rt.settings, uid).get("revoked")
+            or any(job["owner"] == uid for job in rt.db.jobs.values())
+        ):
+            raise Rejected("job_revoked")
+        raise Rejected("job_unidentified")
     if (
         actor.owner
-        and rt.settings["jobs"]
+        and owner_enabled(rt.settings, kind)
         and actor.users
         and actor.users[0].is_owner
         and actor.users[0].id == actor.key == rt.entry.data["owner"]
@@ -146,7 +168,26 @@ def authorized_scope(rt, actor, kind):
         and _speaker(rt, sat)
     ):
         return "satellite"
+    if actor.owner:
+        raise Rejected("job_" + kind + "_disabled")
     raise Rejected("jobs_disabled")
+
+
+def job_rights(rt, actor):
+    result = {}
+    for kind in ("timer", "reminder"):
+        try:
+            scope = authorized_scope(rt, actor, kind)
+        except Rejected:
+            result[kind] = result[kind + "_delivery"] = False
+        else:
+            result[kind] = True
+            try:
+                destinations(rt, actor, scope, kind)
+                result[kind + "_delivery"] = True
+            except Rejected:
+                result[kind + "_delivery"] = False
+    return result
 
 
 def room_group(rt):
@@ -158,6 +199,11 @@ def room_group(rt):
 
 
 def destinations(rt, actor, scope, kind):
+    if scope == "personal":
+        phone = private_target(rt, actor.key)
+        if not phone:
+            raise Rejected("job_no_destination")
+        return {"scope": scope, "service_user": actor.key, "destination": phone}
     item = _speaker(rt, actor.key.removeprefix("sat:") if scope == "satellite" else None)
     if item and not all(_subject_ok(u, item.entity_id) for u in actor.users):
         item = None
@@ -196,6 +242,7 @@ def destinations(rt, actor, scope, kind):
 async def deliver(rt, key, job):
     """Only fall back before dispatch; even a timeout can follow successful playback."""
     shared = job.get("scope") == "satellite"
+    private = job.get("scope") == "personal"
     user = await rt.hass.auth.async_get_user(job.get("service_user", job["owner"]))
     if rt.closed or not user or not user.is_active:
         return "undelivered"
@@ -209,8 +256,16 @@ async def deliver(rt, key, job):
             and job["owner"] == "sat:" + job.get("speaker", "")
         ):
             return "undelivered"
+    elif private:
+        if (
+            user.system_generated
+            or user.id != job["owner"]
+            or user.id == rt.entry.data["owner"]
+            or not enabled(rt.settings, user.id, job["kind"])
+        ):
+            return "undelivered"
     elif (
-        not rt.settings.get("jobs")
+        not owner_enabled(rt.settings, job["kind"])
         or not user.is_owner
         or job["owner"] != rt.entry.data["owner"]
         or user.id != job["owner"]
@@ -228,11 +283,12 @@ async def deliver(rt, key, job):
         return "undelivered"
     allowed_audio = bool(
         bound
+        and not private
         and job.get("voice", False)
         and rt.settings.get("voice_delivery")
         and (job["kind"] == "timer" or (rt.settings.get("private_voice") and job.get("private_voice")))
     )
-    phone = private_target(rt)
+    phone = private_target(rt, user.id) if private else private_target(rt)
     if not phone or phone != job.get("destination"):
         phone = None
     msg = rt.messages(job["language"])

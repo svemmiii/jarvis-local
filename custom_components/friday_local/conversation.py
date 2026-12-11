@@ -81,7 +81,7 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
             with chat_turn(
                 chat_log, user_input.text, self.entry.entry_id, self.entity_id, self.history_epoch
             ) as turn:
-                if self.rt.settings["cold"] and chat_log.delta_listener:
+                if chat_log.delta_listener:
                     return await self._cold_reply(user_input, chat_log, turn)
                 text, ask = await self.rt.handle(user_input, cid)
         finally:
@@ -97,7 +97,6 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
         """One native HA stream can carry a startup notice and the verified answer."""
         cid = chat_log.conversation_id
         turn.progress = asyncio.Event()
-        notice = self.rt.messages(user_input.language).say("cold_notice") + " "
         worker = asyncio.create_task(self.rt.handle(user_input, cid))
         signal = asyncio.create_task(turn.progress.wait())
         try:
@@ -108,6 +107,7 @@ class FridayAgent(conversation.ConversationEntity, conversation.AbstractConversa
                     conversation.AssistantContent(agent_id=self.entity_id, content=text, native=turn.mark)
                 )
             else:
+                notice = self.rt.messages(user_input.language).say(turn.progress_key) + " "
 
                 async def deltas():
                     yield {"role": "assistant"}

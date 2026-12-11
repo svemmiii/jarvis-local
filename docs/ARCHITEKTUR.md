@@ -6,7 +6,7 @@ Der Config Entry hält eine Runtime mit Metadatenindex, Rechteverwaltung, getren
 | --- | --- |
 | `conversation.py`, `runtime.py`, `context.py` | Native ConversationEntity und ChatLog, Sprache, Identität, Isolation nach Kanal und Sitzung, Abbruch, Fristen, begrenzte Wiederholungserkennung. |
 | `catalog.py`, `model.py` | Registry-Metadaten, Anzeigenamen, Geräte, Bereiche und Klassen. Registry-Änderungen lösen zusammengefasste Aktualisierungen aus. |
-| `access.py`, `admin.py`, `www/` | Aktuelle HA-Rechte, getrennte Eigentümer-/Satellitenfreigaben, serverseitig gebundene Änderungsvorschau und administratives Panel. |
+| `access.py`, `profiles.py`, `admin.py`, `www/` | Aktuelle HA-Rechte, getrennte Eigentümer-, Konto- und Satellitenfreigaben, serverseitig gebundene Änderungsvorschau und administratives Panel. |
 | `intents.py`, `router.py`, `actions.py` | DE/EN-Satzauflösung, Rückfragen, Wiederaufnahme exakter Ziele, Zustandsprüfung nach explizitem Geräteauftrag. |
 | `readings.py`, `presence.py` | Aktuelle Messwerte, Einheiten, Vergleich, Wetter, quellengebundene Anwesenheits- und Ruhebewertung. |
 | `bindings.py`, `tts.py` | An die Registry gebundene Geräte, Ortsquellen und Startskripte. Optionale lokale Sprachausgabe mit begrenzten PCM-Daten pro Antwort und pro Ruhepegel getrenntem HA-Cache. |

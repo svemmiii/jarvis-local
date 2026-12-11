@@ -37,6 +37,10 @@ def general_followup(raw: str) -> bool:
     text = words(raw)
     return bool(
         FOLLOW.search(text)
+        or re.fullmatch(
+            r"(?:und )?(?:erklaer\w*|erlaeuter\w*|beschreib\w*) (?:mir )?(?:das|dies|es)(?: (?:noch |etwas )?(?:genauer|ausfuehrlicher|naeher|im detail))?",
+            text,
+        )
         or re.search(
             r"^(?:(?:in|aus|auf|an|mit|zu) welch\w* .{0,55}\b(?:er|sie|es|dieser|diese|dieses)\b"
             r"|wie (?:viel |weit )?\w+ (?:ist|war) (?:dieser|diese|dieses|er|sie|es)\b"
@@ -60,6 +64,7 @@ class Mark:
     pair: bytes
     chain: str
     prefix: str = ""
+    unresolved: bool = False
 
 
 @dataclass(slots=True)
@@ -71,6 +76,8 @@ class Turn:
     agent_id: str
     epoch: str
     mark: Mark | None = None
+    creative_hint: tuple = ()
+    progress_key: str = "answer_notice"
     progress_handle: object = None
     progress: object = None
 
@@ -211,7 +218,17 @@ def shared_answer(answer):
 
 
 async def local_general_answer(
-    rt, actor, msg, sess, raw, *, previous_general, peer_pair=(), creative=False, detailed=False
+    rt,
+    actor,
+    msg,
+    sess,
+    raw,
+    *,
+    previous_general,
+    peer_pair=(),
+    creative=False,
+    detailed=False,
+    continuation=False,
 ):
     """Authenticate the actor, eligible subject and exact native HA conversation pair."""
     turn = CURRENT.get()
@@ -225,7 +242,7 @@ async def local_general_answer(
     if PERSONAL.search(raw):
         scope = None
     pairs, chain = turn.previous(scope) if turn and scope and previous_general else ([], "")
-    follow = general_followup(raw) or actor.shared and shared_followup(raw)
+    follow = not creative and (general_followup(raw) or actor.shared and shared_followup(raw))
     if follow and not pairs and peer_pair and actor.owner and scope:
         pairs = [peer_pair]
     if follow and not pairs:
@@ -245,17 +262,37 @@ async def local_general_answer(
         )
         if not (same_topic or same_dimension):
             pairs, chain = [], ""
-    trace_data.record(context="conversation" if pairs else "new")
-    settings = rt.settings
-    if not actor.owner and settings.get("honorific"):
-        settings = {**settings, "honorific": ""}
+    unresolved = bool(
+        pairs
+        and turn
+        and turn.position
+        and getattr(getattr(turn.log.content[turn.position - 1], "native", None), "unresolved", False)
+    )
+    trace_data.record(context="conversation" if pairs else "new", open_question=unresolved)
+    settings = {**getattr(msg, "settings", rt.settings), "honorific": ""}
+    if unresolved:
+        settings["clarify_topic"] = True
+    if creative:
+        settings["creative_task"] = True
+    if continuation:
+        settings["continuation"] = True
+    if continuation and not pairs:
+        raise Rejected("general_topic")
     complexity = complex_question(raw) or detailed
     if not complexity and (creative or settings.get("length", 40) >= 70):
         complexity = 192 if actor.shared else 256
     answer, ask = await rt.provider.answer(settings, raw, msg.lang, history=pairs, complexity=complexity)
+    if creative and any(words(answer) == words(prior) for _, prior in pairs):
+        raise Rejected("repeated_creative")
+    trace_data.record(model_result="clarify" if ask else "answer")
     sess.kind = "general"
     if turn and scope and not PERSONAL.search(answer) and (not actor.shared or shared_answer(answer)):
-        turn.mark = Mark(scope, digest(turn.user, answer), chain or uuid4().hex)
-        if actor.owner and rt.settings.get("handoff") and len(raw.encode()) + len(answer.encode()) <= 3072:
+        turn.mark = Mark(scope, digest(turn.user, answer), chain or uuid4().hex, unresolved=ask)
+        if (
+            not ask
+            and actor.owner
+            and rt.settings.get("handoff")
+            and len(raw.encode()) + len(answer.encode()) <= 3072
+        ):
             sess.pair = (raw, answer)
     return answer, ask

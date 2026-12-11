@@ -1,4 +1,19 @@
-# Bestehende Installation auf FRIDAY Local v0.1.2 umstellen
+# Update auf FRIDAY Local v0.1.3
+
+## Bestehendes FRIDAY Local v0.1.2
+
+1. Vollständiges HA-Backup einschließlich Konfiguration, `.storage` und bisherigem Code erstellen und geschützt aufbewahren. Einen Zeitpunkt außerhalb anstehender Fälligkeiten wählen. Vorher Eintrags-ID, wirksame Rechte und Restzeiten lokal prüfen.
+2. HA anhalten. Nur den Codeordner `custom_components/friday_local` aus der ZIP an dieselbe Stelle kopieren, den bisherigen Code dabei vollständig ersetzen. Den bestehenden HA-Eintrag, seine Optionen, die Registry und den privaten Speicher erhalten. **Kein Migrationsskript ausführen.**
+3. HA starten. Im bisherigen Eintrag Version, Modell-ID, Profile und eine bekannte Sperre prüfen. Den Agenten in der bisherigen Assist-Pipeline weiterverwenden. Vorhandene Timer und die Zustellbelege kontrollieren. Für persönliche Konten die neuen Rechte bei Bedarf einzeln vergeben. [Schritte](INSTALLATION.md)
+4. Die normale lokale Frist beginnt bei 30 Sekunden. Wurde z. B. 45 Sekunden für den Kaltstart gespeichert, bleibt dieser Wert mit dem gespeicherten Schalter erhalten. Bei einem kürzeren Altwert prüft der Dialog beim Speichern die Reihenfolge. Die Werte bewusst aufeinander abstimmen.
+
+Config Entry und eigener Speicher bleiben auf Version 1. Vorgaben, Eintragsdaten und zuletzt gespeicherte Optionen werden in dieser Reihenfolge zusammengeführt. Fehlende neue Optionen werden beim Lesen ergänzt. Ein erneuter Start wiederholt keine Datenübertragung. Bestehende Aufgaben behalten ihre Zugehörigkeit. Persönliche Aufgaben tragen eine zusätzliche Kontobindung. Eine unklare Zuordnung wird gesperrt. In diesem Fall vor Änderungen das ursprüngliche HA-Konto, die Freigabe und das private Ziel prüfen und die Sicherung bereithalten.
+
+**Rückkehr zu v0.1.2** – HA anhalten und den konsistenten Stand von Code und Daten aus der Sicherung wiederherstellen. Der alte Code kennt die neuen persönlichen Aufgaben nicht. Änderungen seit der Sicherung gehen beim Rückspielen verloren. Vor Wiederaufnahme der Zustellung abgelaufene Aufgaben und bereits zugestellte Meldungen abgleichen, damit alte Fälligkeiten nicht erneut gemeldet werden. Keine verschiedenen Speicherstände zusammenkopieren.
+
+## Ältere Installation mit JARVIS Local v0.1.0 oder v0.1.1
+
+Die folgenden Schritte gelten ausschließlich für den früheren Domainwechsel. Bei neu angelegten persönlichen Aufgaben ist eine Rückkehr über alte Werkzeuge ungeeignet. Den dazugehörigen Sicherungsstand verwenden.
 
 Home Assistant führt `jarvis_local` und `friday_local` als unterschiedliche Integrationen. Das mitgelieferte Werkzeug übernimmt den vorhandenen Einrichtungseintrag einschließlich seiner ID. Die KI-Zugangsdaten, Profil- und Spracheinstellungen stehen in diesem Eintrag. Der private Speicher enthält unter anderem Freigaben, Korrekturen, Timer, Erinnerungen und Anwesenheit. Die Migration bearbeitet Dateien bei angehaltenem Home Assistant. Sie erfordert Python 3.9 oder neuer auf dem Rechner mit dem HA-Konfigurationsverzeichnis.
 

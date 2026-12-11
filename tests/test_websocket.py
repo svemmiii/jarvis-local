@@ -4,6 +4,7 @@ import asyncio
 
 import aiohttp
 import pytest
+from homeassistant.helpers import entity_registry as er
 from test_household import create
 
 
@@ -11,6 +12,10 @@ from test_household import create
 async def test_live_permission_console(installed):
     hass, entry, owner = installed
     guest = await hass.auth.async_create_user("Fixture non-admin")
+    entry.runtime_data.settings.update(
+        profile_readers=[guest.id], profiles={guest.id: {"profile_name": "Nova"}}, diagnostic_trace=True
+    )
+    agent = er.async_get(hass).async_get_entity_id("conversation", "friday_local", entry.entry_id)
     await hass.async_start()
     light = create(hass, "light", "panel_fixture", "Panel fixture")
     await entry.runtime_data.catalog.rebuild()
@@ -34,6 +39,25 @@ async def test_live_permission_console(installed):
                         {"id": 2, "type": "friday_local/preview", "mode": "read", "scope": "all"}
                     )
                     assert not (await ws.receive_json())["success"]
+                    for seq, question, expected in (
+                        (3, "Wie heiße ich?", "Nova"),
+                        (4, "Wie viel sind 12,5 × 3,2?", "40"),
+                        (5, "Wie viel sind 1500 W in kW?", "1,5"),
+                    ):
+                        await ws.send_json(
+                            {
+                                "id": seq,
+                                "type": "conversation/process",
+                                "agent_id": agent,
+                                "text": question,
+                                "language": "de",
+                            }
+                        )
+                        reply = await ws.receive_json()
+                        assert reply["success"], reply
+                        assert expected in reply["result"]["response"]["speech"]["plain"]["speech"], reply
+                        info = entry.runtime_data.traces[-1][1]
+                        assert info["profile"] == "personal" and info["model_calls"] == 0
                     continue
                 assert listing["success"] and any(row["id"] == light for row in listing["result"]["items"])
                 await ws.send_json(
@@ -96,7 +120,13 @@ async def test_live_permission_console(installed):
                     await ws.send_json(request)
                     response = await ws.receive_json()
                     assert not response["success"] and response["error"]["code"] == code
+                await ws.send_json({"id": 10, "type": "friday_local/list", "profile": guest.id})
+                per = await ws.receive_json()
+                assert per["success"] and per["result"]["profile"] == guest.id
+                assert per["result"]["stats"]["saved_read"] == 1
+                await ws.send_json({"id": 11, "type": "friday_local/list", "profile": "unknown"})
+                assert not (await ws.receive_json())["success"]
                 assert await hass.config_entries.async_unload(entry.entry_id)
-                await ws.send_json({"id": 9, "type": "friday_local/list"})
+                await ws.send_json({"id": 12, "type": "friday_local/list"})
                 response = await ws.receive_json()
                 assert not response["success"] and response["error"]["code"] == "offline"

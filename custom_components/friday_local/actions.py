@@ -7,6 +7,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
+from . import trace_data
 from .access import check_actor, require
 from .const import MAX_GROUP
 from .model import Rejected
@@ -52,6 +53,10 @@ async def switch(rt, actor, items, action, pct):
     for item in items:
         ready(item)
     changed = asyncio.Event()
+    started = asyncio.get_running_loop().time()
+    already = set()
+    limit = rt.settings.get("confirmation_seconds", 3)
+    trace_data.record(stage="dispatch", target_count=len(items), confirmation_limit_s=limit)
     errors = set()
     sent = set()
 
@@ -64,7 +69,7 @@ async def switch(rt, actor, items, action, pct):
     def matches():
         result = set()
         for item in items:
-            if item.entity_id in sent:
+            if item.entity_id in sent or item.entity_id in already:
                 require(rt, actor, item, 2)
                 if confirmed(rt.hass.states.get(item.entity_id), action, pct):
                     result.add(item.entity_id)
@@ -73,7 +78,7 @@ async def switch(rt, actor, items, action, pct):
     try:
         try:
             loop = asyncio.get_running_loop()
-            deadline = loop.time() + 2
+            deadline = loop.time() + limit
             async with asyncio.timeout_at(deadline):
                 for item in items:
                     await check_actor(rt, actor)
@@ -84,6 +89,9 @@ async def switch(rt, actor, items, action, pct):
                     if loop.time() >= deadline:
                         raise TimeoutError
                     ready(item)
+                    if confirmed(rt.hass.states.get(item.entity_id), action, pct):
+                        already.add(item.entity_id)
+                        continue
                     data = {"entity_id": item.entity_id}
                     service = "turn_off" if action == "off" or pct == 0 else "turn_on"
                     if action == "level" and pct:
@@ -99,7 +107,8 @@ async def switch(rt, actor, items, action, pct):
                         )
                     except HomeAssistantError:
                         errors.add(item.entity_id)
-                while not errors and matches() != ids:
+                trace_data.record(stage="confirmation", sent=len(sent), already=len(already))
+                while (matches() | errors) != ids:
                     if asyncio.current_task().cancelling():
                         raise asyncio.CancelledError
                     if loop.time() >= deadline:
@@ -110,6 +119,16 @@ async def switch(rt, actor, items, action, pct):
             pass
         for item in items:
             require(rt, actor, item, 2)
-        return matches() - errors, sent, errors
+        await check_actor(rt, actor)
+        ok = matches() - errors
+        trace_data.record(
+            sent=len(sent),
+            confirmed=len(ok),
+            unconfirmed=len(sent - errors - ok),
+            failed=len(errors) + len(ids - sent - already),
+            already=len(already),
+            dispatch_ms=round((loop.time() - started) * 1000, 1),
+        )
+        return ok, sent, errors
     finally:
         unsub()

@@ -9,6 +9,7 @@ from uuid import uuid4
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util.dt import get_default_time_zone
 
+from .access import check_actor
 from .bindings import satellites
 from .const import MAX_JOBS
 from .delivery import _speaker, _subject_ok, authorized_scope, deliver, destinations, room_group
@@ -364,6 +365,8 @@ class Scheduler:
         # Only the stored, scoped UUID may be acted on. Never substitute a new namesake.
         async with self.rt.db.lock:
             self.rt.check_request()
+            if actor.personal:
+                await check_actor(self.rt, actor)
             scope = authorized_scope(self.rt, actor, pending["kind"])
             j = self.rt.db.jobs.get(key)
             if (
@@ -374,14 +377,11 @@ class Scheduler:
             return await self._operation(key, j, pending["op"], pending.get("delta"), msg, session)
 
     def _visible_jobs(self, jobs, actor, scope, kind):
-        if scope == "owner":
+        if scope in {"owner", "personal"}:
             return {
                 k: j
                 for k, j in jobs.items()
-                if j
-                and j["owner"] == actor.key
-                and j["kind"] == kind
-                and j.get("scope", "owner") == "owner"
+                if j and j["owner"] == actor.key and j["kind"] == kind and j.get("scope", "owner") == scope
             }
         # Resolve each of at most eight currently bound outputs once per request.
         allowed = {
@@ -453,6 +453,8 @@ class Scheduler:
             kind = (
                 ref_job["kind"] if ref_job else "reminder" if re.search(r"erinner|remind", s) else "timer"
             )
+            if actor.personal:
+                await check_actor(rt, actor)
             scope = authorized_scope(rt, actor, kind)
             own = self._visible_jobs(rt.db.jobs, actor, scope, kind)
             open_jobs = {k: j for k, j in own.items() if j["status"] in ACTIVE}
@@ -526,7 +528,7 @@ class Scheduler:
                 name = original_label(raw, name)
             else:
                 name, due, status = new_reminder(raw, s, get_default_time_zone(), time(), msg.lang)
-                if status == "arrival" and not rt.settings.get("presence_enabled"):
+                if status == "arrival" and (not actor.owner or not rt.settings.get("presence_enabled")):
                     raise Rejected("no_sensor")
             if not name or len(name.encode()) > 256:
                 raise Rejected("job_name")

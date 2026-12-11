@@ -4,6 +4,7 @@ import asyncio
 import re
 from dataclasses import dataclass
 
+from .metadata import correction
 from .model import norm, words
 
 STOP = {
@@ -139,7 +140,22 @@ async def search_items(items):
         yield item
 
 
-async def target_matches(target, items):
+def functions(item, grants):
+    """Match room functions only with explicit semantic evidence, never by area alone."""
+    terms = DOMAIN_WORDS.get(item.domain, "").split()
+    if item.domain != "switch" or grants is None or not (grant := grants.get(item.entity_id)):
+        return terms
+    purpose = {"lighting": "light", "comfort_fan": "fan"}.get(grant.purpose)
+    if not purpose:
+        return terms
+    vocabulary = DOMAIN_WORDS[purpose].split()
+    labels = words(" ".join((item.name, item.device, item.kind, *item.aliases, correction(item, grant)[0])))
+    if any(token.endswith(tuple(vocabulary)) for token in labels.split()):
+        return [*terms, *vocabulary]
+    return terms
+
+
+async def target_matches(target, items, grants=None):
     """Resolve ID, then exact names, then room/domain terms. Yield during large scans."""
     normalized = norm(target)
     utterance = words(target)
@@ -159,7 +175,7 @@ async def target_matches(target, items):
     hits = []
     by_area = {}
     async for item in search_items(items):
-        domain_terms = DOMAIN_WORDS.get(item.domain, "").split()
+        domain_terms = functions(item, grants)
         if s in domain_terms:
             hits.append(item)
             continue

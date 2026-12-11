@@ -82,9 +82,21 @@ async def requested_areas(text, items):
 def measure(rt, actor, item, role, now, *, room_temperature=True):
     require(rt, actor, item)
     state = rt.hass.states.get(item.entity_id)
-    if state is None or (value := numeric(state.state)) is None:
+    thermostat = item.domain == "climate" and role == "temperature"
+    if (
+        state is None
+        or state.state in BAD
+        or (
+            value := numeric(
+                str(state.attributes.get("current_temperature")) if thermostat else state.state
+            )
+        )
+        is None
+    ):
         raise Rejected("unavailable")
     unit = str(state.attributes.get("unit_of_measurement") or item.unit)
+    if thermostat:
+        unit = str(rt.hass.config.units.temperature_unit)
     kind = state.attributes.get("device_class") or item.kind
     if kind and kind != role:
         raise Rejected("unit")

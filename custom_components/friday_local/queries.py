@@ -11,7 +11,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util.dt import get_default_time_zone
 
-from . import trace_data
+from . import selection, trace_data
 from .access import require
 from .intents import search_items
 from .metadata import (
@@ -240,6 +240,7 @@ async def read_rows(rt, actor, msg, pool, text):
         except Rejected as err:
             if err.key == "denied" or len(pool) == 1:
                 raise
+            trace_data.exclude(err.key)
             skipped.add(area or item.name)
             continue
         line = msg.say("value", name=item.name, value=msg.number(sample.value), unit=sample.unit).strip()
@@ -263,6 +264,8 @@ def representatives(rows, role, home, compare):
         choices = fresh or bucket
         rank = max(r.priority for r in choices)
         best = [r for r in choices if r.priority == rank]
+        for _ in range(len(bucket) - len(best)):
+            trace_data.exclude("priority")
         if len(best) > 1:
             seen = set()
             for row in best:
@@ -294,8 +297,11 @@ def comparison_reply(msg, role, text, result, difference, skipped, known_areas):
         by_area = defaultdict(list)
         for row in fresh:
             by_area[row.area].append(row)
-        skipped.update(k for k, group in by_area.items() if len(group) > 1)
-        fresh = [g[0] for g in by_area.values() if len(g) == 1 and g[0].area]
+        skipped.update(known_areas - set(by_area))
+        fresh = [r for r in fresh if r.area]
+        if any(hi - lo > 1e-6 for lo, hi in selection.intervals(fresh).values()):
+            return selection.range_comparison(msg, fresh, difference, bool(COLD.search(text)))
+        fresh = [g[0] for g in by_area.values() if g[0].area]
     if not fresh:
         raise Rejected("ambiguous_source")
     low, high = min(r.sample.value for r in fresh), max(r.sample.value for r in fresh)
@@ -338,7 +344,10 @@ def value_reply(rt, msg, text, role, result, skipped):
                 "stale", time=stamp.astimezone(get_default_time_zone()).strftime("%d.%m.%Y %H:%M")
             )
         lines.append(line)
-    line = ". ".join(lines)
+    if role in selection.CLIMATE and not any(r.stale for r in result) and msg.settings["length"] < 85:
+        line = selection.compact(msg, role, result)
+    else:
+        line = ". ".join(lines)
     skipped.difference_update(r.area or r.item.name for r in result)
     if len(result) > MAX_SPOKEN:
         line += " " + msg.say("more_sources", count=len(result) - MAX_SPOKEN)
@@ -352,9 +361,18 @@ def value_reply(rt, msg, text, role, result, skipped):
 
 
 async def query(rt, actor, msg, sess, text, role, items, previous=()):
+    detail = bool(previous and selection.DETAIL.search(text))
+    if detail:
+        role = previous[0]
     known, areas, floors = where(rt, actor, text, previous)
+    if previous and THERE.search(text):
+        valid_refs(rt, actor, previous)
     compare = bool(COMPARISON.search(text))
-    difference = bool(previous and DIFFERENCE.fullmatch(text))
+    difference = bool(DIFFERENCE.fullmatch(re.sub(r"^(?:und |and )?", "", text)))
+    if difference and (not previous or len(previous) < 4 or not previous[3]):
+        return msg.reply("compare_two", ask=True)
+    if previous and re.search(r"\b(?:kaelteste|waermste|kuehlste)\b", text) and not role:
+        role = previous[0]
     follow = FOLLOW_AREA.fullmatch(text) if previous else None
     if not role and previous and (compare or difference or follow and areas):
         role = previous[0]
@@ -376,6 +394,12 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     home = bool(HOME.search(text) or contains(text, rt.hass.config.location_name))
     outdoor = bool(OUTDOOR.search(text))
     device_words = device_terms(text)
+    own_power = (
+        role == "battery" and selection.PHONE.search(text) and re.search(r"\b(?:mein\w*|my)\b", text)
+    )
+    if own_power:
+        items = selection.battery_items(rt, actor, text, items)
+        device_words = set()
     history = role == "energy" and HISTORY.search(text)
     if (
         OTHER_PERIOD.search(text)
@@ -385,9 +409,13 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         and not history
     ):
         raise Rejected("historical")
-    restricted_pool = previous and (difference or re.search(r"wo ist es waermer|where is it warmer", text))
+    restricted_pool = previous and (
+        difference or detail or re.search(r"wo ist es waermer|where is it warmer", text)
+    )
     if restricted_pool:
         items = valid_refs(rt, actor, previous)
+        if difference or detail:
+            areas = set(previous[4]) if len(previous) > 4 else set()
     roles = (
         {"carbon_dioxide", "humidity", "aqi", "pm25", "pm10", "volatile_organic_compounds"}
         if role == "air_quality"
@@ -412,12 +440,16 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     location_term = location[1] if location and not (areas or floors or home or site or outdoor) else ""
     if location_term in {"ppm", "percent", "prozent"}:
         location_term = ""
-    pool, conflicts, known_areas = [], False, set()
+    pool, conflicts, known_areas = [], False, set(areas)
+    unlocated = False
     async for item in search_items(items):
         if role == "availability":
             if item.domain in {"device_tracker", "person"}:
                 continue
-        elif item.domain not in {"sensor", "binary_sensor"}:
+        elif item.domain not in {"sensor", "binary_sensor"} and not (
+            item.domain == "climate" and role == "temperature"
+        ):
+            trace_data.exclude("type")
             continue
         grant = rt.db.grants[item.entity_id]
         if (
@@ -427,6 +459,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             and grant.role not in roles
             and not ("ventilation" in roles or item.kind == "enum")
         ):
+            trace_data.exclude("metric")
             continue
         if floors and item.floor not in floors:
             trace_data.exclude("floor")
@@ -441,11 +474,21 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             continue
         area, names, source_site, all_names = tags(item, known, grant)
         requested_site = site or (source_site if contains(text, source_site) else "")
+        if home and not (
+            area
+            or source_site
+            or HOME.search(all_names)
+            or contains(all_names, rt.hass.config.location_name)
+        ):
+            trace_data.exclude("location_unknown")
+            unlocated = True
+            continue
         if (
             source_site
             and source_site != requested_site
             and not (HOME.search(source_site) or contains(source_site, rt.hass.config.location_name))
         ):
+            trace_data.exclude("site")
             continue
         if requested_site and source_site != requested_site:
             trace_data.exclude("site")
@@ -458,6 +501,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             role not in {"ventilation", "availability"}
             and info.form != "current"
             and not (info.form == "equipment" and TECHNICAL.search(text))
+            and not (info.form == "weather" and outdoor)
         ):
             trace_data.exclude("measurement_kind")
             continue
@@ -467,6 +511,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             or location_term
             and not (contains(all_names, location_term) or contains(item.floor, location_term))
         ):
+            trace_data.exclude("area")
             continue
         if (
             outdoor
@@ -475,6 +520,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             and role in {"temperature", "humidity", "carbon_dioxide", "air_quality"}
             and OUTDOOR.search(all_names)
         ):
+            trace_data.exclude("outdoor")
             continue
         if (
             device_words
@@ -495,9 +541,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         if role == "availability":
             if state is not None and state.state not in BAD:
                 continue
-        priority = (
-            4 * bool(grant.role) + 2 * bool(area or HOME.search(all_names)) + bool(info.source == "ha")
-        )
+        priority = selection.rank(item, grant, info.role, area, names, info)
         pool.append(Source(item, area, names, priority, info.role))
         if len(pool) > 128:
             trace(rt, "clarify", role, scope, len(pool))
@@ -531,6 +575,8 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             count=len(pool),
         )
     if not pool:
+        if unlocated:
+            raise Rejected("ask_location")
         if conflicts:
             raise Rejected("unit")
         # Only the owner can administer grants. Use registry metadata here, never a blocked state.
@@ -557,12 +603,50 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         return msg.reply("choose", ask=True, names=", ".join(r.item.name for r in pool))
     if history:
         return await energy_history(rt, actor, msg, [r.item for r in pool], text)
-    rows, skipped = await read_rows(rt, actor, msg, pool, text)
+    if own_power and len(pool) > 1:
+        sess.pending = {
+            "type": "select",
+            "ids": tuple((p.item.entity_id, p.item.identity) for p in pool),
+            "action": "",
+            "pct": None,
+            "role": role,
+        }
+        return msg.reply("choose", names=", ".join(p.item.name for p in pool), ask=True)
+    contacts = role in {"window", "door", "opening"}
+    rows, skipped = await read_rows(rt, actor, msg, pool, "" if contacts else text)
+    if contacts and rows:
+        rows, summary = selection.contacts(rt, rows, skipped, msg)
+        if summary:
+            return Reply(summary + (" " + msg.say("contact_unknown") if skipped else ""))
+        if re.search(r"offen|open", text):
+            rows = [r for r in rows if rt.hass.states.get(r.item.entity_id).state == "on"]
+            if not rows and skipped:
+                return msg.reply("contact_unknown")
     if not rows:
         if not skipped and role in BINARY:
             return msg.reply("none_active")
         raise Rejected("unavailable")
     result = representatives(rows, role, home, compare)
+    if not result:
+        raise Rejected("ask_location")
+    trace_data.record(
+        result_count=len(result),
+        selection="preferred" if any(r.priority >= 100 for r in result) else "automatic",
+    )
+    skipped.difference_update(r.area or r.item.name for r in result if not r.stale)
+    if detail:
+        selected_ids = {r.item.entity_id for r in result}
+        lines = [
+            r.line
+            + " ("
+            + msg.say("source_primary" if r.item.entity_id in selected_ids else "source_secondary")
+            + ")"
+            for r in rows[:MAX_SPOKEN]
+            if not r.stale
+        ]
+        sess.kind, sess.measurement, sess.role = "read", previous, role
+        sess.ids = previous[1]
+        return Reply(". ".join(lines) if lines else msg.say("no_fresh"))
     if compare:
         try:
             line, focus, selected = comparison_reply(
@@ -575,9 +659,17 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             return msg.reply("compare_two", ask=True)
     else:
         line, focus, selected = value_reply(rt, msg, text, role, result, skipped)
+    if any(
+        p.priority >= 100
+        and any(r.area == p.area and r.role == p.role and r.priority < 100 for r in result)
+        for p in pool
+    ):
+        line += " " + msg.say("source_fallback")
     if skipped:
         line += " " + msg.say("missing_rooms", names=", ".join(sorted(skipped)[:MAX_SPOKEN]))
     sess.kind, sess.role = "read", role
     sess.ids = tuple((i.entity_id, i.identity) for i in selected[:MAX_SPOKEN])
-    sess.measurement = context(selected, role, focus, previous)
+    prior = previous if follow and not compare and not THERE.search(text) else ()
+    base = context([p.item for p in pool], role, focus, prior)
+    sess.measurement = (*base, compare, tuple(sorted(areas))[:MAX_SPOKEN])
     return Reply(line)

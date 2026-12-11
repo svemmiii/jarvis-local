@@ -1,5 +1,14 @@
 # Änderungen
 
+## v0.1.3 · 11. Dezember 2026
+
+- Die lokale KI verwendet eine gemeinsame Zeitrechnung ab Eingang der Anfrage. Normale Fragen haben standardmäßig 30 Sekunden, Kaltstarts bei neuen Installationen 60 Sekunden. Eine explizite frühere Einstellung bleibt erhalten. Die Diagnose macht Statusannahmen, Fristen, Wartezeiten und Abbrüche sichtbar.
+- Persönliche HA-Konten erhalten getrennte Optionen für Namen, Anrede, Lesen, Steuern, Timer, Erinnerungen, private Benachrichtigungen und Akkusensoren. Bestehende Konten erhalten keine zusätzlichen Rechte. Die Seitenleiste zeigt die wirksamen Rechte für das ausgewählte Profil.
+- Schalter mit bestätigtem Zweck Beleuchtung lassen sich lokal als Lampen ansprechen. FRIDAY prüft den Istzustand, beobachtet die Rückmeldung von HA und fragt bei einem unbestätigten Folgeauftrag nach.
+- Raumvergleiche unterscheiden aktuelle Raumwerte, technische Messungen, Sollwerte und abgeleitete Werte. Gleichrangige, abweichende Quellen und unsichere Differenzen werden benannt. Für Kontakte und Akkus gelten Gruppen- und Profilbezüge.
+- Die Gesprächslogik trennt Rückfragen, abgeschlossene Antworten und kreative Fortsetzungen. Die Tests prüfen unter anderem den übermittelten Kontext, verzögerte HTTP-Antworten und den Neustart mit v0.1.2-Daten.
+- [Updateanleitung](docs/MIGRATION.md) und [Testbericht](docs/TESTBERICHT-v0.1.3.md) mit den noch offenen Geräteprüfungen.
+
 ## v0.1.2 · 10. Dezember 2026
 
 - Umbenennung zu FRIDAY Local mit eigener Domain, Panel, WebSocket-Namensraum, Speicher, Entitäten und Manifest. Ein Offline-Werkzeug sichert und übernimmt v0.1.0/0.1.1-Einträge samt Jobs und Profilen. Es unterstützt die bytegenaue Rücknahme vor Änderungen und eine Rückmigration des aktuellen Datenstands.

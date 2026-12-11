@@ -6,7 +6,9 @@ from collections import Counter, deque
 from contextvars import Context as TaskContext
 from contextvars import ContextVar
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from time import monotonic
+from uuid import uuid4
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 from homeassistant.core import Context, callback
@@ -19,11 +21,14 @@ from .bindings import bound, current_wake_grants
 from .catalog import Catalog
 from .const import DEFAULTS, MAX_REQUEST_BYTES, VERSION
 from .context import Dialogs
-from .history import CURRENT, general_followup
+from .creative import local_reply
+from .delivery import job_rights
+from .history import CURRENT, complex_question, general_followup
 from .intents import FOLLOW, STOP, clean
 from .messages import Messages, load_catalogs
 from .model import Rejected
 from .presence import Presence
+from .profiles import preferences
 from .provider import Provider
 from .resources import HostResources
 from .router import route
@@ -74,6 +79,7 @@ class Runtime:
         self.stopped_at = {}
         self.traces = deque(maxlen=32)
         self.trace_sequence = 0
+        self.trace_salt = uuid4().bytes
         self._close_lock = asyncio.Lock()
         self._cleanup_done = False
         self.resources = HostResources(self)
@@ -362,10 +368,23 @@ class Runtime:
     async def handle(self, inp, cid):
         msg = self.messages(inp.language)
         started = monotonic()
-        turn = Turn(started, started + (self.settings["cold_timeout"] if self.settings["cold"] else 15))
+        limit = self.settings["cold_timeout" if self.settings["cold"] else "warm_timeout"]
+        turn = Turn(started, started + limit)
+        clock_token = trace_data.started_at.set(started)
         details = (
             {
                 "agent": "friday_local",
+                "request_id": uuid4().hex,
+                "utc": datetime.now(UTC).isoformat(timespec="milliseconds"),
+                "version": VERSION,
+                "cold": self.settings["cold"],
+                "warm_timeout": self.settings["warm_timeout"],
+                "cold_timeout": self.settings["cold_timeout"],
+                "budget_s": limit,
+                "prompt_tokens": None,
+                "completion_tokens": None,
+                "input_estimate": None,
+                "fallback": None,
                 "history_pairs": 0,
                 "api_ms": 0.0,
                 "stored_read": sum(g.level > 0 for g in self.db.grants.values()),
@@ -410,7 +429,19 @@ class Runtime:
                     if inp.device_id
                     else "assist_text",
                 )
-                msg = msg.for_actor(actor.owner)
+                if details is not None:
+                    trace_data.record(
+                        profile_ref=hashlib.blake2s(
+                            actor.key.encode(), key=self.trace_salt, digest_size=6
+                        ).hexdigest(),
+                        **job_rights(self, actor),
+                    )
+                msg = Messages(
+                    msg.lang,
+                    msg.table,
+                    preferences(self.settings, actor),
+                    owner=actor.owner or actor.personal,
+                )
                 scope = (actor.key, actor.channel, cid)
                 sess = self.dialogs.get(scope, self.settings["context_ttl"])
                 if (
@@ -484,16 +515,41 @@ class Runtime:
             self.last_error = code
             trace_data.record(error=code, exception=type(err).__name__)
             if code == "timeout" and details is not None:
-                expired = monotonic() >= turn.deadline
+                expired = monotonic() >= turn.deadline or monotonic() - started >= details.get(
+                    "budget_s", limit
+                )
                 trace_data.record(
                     timeout_kind="overall" if expired else details.get("stage", "local"),
-                    phase_limit_s=round(turn.deadline - started, 1)
+                    phase_limit_s=details.get("budget_s", limit)
                     if expired
                     else details.get("generation_budget_s", details.get("budget_s")),
                 )
             outcome = "rejected"
+            # The outer deadline cancels the HTTP task and resets its session. Only an
+            # actual timeout may use a local fallback. Never resume a cancelled client.
+            if (
+                code == "timeout"
+                and turn.model_calls
+                and (chat := CURRENT.get())
+                and chat.creative_hint
+                and scope
+                and not sess.lock.locked()
+                and sess.last_request == turn.received
+            ):
+                answer = local_reply(actor, msg, sess, *chat.creative_hint, "timeout")
+                trace_data.record(provider_error=code)
+                outcome = "local_answer"
+                self.counts["answered"] += 1
+                return answer.text, answer.ask
+            if code == "timeout" and turn.model_calls and complex_question(inp.text):
+                return msg.say("timeout") + " " + msg.say("model_time_budget"), False
             return msg.say(code), False
         finally:
+            if details is not None:
+                trace_data.finish(details, outcome)
+            if outcome in {"caller_cancelled", "stop", "unload"}:
+                trace_data.record(error=outcome)
+            trace_data.started_at.reset(clock_token)
             trace_data.current.reset(trace_token)
             trace_data.deadline.reset(deadline_token)
             if scope in self.requests:
@@ -502,7 +558,7 @@ class Runtime:
                     del self.requests[scope]
             self.counts[outcome] += 1
             self.last_ms = round((monotonic() - started) * 1000, 1)
-            if self.settings["diagnostic_trace"] and not self.closed:
+            if self.settings["diagnostic_trace"] and details is not None and not self.closed:
                 self.trace_sequence += 1
                 self.traces.append(
                     (
@@ -510,7 +566,16 @@ class Runtime:
                         {
                             "sequence": self.trace_sequence,
                             **(details or {}),
-                            "local_ms": round(max(0, self.last_ms - (details or {}).get("api_ms", 0)), 1),
+                            "local_ms": round(
+                                max(
+                                    0,
+                                    self.last_ms
+                                    - details["api_ms"]
+                                    - details.get("dispatch_ms", 0)
+                                    - details.get("model_wait_ms", 0),
+                                ),
+                                1,
+                            ),
                             **dict(zip(("intent", "metric", "scope", "candidates"), turn.decision)),
                             "path": "model" if turn.model_calls else "local",
                             "result": outcome,

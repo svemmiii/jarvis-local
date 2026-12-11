@@ -80,10 +80,13 @@ async function main() {
           if (msg.type.endsWith("/list"))
             return {
               items: rows,
+              profile: msg.profile || "owner",
+              profiles: {owner:"Owner",second:"Private"},
+              model_config: {local_model:"TestModel",warm_timeout:30,cold_timeout:45,cold:true},
               style,
               stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.2",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.3",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
           if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
@@ -110,6 +113,10 @@ async function main() {
     });
     const panel = page.locator("friday-local-rights");
     await panel.getByRole("heading", { name: "Entitätsfreigaben" }).waitFor();
+    await panel.getByText("TestModel · Normal 30 s · Kaltstart 45 s", {exact:false}).waitFor();
+    await panel.getByLabel("Wirksame Rechte für").selectOption("second");
+    await page.waitForFunction(()=>messages.some(m=>m.type.endsWith("/list") && m.profile==="second"));
+    assert.equal(await panel.getByLabel("Wirksame Rechte für").inputValue(),"second");
     assert.equal(await panel.locator("tbody tr").count(),0);
     await panel.locator(".scroll summary").first().click();
     await panel.getByRole("button",{name:"Geeignete Entitäten zum Lesen freigeben"}).first().click();
@@ -122,9 +129,9 @@ async function main() {
     assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / 25");
     await panel.getByLabel("Bereich", { exact: true }).selectOption("Flur");
     await panel.getByLabel("Domain", { exact: true }).selectOption("sensor");
-    assert.equal(await panel.locator("main > p").textContent(), "100 Treffer · 0 ausgewählt");
+    assert.equal(await panel.locator("main > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 0 ausgewählt");
     await panel.getByRole("button", { name: "Alle Treffer auswählen" }).click();
-    assert.equal(await panel.locator("main > p").textContent(), "100 Treffer · 100 ausgewählt");
+    assert.equal(await panel.locator("main > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 100 ausgewählt");
     assert.ok(
       await panel.getByLabel("Aktion für die Auswahl").locator('option[value="control"]').isDisabled(),
     );
@@ -151,7 +158,7 @@ async function main() {
     await dialog.getByRole("button", { name: "Bestätigen" }).click();
     await panel.getByText("Freigaben gespeichert.", { exact: true }).waitFor();
     assert.equal(await page.evaluate(() => messages.filter((x) => x.type.endsWith("/commit")).length), 1);
-    assert.equal(await page.evaluate(() => messages.filter((x) => x.type.endsWith("/list")).length), 2);
+    assert.deepEqual(await page.evaluate(() => messages.filter((x) => x.type.endsWith("/list")).map(x=>x.profile||"owner")), ["owner","second","second"]);
     await panel.getByLabel("Aktion für die Auswahl").selectOption("role");
     assert.ok(await panel.getByLabel("Frischefrist (Minuten)").isVisible());
     await panel.getByLabel("Sensorrolle", { exact: true }).selectOption("router");
