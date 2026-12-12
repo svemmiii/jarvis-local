@@ -173,6 +173,8 @@ async def test_auth_failure_limit_recovery_and_revocation(server, monkeypatch):
     async with asyncio.timeout(2):
         while not m.last:
             await asyncio.sleep(0.01)
+        # The result is visible before the final store write releases the maintenance lock.
+        await m.wait()
     assert m.last["reason"] == "busy" and not m.records
     s.states = [READY, dict(READY, uptime_seconds=1)]
     for _ in range(3):
@@ -180,6 +182,8 @@ async def test_auth_failure_limit_recovery_and_revocation(server, monkeypatch):
     async with asyncio.timeout(2):
         while m.last["reason"] != "ready":
             await asyncio.sleep(0.01)
+        await m.wait()
+    assert m.last["reason"] == "ready"
     assert len(m.records) == 1 and not m.allowed_error(time())
     assert await m.run("recovery") == "limited"
     m.records = [time() - i * 4000 for i in [3, 2, 1]]
@@ -363,10 +367,14 @@ async def test_daily_callback_defers_exactly_once_and_skips_stale(server, monkey
     async with asyncio.timeout(2):
         while not m.retry:
             await asyncio.sleep(0.01)
+        # Finish saving the daily result before simulating the later callback.
+        await m.wait()
     assert m.last["reason"] == "deferred_loading"
     later, when = events[-1]
     later(when)
     async with asyncio.timeout(2):
         while m.last["reason"] != "busy":
             await asyncio.sleep(0.01)
+        await m.wait()
+    assert m.last["reason"] == "busy"
     assert len(s.calls) == 2 and not m.retry
