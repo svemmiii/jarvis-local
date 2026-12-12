@@ -22,6 +22,9 @@ class Messages:
         follow = key not in {"cancelled", "no_pending", "failed", "partial", "unconfirmed", "stop"}
         return Reply(self.say(key, **values), ask, follow)
 
+    def quantity(self, noun, count):
+        return self.say(f"qty_{noun}_{'one' if count == 1 else 'many'}", count=count)
+
     def number(self, value):
         text = f"{value:.2f}".rstrip("0").rstrip(".")
         return text.replace(".", ",") if self.lang == "de" else text

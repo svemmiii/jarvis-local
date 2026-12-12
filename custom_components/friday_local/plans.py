@@ -42,6 +42,18 @@ def civil(day, hour, minute):
 
 
 def parse_time(raw, lang, now):
+    if end := re.search(
+        r"\b(?:bis(?: heute| morgen)?(?: um)?|until(?: today| tomorrow)?(?: at)?)\s+(\d{1,2}):(\d{2})(?:\s*Uhr)?\b",
+        raw,
+        re.I,
+    ):
+        day = datetime.fromtimestamp(now, get_default_time_zone()).date()
+        if re.search(r"morgen|tomorrow", end[0], re.I):
+            day += timedelta(days=1)
+        when = civil(day, int(end[1]), int(end[2]))
+        if not 1 <= when - now <= 86400:
+            raise Rejected("plan_time")
+        return "until", when, raw[: end.start()] + " " + raw[end.end() :]
     if match := CLOCK.search(raw):
         day = datetime.fromtimestamp(now, get_default_time_zone()).date()
         if (match[1] or "").lower() in {"morgen", "tomorrow"}:
@@ -240,6 +252,9 @@ class Planner:
     async def add(self, actor, item, action, mode, value, msg, sess):
         rt = self.rt
         key = uuid4().hex
+        until = value if mode == "until" else None
+        if until:
+            value, mode = until - time(), "duration"
         duration = mode == "duration"
         now = time()
         due = value if mode == "clock" else now + value
@@ -295,7 +310,9 @@ class Planner:
                     current = rt.hass.states.get(item.entity_id)
                     if not current or current.state != "on":
                         raise Rejected("plan_start")
-                    due = time() + value
+                    due = until or time() + value
+                    if due <= time():
+                        raise Rejected("plan_time")
                     row = dict(row, due=due, stamp=stamp(current), status="waiting", started=due - value)
                     await self.store.save(tasks={**self.tasks, key: row})
             except (OSError, Rejected) as exc:
@@ -305,6 +322,7 @@ class Planner:
         await check_actor(rt, actor)
         self.validate(actor, item, key, row)
         sess.kind, sess.ids = "plan", (key,)
+        sess.remember("plan_target", ((item.entity_id, item.identity),))
         trace_data.record(stage="scheduled", plan_mode=mode)
         return msg.reply(
             "plan_duration" if duration else "plan_" + action,
@@ -383,6 +401,8 @@ async def timed(rt, actor, msg, sess, raw, s, old, ids, pending):
                 lines.append((k, msg.say("plan_" + r["action"], name=i.name, when=date_text(r["due"]))))
         if len(lines) == 1:
             sess.kind, sess.ids = "plan", (lines[0][0],)
+        if len(lines) == 1:
+            return msg.reply("one_plan", name=lines[0][1])
         return msg.reply("job_list", count=len(lines), names=" ".join(line for _, line in lines) or "–")
     if "?" in raw or s in {"nein", "no"}:
         raise Rejected("plan_time")
@@ -442,8 +462,10 @@ async def timed(rt, actor, msg, sess, raw, s, old, ids, pending):
         hits = [i for i in pool if (i.entity_id, i.identity) == ids[0]]
         group = False
     else:
+        from .intents import guard_exact
         from .memory import matching
 
+        guard_exact(rt, actor, cmd.target)
         hits, group = await target_matches(cmd.target, pool, all_grants(rt))
         hits = list(dict.fromkeys(hits + matching(rt, actor, cmd.target, pool)))
     if group or not hits:

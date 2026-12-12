@@ -145,7 +145,7 @@ async def test_account_workflow(installed):
     assert next(iter(rt.db.jobs.values()))["due"] == pytest.approx(old + 60, abs=2)
     assert "gespeichert" in await ask("Tee-Timer für 30 Sekunden")
     assert "gespeichert" in await ask(reminder)
-    assert "aktualisiert" in await ask("Beende Baguette Timer")
+    assert "abgebrochen" in await ask("Beende Baguette Timer")
     await hass.config_entries.async_reload(entry.entry_id)
     rt = entry.runtime_data
     assert "Rika" in await ask("Wer bin ich?")

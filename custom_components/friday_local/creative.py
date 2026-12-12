@@ -31,6 +31,11 @@ CONTINUE = re.compile(
 )
 
 
+STORY_EDIT = re.compile(
+    r"(?:mach\w*|kuerz\w*|erweiter\w*|verkuerz\w*|bring\w*|fueg\w*|add|include|make|shorten)\b.{0,140}\b(?:geschichte|erzaehlung|story|kuerzer|shorter)\b(?: (?:ein|hinzu|dazu|please|bitte))?"
+)
+
+
 def mark_local(actor, msg, reply, count):
     turn = CURRENT.get()
     if turn and turn.user and (actor.owner or actor.personal) and not PERSONAL.search(turn.user.content):
@@ -41,7 +46,8 @@ def mark_local(actor, msg, reply, count):
 
 async def respond(rt, actor, msg, sess, raw, text, previous):
     kind = next((k for k, topic in KINDS.items() if re.search(r"\b(?:" + topic + r")\b", text)), "")
-    continuation = bool(CONTINUE.fullmatch(text))
+    editing = bool(previous and previous[0] == "story" and STORY_EDIT.fullmatch(text))
+    continuation = bool(CONTINUE.fullmatch(text) or editing)
     if continuation:
         if not previous or previous[0] != "story":
             return msg.reply("story_which", ask=True)
@@ -94,6 +100,9 @@ async def respond(rt, actor, msg, sess, raw, text, previous):
                 raise
             failure = err.key
             trace_data.record(fallback="local_collection", provider_error=err.key)
+    if editing:
+        sess.kind, sess.creative = "creative", previous
+        return msg.reply("story_edit_offline")
     return local_reply(actor, msg, sess, kind, previous, count, continuation, failure)
 
 

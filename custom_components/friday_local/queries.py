@@ -491,7 +491,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         ):
             trace_data.exclude("site")
             continue
-        if requested_site and source_site != requested_site:
+        if not selection.suitable(item, info, source_site, requested_site) and not info.conflict:
             trace_data.exclude("site")
             continue
         if role != "availability" and info.conflict:

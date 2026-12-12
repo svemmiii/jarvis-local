@@ -23,6 +23,18 @@ from .profiles import enabled, owner_enabled, personal
 def private_target(rt, uid=None):
     settings = personal(rt.settings, uid) if uid else rt.settings
     target = settings.get("private_notify", "")
+    if target and rt.settings.get("everyday") and rt.settings.get("adopt_existing"):
+        from homeassistant.util import slugify
+
+        from .people import registrations
+
+        accounts = rt.hass.config_entries.async_entries("mobile_app")
+        matches = [
+            e for e in accounts if "mobile_app_" + slugify(e.data.get("device_name") or "") == target
+        ]
+        devices = registrations(rt, uid or rt.entry.data["owner"])
+        if len(matches) != 1 or not any(d["entry"].entry_id == matches[0].entry_id for d in devices):
+            return None
     if not target and rt.settings.get("everyday"):
         return own_notify(rt, uid or rt.entry.data["owner"])
     return (

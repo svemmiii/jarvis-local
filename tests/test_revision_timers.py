@@ -86,7 +86,7 @@ async def test_exact_baguette_dialog_through_assist(installed):
     reply, cid = await say(hass, entry, user.id, "Verlängere ihn um zwei Minuten.", cid)
     assert "aktualisiert" in reply and abs(rt.db.jobs[key]["due"] - job["due"] - 120) < 1
     reply, cid = await say(hass, entry, user.id, "Mach den Timer aus, FRIDAY.", cid)
-    assert "aktualisiert" in reply and [j["name"] for j in rt.db.jobs.values()] == ["Reis"]
+    assert "abgebrochen" in reply and [j["name"] for j in rt.db.jobs.values()] == ["Reis"]
     assert rt.provider.calls == 0
 
 
@@ -172,7 +172,7 @@ async def test_room_scope_timer_and_followup_limits(installed, monkeypatch):
     reply = await converse(
         hass, entry, guest.id, "Mach den Timer im Kitchen aus, FRIDAY.", device=db, sat=b
     )
-    assert "aktualisiert" in reply.response.speech["plain"]["speech"] and key not in rt.db.jobs
+    assert "abgebrochen" in reply.response.speech["plain"]["speech"] and key not in rt.db.jobs
 
 
 async def test_owner_topic_transfer_and_duplicate_dialogs(installed):

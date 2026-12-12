@@ -82,7 +82,7 @@ def test_only_harmless_allowed_and_dependent_rights_revoked():
     g = edited_grant(item, None, "control")
     shared = edited_grant(item, g, "share_control")
     assert (shared.level, shared.shared) == (2, 2)
-    assert edited_grant(item, shared, "read_only") == Grant("a", 1, 1)
+    assert edited_grant(item, shared, "read_only") == Grant("a", 1, 1, rule="read_only")
     for blocked in (
         replace(item, excluded=True),
         replace(item, restricted=True),
@@ -156,7 +156,7 @@ async def test_policy_levels_roles_and_transitions():
     excluded = replace(lamp, excluded=True)
     read = edited_grant(lamp, None, "read")
     shared = edited_grant(lamp, read, "share_read")
-    assert shared == Grant("1", 1, 1)
+    assert shared == Grant("1", 1, 1, rule="allow")
     assert edited_grant(lamp, shared, "unshare") == read
     assert edited_grant(excluded, shared, "revoke") is None
     for item, mode in (

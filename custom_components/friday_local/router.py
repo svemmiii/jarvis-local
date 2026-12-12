@@ -6,14 +6,14 @@ from time import monotonic, time
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 
-from . import abilities, memory, retrospect, trace_data
+from . import abilities, encyclopedia, habits, memory, people, relations, retrospect, trace_data
 from .access import candidates, checked_search, permitted, require
 from .actions import switch
 from .bindings import bound
 from .const import MAX_GROUP
 from .control_proposal import alternative_command, propose
 from .corrections import learned_targets, propose_correction, save
-from .creative import CONTINUE
+from .creative import CONTINUE, STORY_EDIT
 from .creative import respond as creative_reply
 from .history import general_followup, local_general_answer
 from .intents import (
@@ -25,6 +25,7 @@ from .intents import (
     STOP,
     VERB,
     clean,
+    guard_exact,
     parse_command,
     read_target,
     target_matches,
@@ -243,6 +244,14 @@ async def route(rt, actor, msg, sess, raw):
     peer_pair = sess.pair if sess.from_peer else ()
     previous_creative = sess.creative if old_kind == "creative" else ()
     sess.reset(keep=True)
+    if answer := await relations.dialog(rt, actor, msg, sess, s, pending):
+        return answer
+    if pending.get("type") == "habit_save" and (
+        answer := await habits.handle(rt, actor, msg, sess, s, (), pending)
+    ):
+        return answer
+    if answer := await encyclopedia.handle(rt, actor, msg, sess, raw, s, pending):
+        return answer
     if answer := await memory.recall(rt, actor, msg, sess, raw, s, pending):
         return answer
     if s in {"wieso", "warum", "weshalb", "warum nicht", "why", "why not"} and (
@@ -256,6 +265,19 @@ async def route(rt, actor, msg, sess, raw):
     if s in {"wieso", "warum", "why"} and pending.get("type") == "timed":
         sess.pending = pending
         return msg.reply("plan_time", ask=True)
+    if (
+        s not in STOP
+        and re.fullmatch(
+            r"(?:(?:ha(?:ha)+|ok(?:ay+)?|merci) )*(?:danke|thanks|thank you)(?: (?:fuer|for) (?:die |den |deine |the |your )?[\w ]+)?",
+            s,
+        )
+        and not re.search(
+            r"\b(?:schalt\w*|mach\w*|erinnere|setze|stell\w*|remind|turn|set|und|and|aber|then|but|wie)\b",
+            s,
+        )
+    ):
+        rt.note("social")
+        return msg.reply("social_thanks")
     if result := await timed(rt, actor, msg, sess, raw, s, old_kind, old_ids, pending):
         return result
     if s in STOP:
@@ -278,7 +300,7 @@ async def route(rt, actor, msg, sess, raw):
             )
             return Reply(answer, ask)
         raise Rejected("offline")
-    if CONTINUE.fullmatch(s):
+    if CONTINUE.fullmatch(s) or previous_creative and STORY_EDIT.fullmatch(s):
         return await creative_reply(rt, actor, msg, sess, raw, s, previous_creative)
     if s in GREETINGS:
         rt.note("greeting")
@@ -390,7 +412,9 @@ async def route(rt, actor, msg, sess, raw):
             action = "on" if m[1] in {"on", "an", "ein"} else "off"
             sess.pending = {**pending, "type": "proposed_control", "action": action, "ids": old_ids}
             return msg.reply("confirm_control_" + action, ask=True, name=item.name)
-        if old_kind != "control":
+        if old_kind == "plan" and (planned_target := sess.recall("plan_target")):
+            old_ids = planned_target
+        elif old_kind != "control":
             return msg.reply("which_target", ask=True)
         return await operate(
             rt,
@@ -423,7 +447,12 @@ async def route(rt, actor, msg, sess, raw):
         rt.note("calculation_or_clock")
         return result
     items = prechecked if prechecked is not None else await candidates(rt, actor)
-    if result := await retrospect.handle(rt, actor, msg, sess, raw, s, items, old_kind):
+    if result := await habits.handle(rt, actor, msg, sess, s, items, pending):
+        return result
+    if result := await people.answer(rt, actor, msg, sess, s, items, pending):
+        rt.note("personal_device")
+        return result
+    if result := await retrospect.handle(rt, actor, msg, sess, raw, s, items, old_kind, pending):
         return result
     if result := await propose_correction(rt, actor, msg, sess, raw, s, items):
         rt.note("learning")
@@ -441,15 +470,52 @@ async def route(rt, actor, msg, sess, raw):
         )
         if exact:
             return sensor_reply(rt, actor, msg, sess, exact, "")
-    if m := re.search(
-        r"\b(?:wie ?viele?|anzahl|how many|count)(?: der| meiner| of my| von)? (sensoren|sensors|geraete|devices)\b",
+    counted = re.search(
+        r"\b(?:wie ?viele?|anzahl|how many|count)(?: der| meiner| of my| von)? (sensoren|sensors|binaersensoren|binary sensors|geraete|devices|entitaeten|entities)\b",
         s,
-    ):
+    )
+    count_follow = sess.recall("count") and re.fullmatch(
+        r"(?:und |and )?(?:mit|inklusive|einschliesslich|including|with) (?:den |the )?(?:binaersensoren|binary sensors)",
+        s,
+    )
+    control_count = bool(counted and re.search(r"steuer|bedien|schalt|control|operate", s))
+    if counted and counted[1] in {"entitaeten", "entities"} and not control_count:
+        counted = None  # The identity route also explains read access to known entities.
+    if counted or count_follow:
         if not actor.users:
             raise Rejected("denied")
         rt.note("count")
-        if m[1].startswith("sensor"):
-            return msg.reply("count_sensors", count=sum(i.domain == "sensor" for i in items))
+        if count_follow or counted[1] in {"binaersensoren", "binary sensors"}:
+            binary = sum(i.domain == "binary_sensor" for i in items)
+            regular = sum(i.domain == "sensor" for i in items) if count_follow else 0
+            sess.remember("count", "sensor")
+            return msg.reply("count_binary", total=regular + binary, binary=binary)
+        if counted[1].startswith("sensor"):
+            sess.remember("count", "sensor")
+            regular = sum(i.domain == "sensor" for i in items)
+            binary = sum(i.domain == "binary_sensor" for i in items)
+            return msg.reply(
+                "count_sensor_types",
+                regular=msg.quantity("sensor", regular),
+                binary=msg.quantity("binary", binary),
+            )
+        if control_count:
+            devices = [
+                i
+                for i in items
+                if i.physical
+                and permitted(rt, actor, i, 2)
+                and abilities.inspect_state(i, rt.hass.states.get(i.entity_id))["abilities"]
+            ]
+            sess.remember("count", "control")
+            if counted[1] in {"entitaeten", "entities"}:
+                return msg.reply("count_control_entities", entities=msg.quantity("entity", len(devices)))
+            return msg.reply(
+                "count_control",
+                devices=msg.quantity("device", len({i.device_id for i in devices if i.device_id})),
+                unbound=msg.quantity("entity", sum(not i.device_id for i in devices)),
+            )
+        sess.remember("count", "device")
         return msg.reply(
             "count_devices",
             count=len({i.device_id for i in items if i.device_id}),
@@ -574,10 +640,13 @@ async def route(rt, actor, msg, sess, raw):
                 "state_" + (rt.presence.rest if "ruhe" in s or "quiet" in s else rt.presence.state)
             ),
         )
+    if result := await relations.handle(rt, actor, msg, sess, raw, s):
+        return result
     if result := await abilities.handle(rt, actor, msg, sess, raw, s, items, old_kind, old_ids, pending):
         return result
     command = parse_command(raw)
     if command:
+        guard_exact(rt, actor, command.target)
         allowed = await candidates(rt, actor, 2)
         trace_data.record(mapping="local")
         pool, group = await checked_search(
@@ -590,6 +659,7 @@ async def route(rt, actor, msg, sess, raw):
             return await propose(rt, actor, msg, sess, command, allowed)
         return await select_control(rt, actor, msg, sess, pool, group, command.action, command.percent)
     if command := alternative_command(raw):
+        guard_exact(rt, actor, command.target)
         return await propose(rt, actor, msg, sess, command, await candidates(rt, actor, 2))
     if (
         QUESTION.match(s)
@@ -609,6 +679,7 @@ async def route(rt, actor, msg, sess, raw):
                 return Reply(reading(rt, actor, msg, matches[0], "") + " " + msg.say("no_cause"))
         return msg.reply("no_cause")
     if (target := read_target(s)) is not None:
+        guard_exact(rt, actor, target, 1)
         pool, _ = await checked_search(rt, actor, target_matches(target, items, all_grants(rt)))
         learned = await checked_search(rt, actor, learned_targets(rt, actor, target, items))
         pool = list(dict.fromkeys((*pool, *learned)))

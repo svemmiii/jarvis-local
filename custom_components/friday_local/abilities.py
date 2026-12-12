@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+from contextlib import nullcontext
 from time import monotonic
 
 from homeassistant.components.climate import ClimateEntityFeature
@@ -17,7 +18,7 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from . import trace_data
 from .access import check_actor, permitted, require
-from .intents import BLOCK, QUESTION, target_matches
+from .intents import BLOCK, QUESTION, guard_exact, target_matches
 from .model import Rejected, words
 from .policy import all_grants
 
@@ -135,6 +136,14 @@ def select(values, term):
 
 def build(rt, actor, item, op, value):
     require(rt, actor, item, 2)
+    if op == "brightness_kelvin":
+        if item.domain != "light" or value[0] == 0:
+            raise Rejected("feature")
+        bright = build(rt, actor, item, "brightness", value[0])
+        color = build(rt, actor, item, "kelvin", value[1])
+        if bright[0] != "turn_on" or color[0] != "turn_on":
+            raise Rejected("feature")
+        return "turn_on", {**bright[1], **color[1]}, lambda s: bright[2](s) and color[2](s)
     state = rt.hass.states.get(item.entity_id)
     info = inspect_state(item, state)
     if (
@@ -164,6 +173,8 @@ def build(rt, actor, item, op, value):
         if not 0 <= volume <= 1:
             raise Rejected("feature")
         op, value = "volume", min(100, max(0, round(volume * 100) + value * 5))
+    if op == "brightness" and op not in ops:
+        raise Rejected("no_dimming")
     if (
         op not in ops
         or op in rt.settings.get("blocked_functions", ())
@@ -286,14 +297,44 @@ def build(rt, actor, item, op, value):
 
 
 def parse(s):
+    if re.search(r"\b(?:war|waren|ist|sind|waere|wurde|gestern|was|were|is|seems|seemed)\b", s):
+        return None
     if QUESTION.match(s) or BLOCK.search(s) or re.search(r"\b(?:oder|or|dann|danach|then)\b", s):
         return None
-    s = re.sub(r"^(?:(?:schalte?|stelle?|setze?|mache?|dimme?|set|make|turn|switch)(?: sie)? )", "", s)
+    explicit = re.match(r"^(?:schalte?|stelle?|setze?|mache?|dimme?|set|make|turn|switch) ", s)
+    if mix := re.fullmatch(r"(.+?) (?:und|and) (?:etwas |a little )?(waermer|kaelter|warmer|cooler)", s):
+        if explicit and (first := parse(mix[1])) and first[1] == "brightness" and isinstance(first[2], int):
+            return (
+                first[0],
+                "brightness_kelvin",
+                (first[2], "warm" if mix[2] in {"waermer", "warmer"} else "cold"),
+            )
+        return None
+    s = re.sub(r"^(?:(?:schalte?|stelle?|setze?|mache?|dimme?|set|make|turn|switch) )", "", s)
+    s = re.sub(
+        r"\b(?:volle? helligkeit|maximale helligkeit|ganz hell|full brightness|maximum brightness)\b",
+        "100 prozent",
+        s,
+    )
+    s = re.sub(r"\b(?:die haelfte|halb(?:e[nrms]?)? helligkeit|half brightness)\b", "50 prozent", s)
+    s = re.sub(r"\b(?:einhundert|hundert|one hundred)\b", "100", s)
+    s = re.sub(r"\b(?:helligkeit|brightness) (?:der|von|des|of) ", "", s)
+    if m := re.fullmatch(
+        r"(?:noch |etwas |a little )?(leiser|lauter|dunkler|heller|kaelter|waermer|quieter|louder|dimmer|brighter)",
+        s,
+    ):
+        s = "es " + m[1]
     if m := re.fullmatch(
         r"(?:(?:die )?(?:lautstaerke|volume)(?: von| vom| am| des| of| on)? (.+?)|(.+?)(?: lautstaerke| volume)) (?:auf|to) (\d{1,3})(?: prozent| percent)?",
         s,
     ):
         return m[1] or m[2], "volume", int(m[3])
+    if explicit and (
+        m := re.fullmatch(
+            r"(.+?) (?:(?:auf|to) (\d{1,3})(?: prozent| percent)?|(\d{1,3}) (?:prozent|percent))", s
+        )
+    ):
+        return m[1], "brightness", int(m[2] or m[3])
     if m := re.fullmatch(
         r"(.+?) (?:auf |to )?(?:etwas |ein bisschen |a bit )?(heller|dunkler|brighter|dimmer|lauter|leiser|louder|quieter|waermer|kaelter|warmer|cooler|stumm|lautlos)",
         s,
@@ -344,7 +385,7 @@ def parse(s):
     return None
 
 
-async def send(rt, actor, msg, sess, item, op, value):
+async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
     await check_actor(rt, actor)
     try:
         service, data, match = build(rt, actor, item, op, value)
@@ -380,13 +421,18 @@ async def send(rt, actor, msg, sess, item, op, value):
     success = False
     try:
         async with asyncio.timeout(rt.settings["confirmation_seconds"]):
-            await rt.hass.services.async_call(
-                item.domain,
-                service,
-                {"entity_id": item.entity_id, **data},
-                blocking=True,
-                context=actor.context,
-            )
+            async with getattr(rt, "hardware_slots", nullcontext()):
+                await check_actor(rt, actor)
+                if guard:
+                    guard()
+                service, data, match = build(rt, actor, item, op, value)
+                await rt.hass.services.async_call(
+                    item.domain,
+                    service,
+                    {"entity_id": item.entity_id, **data},
+                    blocking=True,
+                    context=actor.context,
+                )
             if service == "send_command":
                 return msg.reply("unconfirmed")
             while not confirmed():
@@ -407,12 +453,18 @@ async def send(rt, actor, msg, sess, item, op, value):
     if not success:
         return msg.reply("unconfirmed")
     sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), op
+    if item.domain == "light" and op == "brightness" and isinstance(value, int):
+        if value == 0:
+            return msg.reply("turned_off", name=item.name)
+        return msg.reply("set_level", name=item.name, value=value)
     return msg.reply("feature_done", name=item.name, feature=msg.say("feat_" + op))
 
 
 async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
     ask = re.fullmatch(r"(?:was kann|welche funktionen hat|what can|show features of) (.+?)(?: do)?", s)
     plan = parse(s)
+    if re.fullmatch(r"(?:volle|maximale) helligkeit|full brightness|maximum brightness", s):
+        plan = ("es", "brightness", 100)
     if (
         pending.get("type") == "feature"
         and monotonic() < pending["expires"]
@@ -423,17 +475,25 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
         hits = [i for i in pending["items"] if s in (words(i.name), words(i.area))]
         if len(hits) == 1:
             return await send(rt, actor, msg, sess, hits[0], pending["op"], pending["value"])
-    if plan and (re.search(r"[-−+]\s*\d|\d[,.]\d", raw) or re.search(r"\b(?:oder|or|und|and)\b", s)):
+    if plan and (
+        re.search(r"[-−+]\s*\d|\d[,.]\d", raw)
+        or plan[1] != "brightness_kelvin"
+        and re.search(r"\b(?:oder|or|und|and)\b", s)
+    ):
         raise Rejected("feature")
     if not ask and (not plan or "?" in raw):
         return None
     label = ask[1] if ask else plan[0]
     from .memory import matching
 
+    if plan:
+        guard_exact(rt, actor, label)
     hits, _ = await target_matches(label, items, all_grants(rt))
     hits = list(dict.fromkeys(hits + matching(rt, actor, label, items)))
-    if not hits and label in {"it", "es", "sie", "ihn"} and old == "control":
-        hits = [i for i in items if (i.entity_id, i.identity) in ids]
+    if not hits and label in {"it", "es", "sie", "die", "ihn", "them"}:
+        if old == "control" or not old and (remembered := sess.recall("control")):
+            refs = ids if old == "control" else remembered[0]
+            hits = [i for i in items if (i.entity_id, i.identity) in refs]
     if not hits:
         return None if ask else msg.reply("which_target", ask=True)
     if len(hits) > 1:

@@ -19,6 +19,17 @@ GROUP = re.compile(r"\b(?:allg|allgemein|gruppe|gesamt|sammel\w*|alle|group|all|
 PHONE = re.compile(r"\b(?:handy|smartphone|telefon|mobile phone|phone|tablet)s?\b")
 
 
+def suitable(item, info, site, requested_site, named=False):
+    """Reject unlocated remote copies and incompatible or derived measurements on every read path."""
+    if info.conflict or requested_site and site != requested_site:
+        return False
+    if item.platform == "remote_homeassistant" and not (requested_site and site == requested_site):
+        return False
+    if site and not (HOME.search(site) or requested_site == site or named):
+        return False
+    return True
+
+
 def rank(item, grant, role, area, names, info):
     score = 2 * bool(area or HOME.search(names)) + int(info.source == "ha")
     if grant.role:

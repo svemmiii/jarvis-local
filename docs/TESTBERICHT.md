@@ -1,5 +1,7 @@
 # Testbericht für FRIDAY Local v0.1.0
 
+[Aktuelle Prüfung und offene Praxisabnahme für v0.2.0](TESTBERICHT-v0.2.0.md)
+
 Historischer Prüfstand der Vorgängerversion. [Entwicklungs- und Testbericht v0.1.2](TESTBERICHT-v0.1.2.md)
 
 **9. Dezember 2026.** Die Tests prüfen die vier neuen Timerfälle und messen, wie viel Zeit FRIDAY anderen Automationen lässt. Die drei HA-Core-Versionen liefen unter Python 3.14.10 auf Linux x86-64. Das Paket ist für einen kontrollierten Praxistest vorbereitet.

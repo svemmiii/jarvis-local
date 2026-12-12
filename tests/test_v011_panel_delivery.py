@@ -51,6 +51,22 @@ async def test_panel_mapping_trace_and_authorization(installed):
                         assert not (await call(command, **params))["success"]
                     assert not rt.settings["diagnostic_trace"]
                     continue
+                assert not (await call("trace"))["success"]
+                assert (await call("trace", mode="test"))["success"]
+                assert rt.traces.maxlen == 128 and rt.tracing()
+                for n in range(130):
+                    await say(hass, entry, user.id, "Welche Version bist du?", f"testmode-{n % 4}")
+                assert (
+                    0 < len(rt.traces) <= 128
+                    and sum(rt.trace_sizes) <= 512 * 1024
+                    and rt.trace_dropped >= 2
+                )
+                rt.trace_until = 0
+                size = len(rt.traces)
+                await say(hass, entry, user.id, "Wie viele Entitäten kennst du?")
+                assert not rt.tracing() and len(rt.traces) == size
+                assert (await call("trace", mode="stop"))["success"] and len(rt.traces) == size
+                assert (await call("trace", mode="clear"))["success"] and not rt.traces
                 assert not (await call("mapping", **{**edit, "identity": "obsolete"}))["success"]
                 assert (await call("mapping", **edit))["success"]
                 assert (await call("trace", enabled=True))["success"]

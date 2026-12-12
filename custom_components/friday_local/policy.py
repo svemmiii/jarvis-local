@@ -1,11 +1,13 @@
 """Shared automatic rules. Derived grants never become bulk or saved exceptions."""
 
 from collections import ChainMap
+from dataclasses import replace
 
 from homeassistant.components.homeassistant.const import DATA_EXPOSED_ENTITIES
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import slugify
 
+from . import people
 from .catalog import sensitive_name
 from .model import Grant, words
 
@@ -54,7 +56,9 @@ def family(item):
     )
 
 
-def eligible(item, wide=False):
+def eligible(item, wide=False, personal_devices=False, registry_row=None):
+    if personal_devices and people.role(item, registry_row) and not item.excluded:
+        return Grant(item.identity, 1)
     if item.excluded or item.restricted or item.platform in UNTRUSTED:
         return None
     if item.platform == "mobile_app" and (
@@ -71,8 +75,25 @@ def eligible(item, wide=False):
     return Grant(item.identity, 2 if rule else 1, purpose=rule)
 
 
+def inherited(saved, auto, adopt):
+    if (
+        adopt
+        and saved
+        and auto
+        and saved.level == 1
+        and not saved.block_bulk
+        and saved.rule in {"", "allow", "inherit"}
+        and saved.identity == auto.identity
+        and auto.level == 2
+    ):
+        return replace(saved, level=2, purpose=auto.purpose)
+    return saved or auto
+
+
 def effective(rt, item):
-    return rt.db.grants.get(item.entity_id) or getattr(rt, "automatic", {}).get(item.entity_id)
+    saved = rt.db.grants.get(item.entity_id)
+    auto = getattr(rt, "automatic", {}).get(item.entity_id)
+    return inherited(saved, auto, getattr(rt, "settings", {}).get("adopt_existing"))
 
 
 def all_grants(rt):
@@ -89,7 +110,14 @@ def rebuild(rt):
     rt.automatic = {
         e: g
         for e, i in rt.catalog.items.items()
-        if (g := eligible(i, wide))
+        if (
+            g := eligible(
+                i,
+                wide,
+                rt.settings.get("adopt_existing"),
+                registry.async_get(e) if i.platform == "mobile_app" else None,
+            )
+        )
         and (
             e in rt.db.grants
             or not cutoff
@@ -113,6 +141,11 @@ def allows(rt, actor, item, level, g):
         return False
     if level == 2 and (item.domain in s.get("no_control", ()) or actor.key in s.get("read_only", ())):
         return False
+    if item.platform == "mobile_app" and s.get("everyday") and s.get("adopt_existing"):
+        if actor.shared or not (actor.owner or actor.personal) or not people.owns(rt, actor.key, item):
+            return False
+        if people.role(item, er.async_get(rt.hass).async_get(item.entity_id)):
+            return level == 1 and g.level >= 1
     if (
         item.platform == "mobile_app"
         and s.get("everyday")
@@ -129,7 +162,8 @@ def allows(rt, actor, item, level, g):
             or not any(e.entry_id == reg.config_entry_id for e in companion(rt, actor.key))
         ):
             return False
-    if item.entity_id in rt.db.grants:
+    saved = rt.db.grants.get(item.entity_id)
+    if saved and level <= saved.level:
         if actor.personal and actor.key not in s.get("profile_readers", ()):
             # A previously private exception is not inherited by a new account.
             auto = rt.automatic.get(item.entity_id)
@@ -160,7 +194,16 @@ def companion(rt, uid):
 
 
 def own_notify(rt, uid):
-    regs = companion(rt, uid)
+    if rt.settings.get("adopt_existing"):
+        devices = people.registrations(rt, uid)
+        selected = (
+            [d for d in devices if d["notify"]]
+            or [d for d in devices if d["kind"] == "phone" and d["primary"]]
+            or devices
+        )
+        regs = [d["entry"] for d in selected]
+    else:
+        regs = companion(rt, uid)
     if len(regs) != 1:
         return None
     key = slugify(regs[0].data.get("device_name") or "")
@@ -193,7 +236,7 @@ def personal_power(rt, uid, items, kind):
             kind == "tablets"
             and ("tablet" in model or "ipad" in model or "tab " in model)
             or kind == "phones"
-            and ("phone" in model or "sm s" in model)
+            and "phone" in model
             and "tablet" not in model
             and "tab " not in model
         ):

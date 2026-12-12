@@ -179,7 +179,7 @@ async def verify_upgrade(hass, home, phase, cold):
     from custom_components.friday_local import admin
     from custom_components.friday_local.const import VERSION
 
-    assert VERSION in ({"0.1.2","0.1.3"} if before else {"0.1.4"})
+    assert VERSION in ({"0.1.2", "0.1.3", "0.1.4"} if before else {"0.2.0"})
     reg = er.async_get(hass)
     ids = []
     for n in range(412):
@@ -265,7 +265,7 @@ async def verify_upgrade(hass, home, phase, cold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy", type=Path)
-    parser.add_argument("--base", type=Path, help="Directory of an unmodified v0.1.3 source archive")
+    parser.add_argument("--base", type=Path, help="Directory of an unmodified v0.1.4 source archive")
     parser.add_argument("--phase", help=argparse.SUPPRESS)
     parser.add_argument("--cold", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, help=argparse.SUPPRESS)
@@ -325,7 +325,7 @@ def main():
         launch(NEW)
         launch(NEW)
     print(
-        "0.1.1 -> 0.1.4 -> restart: same config entry, owner, options, model token, sensor grant and timer."
+        "0.1.1 -> 0.2.0 -> restart: same config entry, owner, options, model token, sensor grant and timer."
     )
 
 

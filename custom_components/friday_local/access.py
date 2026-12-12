@@ -204,7 +204,11 @@ def permitted(rt, actor: Actor, item: Item, level: int, *, fresh=False) -> bool:
         effective = g.level
     elif actor.shared:
         effective = min(g.level, g.shared)
-    elif actor.personal and not item.restricted:
+    elif actor.personal and (
+        not item.restricted
+        or rt.settings.get("adopt_existing")
+        and policy.people.role(item, er.async_get(rt.hass).async_get(item.entity_id))
+    ):
         effective = min(g.level, profile_level(rt.settings, actor.key))
     else:
         effective = 0
@@ -282,7 +286,7 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
     if item.excluded and mode != "revoke":
         raise Rejected("denied")
     if mode == "block":
-        return Grant(item.identity, block_bulk=True)
+        return Grant(item.identity, block_bulk=True, rule="deny")
     if mode == "revoke":
         return None
     if mode == "read":
@@ -317,4 +321,9 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
         g.room,
         g.evidence,
         g.block_bulk and mode not in {"read", "read_only", "control"},
+        "read_only"
+        if mode == "read_only"
+        else "allow"
+        if mode in {"control", "read"} and (not g.rule or g.rule == "deny" or mode == "control")
+        else g.rule,
     )

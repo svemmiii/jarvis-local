@@ -127,6 +127,7 @@ class Grant:
     room: str = ""
     evidence: str = ""
     block_bulk: bool = False
+    rule: str = ""
 
 
 @dataclass(frozen=True, slots=True)

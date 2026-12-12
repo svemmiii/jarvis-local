@@ -1,6 +1,7 @@
 """Dispatch once, with bounded state observation and fresh authorization checks."""
 
 import asyncio
+from contextlib import nullcontext
 
 from homeassistant.components.light import brightness_supported
 from homeassistant.core import callback
@@ -110,13 +111,12 @@ async def switch(rt, actor, items, action, pct, *, guard=None):
                         data["brightness_pct"] = pct
                     sent.add(item.entity_id)
                     try:
-                        await rt.hass.services.async_call(
-                            item.domain,
-                            service,
-                            data,
-                            blocking=True,
-                            context=actor.context,
-                        )
+                        async with getattr(rt, "hardware_slots", nullcontext()):
+                            await check_actor(rt, actor)
+                            ready(item)
+                            await rt.hass.services.async_call(
+                                item.domain, service, data, blocking=True, context=actor.context
+                            )
                     except HomeAssistantError:
                         errors.add(item.entity_id)
                 trace_data.record(stage="confirmation", sent=len(sent), already=len(already))

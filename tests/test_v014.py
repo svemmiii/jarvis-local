@@ -258,7 +258,7 @@ async def test_dialog_timers(installed):
     assert "pausiert" in await ask("Wie lange geht der Timer noch?")
     assert "läuft" in await ask("Lass den Timer von vorhin weiterlaufen")
     assert "aufbrauchen" in await ask("Verkürze den Timer um zehn Minuten")
-    assert "aktualisiert" in await ask("Beende den Timer")
+    assert "abgebrochen" in await ask("Beende den Timer")
     assert not rt.db.jobs and rt.journal.data["receipts"] and not log
     assert not rt.provider.calls
 

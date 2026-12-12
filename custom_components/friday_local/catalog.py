@@ -104,6 +104,7 @@ class Catalog:
         self.hass = hass
         self.spawn = spawn
         self.items: dict[str, Item] = {}
+        self.exact_names = {}
         self.revision = 0
         self.over_limit = False
         self.closed = False
@@ -225,17 +226,21 @@ class Catalog:
             if self.over_limit:
                 ids = ()
             result = {}
+            exact_names = {}
             for i, entity_id in enumerate(ids):
                 if i and i % 64 == 0:
                     await asyncio.sleep(0)
                 if item := self.live(entity_id):
                     result[entity_id] = item
+                    for label in (item.name, item.entity_id, *item.aliases):
+                        exact_names.setdefault(words(label), set()).add(entity_id)
             changed = (
                 previous_limit != self.over_limit
                 or self.items != result
                 or any(self.items[key].exposed != item.exposed for key, item in result.items())
             )
             if not self.closed and changed:
+                self.exact_names = exact_names
                 self.items = result
                 self.revision += 1
                 if self.after:

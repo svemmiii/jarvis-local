@@ -24,6 +24,7 @@ from .profiles import member
 MODES = (
     "read",
     "read_only",
+    "inherit",
     "block",
     "control",
     "revoke",
@@ -68,6 +69,9 @@ def describe(rt, item, known=None):
         "protected": item.restricted,
         "stale_grant": bool(g and not valid),
         "block_bulk": bool(g and g.block_bulk),
+        "rule": (rt.db.grants[item.entity_id].rule or "legacy")
+        if item.entity_id in rt.db.grants
+        else "inherit",
         "platform": item.platform,
         "domain": item.domain,
         "kind": item.kind,
@@ -124,7 +128,23 @@ async def ws_list(hass, conn, msg):
 
 def rights_summary(rt, rows):
     return {
+        "readable_devices": len(
+            {r.get("device_id") for r in rows if r.get("device_id") and r["effective"] >= 1}
+        ),
+        "controllable_devices": len(
+            {r.get("device_id") for r in rows if r.get("device_id") and r["effective"] == 2}
+        ),
         "devices": len({r["device_id"] for r in rows if r["device_id"]}),
+        "auto_only": sum(bool(r["effective"] and r.get("id") not in rt.db.grants) for r in rows),
+        "overlap": sum(
+            bool(r["effective"] and r.get("id") in rt.db.grants and r.get("id") in rt.automatic)
+            for r in rows
+        ),
+        "adoption": "inactive"
+        if not rt.settings.get("everyday")
+        else "pending"
+        if not rt.settings.get("adopt_existing")
+        else "active",
         "saved_read": sum(g.level >= 1 for g in rt.db.grants.values()),
         "effective_read": sum(r["effective"] >= 1 for r in rows),
         "effective_control": sum(r["effective"] == 2 for r in rows),
@@ -166,6 +186,12 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
             and (old.block_bulk or item and old.identity != item.identity)
         ):
             excluded += 1
+            continue
+        if mode == "inherit":
+            if scope != "selected" or not item or len(ids) != 1:
+                raise Rejected("denied")
+            if old:
+                changes[key], snapshot[key] = None, item
             continue
         if mode == "block" and scope == "selected" and item:
             new = edited_grant(item, old, mode)

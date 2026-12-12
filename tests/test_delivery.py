@@ -204,7 +204,7 @@ async def test_followups_through_native_conversation(installed):
     assert [j["status"] for j in rt.db.jobs.values()] == ["active", "paused"]
     assert "1 Minute und 30 Sekunden" in (await say(hass, entry, user.id, "Wie lange noch?", cid))[0]
     assert "mehrere" in (await say(hass, entry, user.id, "Beende den Timer", cid))[0]
-    assert "aktualisiert" in (await say(hass, entry, user.id, "der erste", cid))[0]
+    assert "abgebrochen" in (await say(hass, entry, user.id, "der erste", cid))[0]
     assert len(rt.db.jobs) == 1 and next(iter(rt.db.jobs.values()))["status"] == "paused"
     assert rt.provider.calls == 0
 

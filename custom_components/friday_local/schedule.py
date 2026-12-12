@@ -187,7 +187,7 @@ def new_reminder(raw, s, zone, now, language="de"):
             raise Rejected("duration")
         name, status = raw[original.end() :], "active"
         due = now + delta
-    name = re.sub(r"^(?:(?:daran|an|to)\s+)+", "", name.strip(" ,.:"), flags=re.I)
+    name = re.sub(r"^(?:(?:daran|an|to)\b[\s,:]+)+", "", name.strip(" ,.:"), flags=re.I)
     return name, due, status
 
 
@@ -485,13 +485,13 @@ class Scheduler:
         if hasattr(rt, "journal") and j.get("scope") != "satellite":
             async with rt.journal.lock:
                 await rt.journal.save(receipts=rt.journal.receipts(key, j, "cancelled"))
-        return msg.reply("job_changed", name=j["name"])
+        return msg.reply("timer_cancelled", name=j["name"])
 
     async def handle_request(self, actor, msg, raw, s, *, session=None, reference=None):
         rt = self.rt
         raw = addressed_request(raw)
         if re.fullmatch(
-            r"(?:ist (?:ein|mein|noch ein) timer (?:aktuell |noch )?aktiv|gibt es (?:noch )?.*timer|welche timer (?:laufen|sind aktiv)|is (?:a|any|my) timer (?:currently )?active|are any timers running|list timers)",
+            r"(?:ist (?:aktuell|gerade|noch) (?:ein|mein) timer aktiv|habe ich (?:noch )?(?:einen|einen aktiven) timer|ist (?:ein|mein|noch ein) timer (?:aktuell |noch )?aktiv|gibt es (?:noch )?.*timer|welche timer (?:laufen|sind aktiv)|is (?:a|any|my) timer (?:currently )?active|are any timers running|list timers)",
             s,
         ):
             s = "liste timer"

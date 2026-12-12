@@ -75,7 +75,7 @@ def read_grant(key, raw):
         and shape(
             raw,
             {"identity", "level", "shared", "role", "fresh_minutes"},
-            {"purpose", "alias", "room", "evidence", "block_bulk"},
+            {"purpose", "alias", "room", "evidence", "block_bulk", "rule"},
         )
     )
     level, shared = raw["level"], raw["shared"]
@@ -105,6 +105,10 @@ def read_grant(key, raw):
     )
     blocked = raw.get("block_bulk", False)
     valid(type(blocked) is bool and (not blocked or level == 0))
+    rule = raw.get("rule", "")
+    valid(rule in {"", "allow", "deny", "read_only", "inherit"})
+    valid(rule != "deny" or blocked)
+    valid(rule != "read_only" or level == 1)
     return Grant(
         raw["identity"],
         level,
@@ -116,6 +120,7 @@ def read_grant(key, raw):
         room,
         proof,
         blocked,
+        rule,
     )
 
 
@@ -352,7 +357,7 @@ class Database:
                         k: {
                             field: value
                             for field, value in asdict(v).items()
-                            if value or field not in {"alias", "room", "evidence", "block_bulk"}
+                            if value or field not in {"alias", "room", "evidence", "block_bulk", "rule"}
                         }
                         for k, v in new_grants.items()
                     },

@@ -100,6 +100,8 @@ def prompt(
     )
     if not paid:
         system += " Answer clear questions directly and briefly. Use prior turns for pronouns and rankings. Do not add unsolicited follow-up questions."
+        if date_value := settings.get("calendar_date"):
+            system += f" The local calendar date is {date_value}. Distinguish dated facts from estimates. Do not guess ages or birth dates."
         if settings.get("clarify_topic"):
             system += " Your last reply was a question, not a fact. Resolve the unanswered reference before comparing. If unknown, say so."
         if settings.get("creative_task"):

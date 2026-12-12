@@ -153,6 +153,14 @@ async def test_personal_socket(installed):
                 snapshot = await run()
                 assert snapshot["admin"] == who.is_admin and not snapshot["facts"]
                 if who.is_admin:
+                    await run("habit_policy", changes={"categories": ["light"]})
+                    await run("power_wait", changes={"seconds": 15})
+                    await run()
+                    await run(
+                        "relation_preview",
+                        False,
+                        changes={"type": "group", "members": [], "name": "Unknown"},
+                    )
                     plan = await run("preview", changes={"everyday": True})
                     await run("commit", key=plan["token"])
                     await run("commit", False, key=plan["token"])
@@ -163,6 +171,11 @@ async def test_personal_socket(installed):
                     await run("preview", False, changes={"blocked_users": [user.id]})
                 else:
                     assert "policy" not in snapshot
+                    await run("habit_policy", False, changes={"categories": ["light"]})
+                    await run("power_wait", False, changes={"seconds": 15})
+                    await run("relation_evidence", False, changes={})
+                    await run("relation_preview", False, changes={})
+                    await run("relation_commit", False, key="another")
                     await run("preview", False, changes={"everyday": False})
                     await run("forget", False, key=other)
                     await run("delete", False, key=foreign_timer)

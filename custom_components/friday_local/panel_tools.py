@@ -1,6 +1,8 @@
 """Additional admin-only panel operations, independent of entity permissions."""
 
 import asyncio
+from collections import deque
+from time import monotonic
 
 import probatio as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
@@ -76,7 +78,13 @@ def ws_diagnosis(hass, conn, msg):
         conn.send_error(msg["id"], err.key, err.key)
 
 
-@ws.websocket_command({vol.Required("type"): DOMAIN + "/trace", vol.Required("enabled"): bool})
+@ws.websocket_command(
+    {
+        vol.Required("type"): DOMAIN + "/trace",
+        vol.Optional("enabled"): bool,
+        vol.Optional("mode"): vol.In(("test", "clear", "stop")),
+    }
+)
 @ws.require_admin
 @callback
 def ws_trace(hass, conn, msg):
@@ -84,12 +92,30 @@ def ws_trace(hass, conn, msg):
 
     try:
         rt = active(hass)
+        if mode := msg.get("mode"):
+            if mode != "stop":
+                rt.trace_dropped = 0
+                rt.traces.clear()
+                rt.trace_sizes.clear()
+            if mode == "test":
+                rt.traces = deque(maxlen=128)
+                rt.trace_sizes = deque(maxlen=128)
+            rt.trace_until = monotonic() + 3600 if mode == "test" else 0
+            rt.trace_test_completed = mode != "clear"
+            conn.send_result(msg["id"], {"enabled": rt.tracing()})
+            return
+        if "enabled" not in msg:
+            raise Rejected("denied")
         enabled = msg["enabled"]
+        rt.trace_test_completed = False
+        rt.trace_until = 0
         hass.config_entries.async_update_entry(
             rt.entry, options={**rt.entry.options, "diagnostic_trace": enabled}
         )
         rt.settings["diagnostic_trace"] = enabled
         if not enabled:
+            rt.trace_until = 0
+            rt.trace_test_completed = False
             rt.traces.clear()
             rt.trace_sizes.clear()
         conn.send_result(msg["id"], {"enabled": enabled})

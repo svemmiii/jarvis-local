@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 
 from .metadata import correction
-from .model import norm, words
+from .model import Rejected, norm, words
 
 STOP = {
     "stopp",
@@ -156,6 +156,16 @@ def functions(item, grants):
     return terms
 
 
+def guard_exact(rt, actor, target, level=2):
+    from .access import permitted
+
+    term = re.sub(r"^(?:(?:den|dem|der|das|die|the) )+", "", words(target))
+    for eid in getattr(rt.catalog, "exact_names", {}).get(term, ()):
+        item = rt.catalog.live(eid)
+        if not item or not permitted(rt, actor, item, level):
+            raise Rejected("no_target")
+
+
 async def target_matches(target, items, grants=None):
     """Resolve ID, then exact names, then room/domain terms. Yield during large scans."""
     normalized = norm(target)
@@ -197,7 +207,12 @@ async def target_matches(target, items, grants=None):
 
 
 def read_target(s):
-    m = re.fullmatch(
-        r"(?:ist|sind|is|are) (.+?) (?:an|ein|aus|eingeschaltet|ausgeschaltet|on|off)", s
-    ) or re.fullmatch(r"(?:status von|zustand von|state of|status of|lies|read) (.+)", s)
+    state = r"(?:an|ein|aus|eingeschaltet|ausgeschaltet|on|off)"
+    moment = r"(?: (?:gerade|aktuell|momentan|jetzt|currently|now))?"
+    direct = re.fullmatch(rf"(?:ist|sind|is|are) (.+?){moment} {state}", s)
+    indirect = re.fullmatch(
+        rf"(?:zeig(?:e)?|sag(?:e)?|pruef(?:e)?)(?: mir)? (?:nach )?ob (.+?){moment} "
+        rf"(?:{state} (?:ist|sind)|leuchtet|leuchten|brennt|brennen)", s
+    )
+    m = direct or indirect or re.fullmatch(r"(?:status von|zustand von|state of|status of|lies|read) (.+)", s)
     return m[1] if m else None

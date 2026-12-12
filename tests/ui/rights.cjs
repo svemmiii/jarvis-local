@@ -26,7 +26,7 @@ async function main() {
       if (!file)
         return route.fulfill({
           contentType: "text/html",
-          body: '<meta charset="utf-8"><friday-local-rights></friday-local-rights><script type="module" src="/friday_local_assets/rights.js"></script>',
+          body: '<meta charset="utf-8"><style>body{margin:0;background:var(--primary-background-color,#fafafa);color:var(--primary-text-color,#202124);font:16px Roboto,Arial,sans-serif}</style><friday-local-rights></friday-local-rights><script type="module" src="/friday_local_assets/rights.js"></script>',
         });
       if (!["rights.js", "de.json", "en.json"].includes(file)) return route.abort();
       await route.fulfill({
@@ -34,6 +34,10 @@ async function main() {
         body: await fs.readFile(path.join(assets, file)),
       });
     });
+    const capture=async(name)=>{
+      const folder=process.env.FRIDAY_UI_CAPTURE_DIR;
+      if(folder){await fs.mkdir(folder,{recursive:true});await page.screenshot({path:path.join(folder,name+".png")});}
+    };
     await page.goto("http://friday.test/");
     await page.evaluate(async () => {
       await customElements.whenDefined("friday-local-rights");
@@ -89,7 +93,7 @@ async function main() {
               style,
               stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.1.4",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.2.0",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
           if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
@@ -194,6 +198,21 @@ async function main() {
     });
     await panel.getByRole("button",{name:"Devices & features",exact:true}).click();
     await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
+    if(process.env.FRIDAY_UI_CAPTURE_DIR){
+      await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
+      await panel.getByRole("heading",{name:"Entitätsfreigaben"}).waitFor();
+      await panel.locator("table").first().evaluate(el=>{el.scrollIntoView({block:"start"});window.scrollBy(0,-100);});
+      await capture("rechte-mobil");
+      await page.evaluate(()=>window.scrollTo(0,0));
+      await page.evaluate(() => {
+        const n = document.querySelector("friday-local-rights");
+        n.showDetails({...n.rows[1], abilities:["on","off","brightness"], parameters:{supported_color_modes:["brightness"]}, features:[], available:true, evidence:"HA"});
+      });
+      await panel.getByRole("dialog").getByText("Farbmodi", {exact:false}).waitFor();
+      await capture("faehigkeiten-mobil");await page.keyboard.press("Escape");
+      await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"en"};});
+      await panel.getByRole("heading",{name:"Entity permissions"}).waitFor();
+    }
     await panel.getByLabel("Assignment", {exact:true}).selectOption("conflict");
     await panel.getByLabel("Area", {exact:true}).selectOption("");
     await panel.getByLabel("Domain", {exact:true}).selectOption("");
@@ -212,7 +231,9 @@ async function main() {
     await page.emulateMedia({ colorScheme: "dark" });
     await page.evaluate(() => {
       document.body.style.setProperty("--primary-text-color", "#eee");
-      document.body.style.setProperty("--card-background-color", "#222");
+      document.body.style.setProperty("--card-background-color", "#23262b");
+      document.body.style.setProperty("--primary-background-color", "#121418");
+      document.body.style.setProperty("--secondary-text-color", "#bac6cf");
     });
     await panel.locator(".tabs").getByRole("button",{name:"Personality & memory"}).click();
     await panel.getByText(/^Existing source corrections/).click();
@@ -227,11 +248,22 @@ async function main() {
       const node = document.querySelector("friday-local-rights");
       node.hass = {...node.ha, callWS: async m=>{
         if(m.type!=="friday_local/personal") throw Error("Unexpected administrative request");
-        return {admin:false,version:"private",name:"Guest account",facts:[{id:"f",type:"note",text:"My own note",modified:1}],jobs:[{id:"t",kind:"timer",name:"Meal",status:"paused",remaining:62}],settings:{memory_read:true,memory_write:true}};
+        return {admin:false,version:"private",name:"Guest account",devices:[{device:"personal-device",identity:"registered",name:"Companion Alpha",primary:true,person:true,kind:"phone",roles:{battery:["Battery"]}}],habit_settings:{opt_in:false,categories:["light"],excluded:[],rows:[]},facts:[{id:"f",type:"note",text:"My own note",modified:1}],jobs:[{id:"t",kind:"timer",name:"Meal",status:"paused",remaining:62}],settings:{memory_read:true,memory_write:true}};
       }};
       await node.refresh();
     });
-    assert.equal(await panel.locator(".tabs button").count(),3);
+    assert.equal(await panel.locator(".tabs button").count(),5);
+    await panel.getByRole("button",{name:"People & devices",exact:true}).click();
+    await panel.getByRole("heading",{name:"Companion Alpha"}).waitFor();
+    if(process.env.FRIDAY_UI_CAPTURE_DIR){
+      await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
+      await panel.getByRole("heading",{name:"Personen & Geräte"}).waitFor();
+      await capture("persoenliche-geraete-mobil");
+      await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"en"};});
+      await panel.getByRole("heading",{name:"People & devices"}).waitFor();
+    }
+    await panel.getByRole("button",{name:"Routines",exact:true}).click();
+    await panel.getByRole("checkbox",{name:"Allow analysis for my account on request"}).waitFor();
     await panel.getByRole("button", {name:"Personality & memory",exact:true}).click();
     await panel.getByText("My own note",{exact:true}).waitFor();
     await panel.getByRole("button", {name:"Timers & scheduled actions",exact:true}).click();

@@ -74,10 +74,15 @@ async def test_story_chain_and_open_question(loopback_install, unused_tcp_port):
             "Wie viel niedriger ist dieser?",
             "Erklär das genauer",
         ]:
+            before = len(calls)
             line, cid = await say(hass, entry, user.id, q, cid)
-            assert "Fiktive" in line or "Rangliste" in line, (q, line)
+            if q == "Wie viel niedriger ist dieser?":
+                assert "belegte Höhe" in line and len(calls) == before
+            else:
+                assert "Fiktive" in line or "Rangliste" in line, (q, line)
             assert "Everest" in str(calls[-1]) and "Witz" not in str(calls[-1])
-        assert "not a fact" in calls[-2][0]["content"] and "Rangliste" in str(calls[-2])
+        assert "not a fact" in calls[-1][0]["content"]
+        assert "Rangliste" in str(calls[-1]) and "belegte Höhe" in str(calls[-1])
         line, cid = await say(hass, entry, user.id, "Warum ist der Himmel blau?", cid)
         assert "Fiktive" in line and len(calls[-1]) == 2 and "Everest" not in str(calls[-1])
     finally:

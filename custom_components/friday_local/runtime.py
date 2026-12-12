@@ -68,6 +68,8 @@ class Runtime:
         self.dialogs = Dialogs()
         self.journal = Journal(self)
         self.planner = Planner(self)
+        self.hardware_slots = asyncio.Semaphore(4)
+        self.relation_preview = {}
         self.recorder = RecorderQueries(self)
         self.scheduler = Scheduler(self)
         self.presence = Presence(self)
@@ -81,11 +83,15 @@ class Runtime:
         self.provider.wake = self.wake_local
         self.provider.cold_notice = self.cold_notice
         self.paid = Provider(lambda: async_get_clientsession(hass))
+        self.web_active = set()
         self.tasks = set()
         self.requests = {}
         self.stopped_at = {}
         self.traces = deque(maxlen=min(128, max(16, self.settings["trace_count"])))
         self.automatic = {}
+        self.trace_until = 0.0
+        self.trace_test_completed = False
+        self.trace_dropped = 0
         self.trace_sequence = 0
         self.trace_sizes = deque(maxlen=self.traces.maxlen)
         self.trace_salt = uuid4().bytes
@@ -270,8 +276,15 @@ class Runtime:
             self.provider.last_activity = None
             self.provider.set_status("untested")
 
+    def tracing(self):
+        return (
+            monotonic() < self.trace_until
+            if self.trace_test_completed
+            else self.settings["diagnostic_trace"]
+        )
+
     def note(self, intent, role="", scope="", count=0):
-        if (turn := _CURRENT_TURN.get()) and self.settings["diagnostic_trace"]:
+        if (turn := _CURRENT_TURN.get()) and self.tracing():
             turn.decision = (intent, role, scope, count)
 
     def mark_model_call(self):
@@ -426,7 +439,7 @@ class Runtime:
                 "api_ms": 0.0,
                 "stored_read": sum(g.level > 0 for g in self.db.grants.values()),
             }
-            if self.settings["diagnostic_trace"]
+            if self.tracing()
             else None
         )
         trace_token = trace_data.current.set(details)
@@ -600,7 +613,7 @@ class Runtime:
                     del self.requests[scope]
             self.counts[outcome] += 1
             self.last_ms = round((monotonic() - started) * 1000, 1)
-            if self.settings["diagnostic_trace"] and details is not None and not self.closed:
+            if self.tracing() and details is not None and not self.closed:
                 chat = CURRENT.get()
                 details.update(
                     progress_events=int(bool(chat and chat.progress_sent)),
@@ -609,6 +622,8 @@ class Runtime:
                     deadline_s=details["budget_s"],
                 )
                 self.trace_sequence += 1
+                if len(self.traces) == self.traces.maxlen:
+                    self.trace_dropped += 1
                 self.traces.append(
                     (
                         monotonic(),
@@ -637,11 +652,12 @@ class Runtime:
 
                 self.trace_sizes.append(len(json.dumps(self.traces[-1][1], indent=2).encode()) + 512)
                 while self.traces and sum(self.trace_sizes) > 510000:
+                    self.trace_dropped += 1
                     self.traces.popleft()
                     self.trace_sizes.popleft()
 
     def report(self):
-        while self.traces and monotonic() - self.traces[0][0] > 7 * 86400:
+        while not self.trace_test_completed and self.traces and monotonic() - self.traces[0][0] > 7 * 86400:
             self.traces.popleft()
             if self.trace_sizes:
                 self.trace_sizes.popleft()
@@ -669,6 +685,8 @@ class Runtime:
             "host_resources": self.resources.report(),
             "registry_listeners": self.catalog.listener_count,
             "profile_listeners": self.presence.listener_count,
+            "trace_dropped": self.trace_dropped,
+            "trace_test_seconds": max(0, round(self.trace_until - monotonic())),
             "diagnostic_trace": [data for _, data in self.traces],
             "storage_budget_bytes": 50_000_000,
             "store_payload_limit_bytes": 8_000_000,

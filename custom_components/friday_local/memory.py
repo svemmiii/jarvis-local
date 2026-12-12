@@ -182,7 +182,10 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
             for r in rows(rt, actor, True)
             if words(r["text"]) == label
             or r["type"] == "short"
-            and re.fullmatch(r"ich kurze antworten bevorzuge|i prefer short answers", label)
+            and re.fullmatch(
+                r"ich (?:kurze|knappe) antworten (?:bevorzuge|will|mag|moechte)|ich (?:will|mag|moechte) (?:kurze|knappe) antworten|i (?:prefer|want|like) short answers",
+                label,
+            )
         ]
         if len(hits) != 1:
             raise Rejected("memory_which")

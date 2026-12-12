@@ -10,7 +10,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util.dt import get_default_time_zone
 
-from . import trace_data
+from . import selection, trace_data
 from .access import check_actor, require
 from .durations import integer
 from .intents import search_items
@@ -33,6 +33,7 @@ OP = {
 DAY = re.compile(
     r"\b(?:gestern|vorgestern|heute|yesterday|today|day before yesterday|letzte\w*|last|am \d+)\b"
 )
+POINT = re.compile(r"\b(?:um|at)\s+(\d{1,2}):(\d{2})(?:\s*Uhr)?\b", re.I)
 DATE = re.compile(r"\b(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.(\d{1,2})\.(\d{4}))\b")
 HOURS = re.compile(
     r"\b(?:von|zwischen|from|between)\s+(\d{1,2}):(\d{2})\s+(?:bis|und|to|and)\s+(\d{1,2}):(\d{2})\b", re.I
@@ -78,7 +79,10 @@ def windows(raw, now, days, op, *, comparison=True):
             return [(now - days * 86400, now)]
         raise Rejected("history_limit")
     start, end = civil(day, 0, 0), civil(day + timedelta(days=1), 0, 0)
-    if clock := HOURS.search(raw):
+    if op == "point" and (point := POINT.search(raw)):
+        start = civil(day, int(point[1]), int(point[2]))
+        end = start + 0.000001
+    elif clock := HOURS.search(raw):
         start, end = civil(day, int(clock[1]), int(clock[2])), civil(day, int(clock[3]), int(clock[4]))
     elif ":" in raw or len(DATE.findall(raw)) > 1:
         raise Rejected("history_limit")
@@ -96,9 +100,11 @@ class Result:
     coverage: float
     unit: str
     count: int
+    suspect: bool = False
 
 
-def aggregate(rows, start, end, op, unit, wanted):
+def aggregate(rows, start, end, op, unit, wanted, role=""):
+    suspect = False
     covered = total = 0.0
     best = at = None
     for ix, (t, v, u) in enumerate(rows):
@@ -118,8 +124,9 @@ def aggregate(rows, start, end, op, unit, wanted):
                     at = t
             continue
         x = numeric(v)
-        if x is None:
+        if x is None or role in {"humidity", "battery"} and not 0 <= x <= 100:
             continue
+        suspect |= role == "humidity" and x == 0
         if u != unit:
             raise Rejected("history_unit")
         covered += span
@@ -129,14 +136,14 @@ def aggregate(rows, start, end, op, unit, wanted):
     if covered <= 0 or op == "last" and at is None:
         raise Rejected("history_empty")
     answer = total / covered if op == "mean" else total if op in {"duration", "last"} else best
-    return Result(answer, at if op != "mean" else None, covered / (end - start), unit, len(rows))
+    return Result(answer, at if op != "mean" else None, covered / (end - start), unit, len(rows), suspect)
 
 
-def fetch(hass, eid, created, ranges, op, unit, wanted):
+def fetch(hass, eid, created, ranges, op, unit, wanted, role="", budget=10000):
     # All LazyState fields, including attributes, are materialized on the Recorder executor.
     from homeassistant.components.recorder.history import state_changes_during_period
 
-    limit = 10000 // len(ranges)
+    limit = budget // len(ranges)
     results = []
     for start, end in ranges:
         if created <= 0 or created >= end:
@@ -162,7 +169,7 @@ def fetch(hass, eid, created, ranges, op, unit, wanted):
         samples = read(begin, end, limit - 1)
         if len(samples) >= limit - 1:
             raise Rejected("history_limit")
-        results.append(aggregate(prior + samples, start, end, op, unit, wanted))
+        results.append(aggregate(prior + samples, start, end, op, unit, wanted, role))
     return results
 
 
@@ -176,7 +183,7 @@ class RecorderQueries:
         if not task.cancelled():
             task.exception()
 
-    async def read(self, actor, item, ranges, op, wanted):
+    async def read(self, actor, item, ranges, op, wanted, *, budget=10000, role=""):
         rt = self.rt
         await check_actor(rt, actor)
         require(rt, actor, item)
@@ -195,7 +202,16 @@ class RecorderQueries:
         began = monotonic()
         try:
             task = db.async_add_executor_job(
-                fetch, rt.hass, item.entity_id, reg.created_at.timestamp(), ranges, op, item.unit, wanted
+                fetch,
+                rt.hass,
+                item.entity_id,
+                reg.created_at.timestamp(),
+                ranges,
+                op,
+                item.unit,
+                wanted,
+                role or item.kind,
+                budget,
             )
             self.jobs.add(task)
             task.add_done_callback(self.finished)
@@ -222,13 +238,34 @@ def clock(ts):
     return datetime.fromtimestamp(ts, get_default_time_zone()).strftime("%d.%m.%Y %H:%M %Z")
 
 
-async def handle(rt, actor, msg, sess, raw, s, items, old):
+async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None):
+    if pending and pending.get("type") == "history_source" and monotonic() < pending["expires"]:
+        chosen = [
+            i
+            for i in items
+            if (i.entity_id, i.identity) in pending["choices"] and s in {words(i.name), words(i.entity_id)}
+        ]
+        if len(chosen) == 1:
+            return await handle(
+                rt, actor, msg, sess, pending["raw"], pending["query"], items, "", selected=chosen[0]
+            )
     prev = sess.recall("history") if old == "history" else None
+    if prev and s in {"wann war das", "wann genau", "zu welcher uhrzeit", "when was that", "at what time"}:
+        eid, identity, _ = prev[0]
+        item = rt.catalog.live(eid)
+        if not item or item.identity != identity:
+            raise Rejected("denied")
+        require(rt, actor, item)
+        sess.kind, sess.ids, sess.action, sess.role = "history", *prev[:3]
+        stamp = sess.recall("extreme_time")
+        return msg.reply("history_at", time=clock(stamp)) if stamp else msg.reply("history_time_unknown")
     follow = prev and re.fullmatch(
         r"(?:und |and )?(?:gestern|heute|vorgestern|today|yesterday|day before yesterday|(?:die )?(?:letzten|last) \w+ \w+)",
         s,
     )
     op = next((k for k, pattern in OP.items() if re.search(pattern, s)), None)
+    if not op and POINT.search(raw) and HISTORY.search(s):
+        op = "point"
     if not follow and (
         not op
         or not HISTORY.search(s)
@@ -261,6 +298,7 @@ async def handle(rt, actor, msg, sess, raw, s, items, old):
         site = alternate_site(s)
         pool = []
         by_name = []
+        scores = {}
         for_area = re.sub(r"\b(?:im durchschnitt|in den letzten|in the last|in der vergangenheit)\b", "", s)
         location = re.search(
             r"\b(?:im|in der|in the|in) (.+?)(?: gestern| heute| yesterday| today| von | zwischen | am |$)",
@@ -278,7 +316,7 @@ async def handle(rt, actor, msg, sess, raw, s, items, old):
             info = description(i, g, rt.hass.states.get(i.entity_id))
             area, names, place, all_names = tags(i, known, g)
             if (
-                info.conflict
+                not selection.suitable(i, info, place, site or (place if contains(s, place) else ""))
                 or place
                 and not HOME.search(place)
                 and not contains(s, place)
@@ -307,13 +345,48 @@ async def handle(rt, actor, msg, sess, raw, s, items, old):
             if named:
                 by_name.append(i)
             pool.append(i)
-        priority = [i for i in pool if effective(rt, i).role]
-        pool = by_name or priority or pool
-    if len(pool) != 1:
-        raise Rejected("ambiguous_source" if pool else "no_sensor")
-    item = pool[0]
+            scores[i.entity_id] = selection.rank(i, g, info.role, area, names, info)
+        if selected:
+            pool = [i for i in pool if i == selected]
+        elif by_name:
+            pool = by_name
+        elif pool:
+            best = max(scores.values())
+            pool = [i for i in pool if scores[i.entity_id] == best]
+    if not pool:
+        raise Rejected("no_sensor")
+    if len(pool) > 4:
+        raise Rejected("ambiguous_source")
     ranges = windows(raw, datetime.now(UTC).timestamp(), rt.settings["history_days"], op)
-    results = await rt.recorder.read(actor, item, ranges, op, wanted)
+    found = []
+    try:
+        async with asyncio.timeout(5):
+            for source in pool:
+                try:
+                    result = await rt.recorder.read(
+                        actor, source, ranges, op, wanted, budget=10000 // len(pool), role=role
+                    )
+                except Rejected as exc:
+                    if exc.key != "history_empty":
+                        raise
+                else:
+                    found.append((source, result))
+    except TimeoutError as exc:
+        raise Rejected("history_limit") from exc
+    if not found:
+        raise Rejected("history_empty")
+    for source, _ in found:
+        require(rt, actor, source)
+    if len(found) > 1:
+        sess.pending = {
+            "type": "history_source",
+            "choices": [(i.entity_id, i.identity) for i, _ in found],
+            "raw": raw[:400],
+            "query": s[:400],
+            "expires": monotonic() + 60,
+        }
+        return msg.reply("history_choose", names=", ".join(source.name for source, _ in found), ask=True)
+    item, results = found[0]
     if (op == "mean" or len(ranges) > 1) and min(r.coverage for r in results) < 0.5:
         return msg.reply("history_sparse", coverage=msg.number(100 * min(r.coverage for r in results)))
     lines = []
@@ -352,4 +425,11 @@ async def handle(rt, actor, msg, sess, raw, s, items, old):
         op,
         role,
     )
+    sess.remember(
+        "extreme_time", results[0].stamp if len(results) == 1 and op in {"min", "max", "last"} else None
+    )
+    if len(pool) > 1:
+        lines.append(msg.say("history_alternative"))
+    if any(r.suspect for r in results):
+        lines.append(msg.say("history_suspect"))
     return msg.reply("history_result", name=item.name, text=" ".join(lines))

@@ -6,7 +6,11 @@ Im gemounteten Konfigurationsverzeichnis des Home-Assistant-Containers liegt die
 
 Nach Veröffentlichung eines passenden GitHub-Repositorys lässt es sich unter **Einstellungen → Marketplace** als benutzerdefiniertes Repository vom Typ **Integration** hinzufügen. Dort die tatsächliche Repository-URL einsetzen. Das ZIP enthält Quellcode, Tests und Arbeitsunterlagen. Für die manuelle HA-Installation genügt der Domainordner. Die Aufnahme in den öffentlichen Katalog und der GitHub-Release stehen aus. [Offizielle Marketplace-Anleitung](https://www.home-assistant.io/integrations/marketplace/)
 
-## Update von v0.1.3 und v0.1.2
+## Update von FRIDAY Local
+
+Bei einer Installation mit v0.1.4 den bestehenden Integrationseintrag behalten und den Integrationsordner durch `custom_components/friday_local` aus dieser ZIP ersetzen. Nach dem Neustart die Bestandsvorschau im Bereich **Rechte & Sicherheit** prüfen. Details zu Sicherung und Rückweg stehen in der [Migrationsanleitung](MIGRATION.md).
+
+### Bisheriger Updatepfad von v0.1.3 und v0.1.2
 
 [Konfiguration sichern und Code ersetzen](MIGRATION.md). Der bestehende Eintrag bleibt erhalten. In der Seitenleiste **Rechte & Sicherheit** öffnen, bevor du den neuen Alltagszugriff bestätigst. Unter **Konfigurieren → Lokales Sprachmodell** kannst du die gespeicherten Fristen und die automatische Strategie prüfen. Ein leeres Schlüsselfeld beim Bearbeiten behält den bisherigen Schlüssel.
 
@@ -16,7 +20,7 @@ Bei der Ersteinrichtung kann der angemeldete HA-Administrator die empfohlenen Al
 
 Für besondere Wünsche **Konfigurieren → Profile, Sprachgeräte und Zustellung** öffnen. Hier lassen sich ein abweichender Name, Einschränkungen, eine eindeutige private Zustellung oder zulässige Handy-/Tablet-Sensoren eintragen. Der erweiterte Lesebereich für gewöhnliche Sensoren ist separat wählbar. Bei unklarer Companion-Zuordnung bleibt die private Quelle gesperrt, bis sie gezielt zugeordnet ist. Ein lokaler Timer ohne Zustellweg kann seine Restzeit melden. Eine Hintergrundnachricht lässt sich dann nicht zusagen. Ein gemeinsam genutztes Sprachgerät hat einen separaten eingeschränkten Zugang.
 
-[Seitenleiste, Timer, Zeitpläne, Historie und Gedächtnis](BEDIENUNG-v0.1.4.md)
+[Seitenleiste, Timer, Zeitpläne, Historie und Gedächtnis](BEDIENUNG-v0.2.0.md)
 
 ## Update von v0.1.0 oder v0.1.1
 

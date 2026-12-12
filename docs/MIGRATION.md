@@ -1,6 +1,15 @@
-# Update auf FRIDAY Local v0.1.4
+# Update auf FRIDAY Local v0.2.0
 
-## Bestehendes FRIDAY Local v0.1.3 oder v0.1.2
+## Von v0.1.4 auf v0.2.0
+
+1. Ein vollständiges Home-Assistant-Backup einschließlich Konfiguration, Registry, persönlichem FRIDAY-Speicher und gegebenenfalls Recorder erstellen. Die v0.1.4-ZIP dazu aufbewahren.
+2. Im bestehenden Checkout den Inhalt des neuen Quellarchivs übernehmen. Für die HA-Installation den Integrationsordner `custom_components/friday_local` vollständig austauschen und HA neu starten. Der vorhandene Konfigurationseintrag bleibt zugeordnet.
+3. In der Seitenleiste unter **Rechte & Sicherheit** das gewünschte Konto kontrollieren. Für bestehende Geräte die Alltagsregeln und die Bestandsübernahme auswählen, Vorschau lesen und bestätigen. Eine Lesebeschränkung oder Sperre lässt sich für ein einzelnes Gerät gezielt auf Standard zurückstellen.
+4. Existierende persönliche Fakten, Timer, Zeitpläne und die Modellkonfiguration prüfen. Neue Zusatzfunktionen verlangen eigene Zustimmungen. Die Auswahl von Primärgeräten und Beziehungen ist an Registry-Identitäten gebunden.
+5. Für einen vollständigen Rückweg HA stoppen und das zusammengehörige Backup mit v0.1.4 wiederherstellen. Der ältere Stand kann die neuen Regeleinträge und ergänzten privaten Einstellungen nicht vollständig interpretieren. Eine reine Rückkopie der alten Python-Dateien ist kein geprüfter Daten-Rollback.
+
+
+## Bisheriger Zwischenschritt von v0.1.3 oder v0.1.2 auf v0.1.4
 
 1. Vor dem Austausch einen Zeitraum ohne unmittelbar fällige Aufträge wählen. Ein konsistentes vollständiges HA-Backup einschließlich Code, Konfiguration und privatem Speicher erstellen und geschützt aufbewahren. Einen bekannten gesperrten Sensor, eine freigegebene Lampe und die Restzeit eines vorhandenen Timers für den Vergleich notieren.
 2. HA anhalten, den Ordner `custom_components/friday_local` vollständig durch den gleichnamigen Ordner aus der ZIP ersetzen und HA starten. Eintrag und Daten bleiben liegen. Für diesen Versionsschritt ist kein Migrationsskript nötig.

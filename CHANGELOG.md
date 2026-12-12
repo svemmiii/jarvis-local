@@ -1,5 +1,13 @@
 # Änderungen
 
+## v0.2.0 · Vorabversion vom 11. Dezember 2026
+
+- Die Rechtevorschau erfasst auch ältere Entitäten. Eine bestätigte Bestandsübernahme kann einer geeigneten Leuchte Steuerrechte geben. Sperren, individuelle Lesebeschränkungen, die Registry-Identität und die HA-Rechte gelten bei jeder Verwendung.
+- Eigene Companion-Geräte lassen sich als Smartphone oder Tablet bestätigen. Anfragen nach Akku oder Ladezustand, die Primärauswahl und das Zustellziel beziehen sich auf das angemeldete Konto.
+- FRIDAY zählt die tatsächlich steuerbaren Geräte, versteht Zeitaufträge bis zu einer Uhrzeit und prüft Helligkeit und Farbtemperatur gemeinsam. Bei Messwerten nutzt der Verlauf die Quellenbewertung der Liveabfrage. Folgefragen nach der Extremzeit verwenden den Recorder.
+- Die Seitenleiste unterstützt bestätigte Leuchtengruppen und getrennte Freigaben für einen Versorgungsschalter. Für einen ausgewählten Schalter und eine Leuchte prüft FRIDAY auf Wunsch im Recorder, wie oft das Schalten und die Wiedererreichbarkeit der Leuchte zeitlich zusammenfielen.
+- Persönlich aktivierte Gewohnheitsauswertungen nutzen Ereignisse aus dem Recorder. Die optionale Wikipedia-Recherche fragt vor der Übertragung nach dem konkreten öffentlichen Begriff. Der einstündige Diagnosetest und der Ergebnisexport erleichtern die Praxisabnahme.
+
 ## v0.1.4 · 11. Dezember 2026
 
 - Nach einmaliger Zustimmung nutzen aktive HA-Konten geeignete Assist-Entitäten. HA-Rechte, persönliche Sperren, bestätigte Zwecke und die Bindung an die konkrete Geräteidentität gelten bei jeder Verwendung. Alte Installationen behalten zunächst ihre Freigaben.

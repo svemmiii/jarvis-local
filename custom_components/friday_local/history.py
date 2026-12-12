@@ -307,7 +307,29 @@ async def local_general_answer(
             turn.mark = Mark(scope, digest(turn.user, computed), chain or uuid4().hex)
         trace_data.record(context="reported_values", calculation="difference")
         return computed, False
+    if (
+        follow
+        and pairs
+        and not actor.shared
+        and re.fullmatch(
+            r"(?:um )?wie ?viel (?:niedriger|hoeher) ist (?:der|die|er|sie|dieser|diese)", words(raw)
+        )
+        and any(re.search(r"\b(?:berge?|mountain|gipfel)\b", words(q + " " + a)) for q, a in pairs)
+        and sum(bool(re.search(r"\d[\d.,]*\s*(?:meter|m)\b", a, re.I)) for _, a in pairs) < 2
+    ):
+        sess.kind = "general"
+        answer = msg.say("missing_elevation")
+        if turn and scope:
+            turn.mark = Mark(scope, digest(turn.user, answer), chain, unresolved=True)
+        trace_data.record(context="conversation", calculation="missing_height")
+        return answer, False
     settings = {**getattr(msg, "settings", rt.settings), "honorific": ""}
+    if re.search(
+        r"\b(?:alter|alt|geburtstag|heute|derzeit|heutzutage|age|old|today|currently)\b", words(raw)
+    ):
+        from homeassistant.util.dt import now
+
+        settings["calendar_date"] = now().date().isoformat()
     if unresolved:
         settings["clarify_topic"] = True
     if creative:

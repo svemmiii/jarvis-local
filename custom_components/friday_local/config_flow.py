@@ -68,7 +68,12 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
             owner = await self.hass.auth.async_get_owner()
             if owner is None:
                 return self.async_abort(reason="owner_missing")
-            self.initial = {**user_input, "owner": owner.id, "policy_version": 1}
+            self.initial = {
+                **user_input,
+                "owner": owner.id,
+                "policy_version": 2,
+                "adopt_existing": bool(user_input.get("everyday")),
+            }
             if user_input.get("use_model"):
                 return await self.async_step_provider()
             return self.finish()

@@ -2,12 +2,12 @@
 
 Ein lokaler Assist-Agent für Home Assistant. FRIDAY liest freigegebene Messwerte, vergleicht Räume, bedient eindeutig zugeordnete Geräte und führt persönliche Timer. Deutsch und Englisch sind enthalten. Die lokale Steuerung und der HA-Recorder funktionieren auch ohne Sprachmodell.
 
-**v0.1.4 · Testversion für HA ab 2026.11.0.** [Testergebnisse und offene Hardwareabnahme](docs/TESTBERICHT-v0.1.4.md) · [Bedienung mit Beispielen](docs/BEDIENUNG-v0.1.4.md)
+**v0.2.0 · Vorabversion für Home Assistant ab 2026.11.0.** [Testergebnisse und offene Hardwareabnahme](docs/TESTBERICHT-v0.2.0.md) · [Bedienung mit Beispielen](docs/BEDIENUNG-v0.2.0.md)
 
-## Update von v0.1.3
+## Update von v0.1.4 auf v0.2.0
 
 1. Ein vollständiges HA-Backup anlegen und den Ordner `custom_components/friday_local` aus dem Archiv ersetzen. HA neu starten. Der vorhandene Einrichtungseintrag, Freigaben, Timer und Modelloptionen bleiben erhalten.
-2. Unter **FRIDAY Local → Rechte & Sicherheit** die empfohlenen Alltagsfunktionen prüfen. Die erweiterten Regeln gelten erst nach der Vorschau und Bestätigung. Zweifelhafte alte Freigaben bleiben gesperrt. [Migration und Rückweg](docs/MIGRATION.md)
+2. Unter **FRIDAY Local → Rechte & Sicherheit** die Vorschau für bereits vorhandene Geräte prüfen. Erst die Bestätigung erweitert den Alltagszugriff auf passende Bestandsgeräte. „Nur lesen“ und ausdrückliche Sperren haben Vorrang. [Migration und Rückweg](docs/MIGRATION.md)
 3. Einen bekannten Messwert und eine bestehende Sperre im persönlichen Assist-Dialog prüfen. Für einen Zeitauftrag zunächst eine beaufsichtigte harmlose Lampe verwenden.
 
 ## Neuinstallation
@@ -47,11 +47,11 @@ Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sp
 - [Prüfverfahren und Pi-Messung](docs/PRUEFUNG.md)
 - [Auftrag mit den 31 Punkten](docs/AUFTRAG-v0.1.2.md)
 - [Entwicklungsauftrag für v0.1.3](docs/AUFTRAG-v0.1.3.md)
-- [Entwicklungsauftrag für v0.1.4](docs/AUFTRAG-v0.1.4.md)
-- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.1.4.md)
+- [Entwicklungsauftrag für v0.2.0](docs/AUFTRAG-v0.2.0.md)
+- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.2.0.md)
 - [Änderungen](CHANGELOG.md)
 
-Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.1.4`.
+Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.2.0`.
 
 ## Lizenz und Mitarbeit
 

@@ -136,7 +136,7 @@ class FridayRights extends HTMLElement {
     top.append(element("strong","FRIDAY Local"),element("span",data.name || "Home Assistant"),button(t.refresh,()=>this.refresh().catch(()=>this.problem())));
     const menu=element("nav");
     menu.className="tabs";
-    const tabs=data.admin?["overview","catalog","memory","ai","security","jobs","advanced"]:["overview","memory","jobs"];
+    const tabs=data.admin?["overview","catalog","people","families","memory","habits","ai","security","jobs","advanced"]:["overview","people","memory","habits","jobs"];
     if(!tabs.includes(this.tab)) this.tab="overview";
     for (const id of tabs) {
       const b=button(t["tab_"+id],()=>{this.tab=id;this.build();this.shadowRoot.querySelector("h1")?.focus();});
@@ -178,7 +178,7 @@ class FridayRights extends HTMLElement {
     main.append(element("p",t.welcome+" "+(d.name||"Home Assistant")));
     const cards=element("div");
     cards.className="cards";
-    const stats=d.admin?[[t.stat_effective_read,this.stats.effective_read],[t.stat_effective_control,this.stats.effective_control],[t.stat_devices,this.stats.devices],[t.sensors,this.rows.filter(r=>r.effective&&r.domain==="sensor").length],[t.tab_ai,t["status_"+this.stats.model_state]||this.stats.model_state||t.model_off]]:[];
+    const stats=d.admin?[[t.stat_effective_read,this.stats.effective_read],[t.stat_effective_control,this.stats.effective_control],[t.readable_devices,this.stats.readable_devices],[t.controllable_devices,this.stats.controllable_devices],[t.sensors,this.rows.filter(r=>r.effective&&r.domain==="sensor").length],[t.tab_ai,t["status_"+this.stats.model_state]||this.stats.model_state||t.model_off]]:[];
     stats.push([t.tab_memory,d.facts.length],[t.tab_jobs,d.jobs.filter(j=>["active","paused","waiting","arrival"].includes(j.status)).length]);
     for (const [label,value] of stats) {
       const card=element("div");
@@ -250,10 +250,10 @@ class FridayRights extends HTMLElement {
   }
   policyView(main) {
     const d=this.personal,t=this.t;
-    main.append(element("p",t.policy_hint));
+    main.append(element("p",t.policy_hint),element("p",[t["adoption_"+this.stats.adoption],t.auto_only+" "+(this.stats.auto_only??0),t.overlap+" "+(this.stats.overlap??0)].filter(Boolean).join(" · ")));
     const changes={};
     const settings=element("section");
-    for (const key of ["everyday","wide_read"]) {
+    for (const key of ["everyday","adopt_existing","wide_read","research_enabled"]) {
       const input=element("input");
       input.type="checkbox";
       input.checked=!!d.policy[key];
@@ -290,7 +290,7 @@ class FridayRights extends HTMLElement {
     main.append(button(t.policy_preview,async()=>{
       try{
         const snapshot=await this.call("personal",{op:"preview",revision:d.version,changes:{everyday:!!d.policy.everyday,...changes}});
-        this.confirm([snapshot.policy.everyday?t.policy_on:t.policy_off,...["added","controls","removed","ambiguous","protected"].map(k=>t["count_"+k]+" "+snapshot[k]),t.caution].join("\n"),()=>this.change("commit",{key:snapshot.token}));
+        this.confirm([snapshot.policy.everyday?t.policy_on:t.policy_off,...["added","controls","removed","unchanged","denied","ambiguous","protected"].map(k=>t["count_"+k]+" "+snapshot[k]),t.caution].join("\n"),()=>this.change("commit",{key:snapshot.token}));
       }catch(e){this.problem(e);}
     }));
     this.settingsLink(main);
@@ -298,6 +298,68 @@ class FridayRights extends HTMLElement {
   build() {
     const t = this.t;
     const main=this.shell();
+    if(this.tab==="habits"){
+      const t=this.t,h=this.personal.habit_settings||{opt_in:false,excluded:[],categories:[],rows:[]};
+      if(this.personal.admin){
+        const cats=new Set(h.categories), section=element("section");
+        section.append(element("h3",t.habit_categories));
+        for(const key of ["arrival","light","duration"]){const c=element("input");c.type="checkbox";c.checked=cats.has(key);c.onchange=()=>c.checked?cats.add(key):cats.delete(key);field(section,t["habit_"+key],c);}
+        section.append(button(t.save,()=>this.confirm(t.habit_categories,()=>this.change("habit_policy",{changes:{categories:[...cats]}}))));main.append(section);
+      }
+      const form=element("section"), consent=element("input"), exclusions=element("input");
+      consent.type="checkbox";consent.checked=h.opt_in;exclusions.value=h.excluded.join(", ");
+      field(form,t.habit_opt,consent);field(form,t.habit_dates,exclusions);
+      form.append(button(t.save,()=>this.change("habit_options",{changes:{opt_in:consent.checked,excluded:exclusions.value.split(",").map(s=>s.trim()).filter(Boolean)}})));
+      for(const row of h.rows)form.append(element("p",[row.source,t["habit_"+row.category],row.from,row.until,t.samples+" "+row.samples].join(" · ")));
+      form.append(button(t.forget_habits,()=>this.confirm(t.forget_habits,()=>this.change("forget_habits"))));main.append(form);return;
+    }
+    if(this.tab==="families"){
+      const t=this.t, rows=this.personal.relations||[];
+      const preview=async changes=>{
+        try{
+          const result=await this.call("personal",{op:"relation_preview",revision:this.personal.version,changes});
+          const row=result.relation;
+          const refs=row?[...row.members.map(r=>r.entity||rows.find(x=>x.id===r.group)?.name),row.supply?.entity].filter(Boolean).join(", "):"";
+          this.confirm([t["relation_"+changes.type],row?.name,refs,(row?.type==="requires_power"?t.power_side_effect:"")].filter(Boolean).join(" · "),()=>this.change("relation_commit",{key:result.token}));
+        }catch(e){this.problem(e);}
+      };
+      for(const row of rows){
+        const card=element("section");
+        card.append(element("h3",row.name),element("p",t["relation_"+row.type]),element("p",row.members.map(r=>r.entity||rows.find(x=>x.id===r.group)?.name).join(", ")));
+        if(row.supply){card.append(element("p",row.supply.entity),button(row.auxiliary?t.relation_disable:t.relation_authorize,()=>preview({type:row.auxiliary?"disable":"authorize",id:row.id})));}
+        card.append(button(t.relation_remove,()=>preview({type:"remove",id:row.id})));main.append(card);
+      }
+      const form=element("section"), name=element("input"), members=element("select");
+      name.maxLength=64;members.multiple=true;members.size=6;
+      for(const opt of [...this.rows.filter(r=>r.domain==="light"&&r.effective===2 || r.platform==="group"&&["light","group"].includes(r.domain)&&r.effective>=1).map(r=>[r.id,r.name]),...rows.filter(r=>r.type==="group").map(r=>[r.id,r.name])])members.add(new Option(opt[1],opt[0]));
+      const kind=select([["group",t.relation_group],["requires_power",t.relation_requires_power]]);
+      const supply=select([["",t.choose],...this.rows.filter(r=>r.domain==="switch"&&r.effective===2&&r.purpose==="lighting").map(r=>[r.id,r.name])]);
+      field(form,t.relation_type,kind);field(form,t.relation_name,name);field(form,t.relation_members,members);field(form,t.relation_supply,supply);
+      form.append(button(t.policy_preview,()=>preview({name:name.value,type:kind.value,members:[...members.selectedOptions].map(o=>o.value),supply:supply.value})));
+      const evidence=element("p");form.append(button(t.relation_evidence,async()=>{try{const [member]=members.selectedOptions;const result=await this.call("personal",{op:"relation_evidence",changes:{supply:supply.value,light:member?.value}});evidence.textContent=[result.candidate?t.evidence_candidate:t.evidence_sparse,t.evidence_support+" "+result.support,t.evidence_counter+" "+result.counter,t.evidence_days+" "+result.days].join(" · ");}catch(e){this.problem(e);}}),evidence);
+      const delay=element("input");delay.type="number";delay.min="5";delay.max="30";delay.value=this.personal.power_wait_seconds||20;
+      field(form,t.wait_seconds,delay);form.append(button(t.save,()=>this.change("power_wait",{changes:{seconds:Number(delay.value)}})));
+      main.append(form);return;
+    }
+    if(this.tab==="people"){
+      const t=this.t;
+      main.append(element("p",this.personal.name),element("p",t.people_hint));
+      for(const row of this.personal.devices||[]){
+        const card=element("section"), kind=select([["",t.unknown],["phone",t.phone],["tablet",t.tablet]]);
+        kind.value=row.kind;
+        card.append(element("h3",row.name),element("p",row.person?t.device_person:t.device_companion));
+        field(card,t.device_kind,kind);
+        const primary=element("input"), notify=element("input");
+        primary.type=notify.type="checkbox"; primary.checked=row.primary; notify.checked=row.notify;
+        field(card,t.device_primary,primary);field(card,t.device_notify,notify);
+        const roles=element("details");roles.append(element("summary",t.device_roles));
+        for(const [role,names] of Object.entries(row.roles)) roles.append(element("p",(t["personal_"+role]||role)+" · "+names.join(", ")));
+        card.append(roles,button(t.save,()=>this.change("personal_device",{key:row.device,changes:{identity:row.identity,kind:kind.value,primary:primary.checked,notify:notify.checked}})));
+        main.append(card);
+      }
+      if(!this.personal.devices?.length)main.append(element("p",t.no_personal_devices));
+      return;
+    }
     if(this.tab==="overview")return this.landing(main);
     if(this.tab==="memory")return this.memoryView(main);
     if(this.tab==="jobs")return this.jobsView(main);
@@ -401,6 +463,7 @@ class FridayRights extends HTMLElement {
       "read",
       "control",
       "read_only",
+      "inherit",
       "block",
       "share_read",
       "share_control",
@@ -492,7 +555,9 @@ class FridayRights extends HTMLElement {
       } catch { this.warn(); }
     });
     const trace = element("pre");
+    const traceStatus=element("p");tools.append(traceStatus);
     const draw = () => {
+      traceStatus.textContent=[t.trace_seconds+" "+(this.stats.trace_test_seconds||0),t.trace_dropped+" "+(this.stats.trace_dropped||0)].join(" · ");
       trace.textContent = (this.stats.diagnostic_trace || []).map(x =>
         [x.sequence, t["decision_"+x.intent] || x.intent, x.metric ? (t["topic_"+x.metric] || this.roleName(x.metric)) : "", t["scope_"+x.scope] || x.scope, x.candidates == null ? "" : x.candidates+" "+t.sources, t["result_"+x.result] || x.result, x.duration_ms+" ms", x.model_calls+" "+t.calls,
           x.utc,x.request_id,x.error_phase && (t["stage_"+x.error_phase]||x.error_phase),x.profile && t["profile_"+x.profile],x.channel && t["channel_"+x.channel],
@@ -523,10 +588,11 @@ class FridayRights extends HTMLElement {
       draw();
     };
     draw();
+    for(const mode of ["test","stop","clear"]){tools.append(button(t["trace_"+mode],async()=>{try{await this.call("trace",{mode});await update();this.live.textContent=t["trace_"+mode];}catch{this.warn();}}));}
     tools.append(toggle, button(t.refresh, () => update().catch(() => this.warn())), button(t.export_trace, async () => {
       try {
         await update();
-        const data = {version:this.stats.version, diagnostic_trace:this.stats.diagnostic_trace || []};
+        const data = {version:this.stats.version,trace_dropped:this.stats.trace_dropped||0,diagnostic_trace:this.stats.diagnostic_trace || []};
         const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
         const link = element("a");
         link.href = url;

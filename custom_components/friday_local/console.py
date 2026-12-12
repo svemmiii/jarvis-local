@@ -7,7 +7,7 @@ import probatio as vol
 from homeassistant.components import websocket_api as ws
 from homeassistant.helpers import entity_registry as er
 
-from . import memory, policy
+from . import correlation, habits, memory, people, policy, relations
 from .access import check_actor, identify, permitted
 from .const import DOMAIN
 from .delivery import authorized_scope
@@ -24,7 +24,7 @@ FILTERS = (
     "no_control",
     "blocked_functions",
 )
-FLAGS = ("everyday", "wide_read")
+FLAGS = ("everyday", "wide_read", "adopt_existing", "research_enabled")
 FUNCTIONS = (
     "on",
     "off",
@@ -121,6 +121,13 @@ async def dashboard(rt, actor, user):
         "jobs": reminder_rows(rt, actor),
         "settings": {k: memory.enabled(rt, actor, k) for k in ("memory_write", "memory_read")},
         "profiles": [],
+        "habit_settings": {
+            "opt_in": bool(habits.own(rt, actor.key).get("habits_opt_in")),
+            "excluded": habits.own(rt, actor.key).get("habit_exclusions", []),
+            "categories": rt.settings.get("habit_categories", []),
+            "rows": habits.visible(rt, actor),
+        },
+        "devices": people.cards(rt, actor) if rt.settings.get("everyday") else [],
     }
     if user.is_admin:
         accounts = [
@@ -131,6 +138,8 @@ async def dashboard(rt, actor, user):
             groups={g.id: g.name or g.id for u in accounts for g in u.groups},
             users={u.id: u.name or u.id for u in accounts},
             functions=FUNCTIONS,
+            relations=relations.administrative_rows(rt),
+            power_wait_seconds=rt.settings["power_wait_seconds"],
             model_mode=rt.settings["auto_model"],
             entry_id=rt.entry.entry_id,
         )
@@ -160,33 +169,65 @@ async def prepare(rt, user, changes):
     cutoff = rt.settings.get("legacy_before", 0)
     if "policy_version" not in rt.entry.data and "policy_version" not in rt.entry.options:
         cutoff = time()
-    draft.update(policy_version=1, legacy_before=cutoff)
-    counts = {"added": 0, "controls": 0, "removed": 0, "ambiguous": 0, "protected": 0}
+    adopt = draft["adopt_existing"] and draft["everyday"]
+    draft.update(
+        policy_version=2 if adopt else int(rt.settings.get("policy_version", 1)),
+        legacy_before=0 if adopt else cutoff,
+    )
+    counts = {
+        "added": 0,
+        "controls": 0,
+        "removed": 0,
+        "ambiguous": 0,
+        "protected": 0,
+        "unchanged": 0,
+        "denied": 0,
+    }
     registry = er.async_get(rt.hass)
     async for item in search_items(rt.catalog.items.values()):
         eid = item.entity_id
         if item.restricted:
             counts["protected"] += 1
-        if eid in rt.db.grants:
-            continue
-        grant = policy.eligible(item, draft["wide_read"]) if draft["everyday"] else None
+        saved = rt.db.grants.get(eid)
+        grant = (
+            policy.eligible(
+                item,
+                draft["wide_read"],
+                draft["adopt_existing"],
+                er.async_get(rt.hass).async_get(item.entity_id) if item.platform == "mobile_app" else None,
+            )
+            if draft["everyday"]
+            else None
+        )
         row = registry.async_get(eid)
-        if grant and cutoff and row and row.created_at.timestamp() <= cutoff:
+        if grant and cutoff and not saved and row and row.created_at.timestamp() <= cutoff:
             counts["ambiguous"] += 1
+            if not adopt:
+                grant = None
+        before = policy.effective(rt, item)
+        grant = policy.inherited(saved, grant, adopt)
+        if saved and saved.identity != item.identity:
             grant = None
+        elif saved and saved.rule == "read_only" or saved and saved.block_bulk:
+            counts["denied"] += 1
+        elif saved and saved.level == 1 and not saved.rule and grant and grant.level == 2:
+            counts["ambiguous"] += 1
         if (
             eid in draft["blocked_entities"]
             or item.domain in draft["blocked_domains"]
             or item.device_id in draft["blocked_devices"]
         ):
             grant = None
-        before = rt.automatic.get(eid)
-        if grant and not before:
+        current_level = before.level if before and before.identity == item.identity else 0
+        new_level = grant.level if grant else 0
+        if new_level and not current_level:
             counts["added"] += 1
-            if grant.level == 2 and item.domain not in draft["no_control"]:
-                counts["controls"] += 1
-        if before and not grant:
+        if new_level == 2 and current_level < 2 and item.domain not in draft["no_control"]:
+            counts["controls"] += 1
+        if current_level and not new_level:
             counts["removed"] += 1
+        if current_level == new_level:
+            counts["unchanged"] += 1
     if revision != version(rt):
         raise Rejected("conflict")
     token = token_urlsafe(24)
@@ -231,6 +272,40 @@ async def execute(rt, user, context, msg):
     key = msg.get("key", "")
     if op == "get":
         return await dashboard(rt, actor, user)
+    if op == "relation_evidence":
+        return await correlation.investigate(rt, actor, msg.get("changes", {}))
+    if op == "habit_policy":
+        changes = msg.get("changes", {})
+        cats = changes.get("categories")
+        if (
+            not user.is_admin
+            or msg.get("revision") != version(rt)
+            or not isinstance(cats, list)
+            or any(c not in habits.CATEGORIES for c in cats)
+        ):
+            raise Rejected("denied")
+        cats = list(dict.fromkeys(cats))
+        rt.hass.config_entries.async_update_entry(
+            rt.entry, options={**rt.entry.options, "habit_categories": cats}
+        )
+        rt.settings["habit_categories"] = cats
+        return {"saved": True}
+    if op == "power_wait":
+        delay = msg.get("changes", {}).get("seconds")
+        if (
+            not user.is_admin
+            or type(delay) is not int
+            or not 5 <= delay <= 30
+            or msg.get("revision") != version(rt)
+        ):
+            raise Rejected("denied")
+        rt.hass.config_entries.async_update_entry(
+            rt.entry, options={**rt.entry.options, "power_wait_seconds": delay}
+        )
+        rt.settings["power_wait_seconds"] = delay
+        return {"saved": True}
+    if op in {"relation_preview", "relation_commit"}:
+        return await relations.edit(rt, actor, op, msg.get("changes", {}), key, msg.get("revision"))
     if op in ("preview", "commit"):
         if not user.is_admin:
             raise Rejected("denied")
@@ -242,7 +317,36 @@ async def execute(rt, user, context, msg):
         return await prepare(rt, user, msg.get("changes", {}))
     if msg.get("revision") != version(rt):
         raise Rejected("conflict")
-    if op == "preferences":
+    if op == "personal_device":
+        if not rt.settings.get("everyday"):
+            raise Rejected("denied")
+        await people.choose(rt, actor, key, msg.get("changes", {}), msg["revision"])
+    elif op in {"habit_options", "forget_habits"}:
+        from datetime import date
+
+        async with rt.journal.lock:
+            if msg["revision"] != version(rt):
+                raise Rejected("conflict")
+            prefs = rt.journal.data["prefs"]
+            p = habits.own(rt, actor.key)
+            if op == "forget_habits":
+                update = {"habits": {}}
+            else:
+                changes = msg.get("changes", {})
+                excluded = changes.get("excluded")
+                if (
+                    type(changes.get("opt_in")) is not bool
+                    or not isinstance(excluded, list)
+                    or len(excluded) > 30
+                ):
+                    raise Rejected("denied")
+                try:
+                    excluded = [date.fromisoformat(x).isoformat() for x in excluded]
+                except (TypeError, ValueError) as exc:
+                    raise Rejected("denied") from exc
+                update = {"habits_opt_in": changes["opt_in"], "habit_exclusions": excluded}
+            await rt.journal.save(prefs={**prefs, actor.key: {**p, "owner": actor.key, **update}})
+    elif op == "preferences":
         values = msg.get("changes", {})
         if (
             not values

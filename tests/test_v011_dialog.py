@@ -1,5 +1,6 @@
 """Offline language, source selection, safety and conversation acceptance through HA."""
 
+import re
 from datetime import datetime, timedelta
 from sys import getsizeof
 from time import perf_counter_ns
@@ -164,7 +165,10 @@ async def test_real_options_and_site_measurements(installed):
     await ask("Wie hoch ist mein CO₂-Wert?")
     tr = rt.report()["diagnostic_trace"][-1]
     assert tr["intent"] == "measurement" and tr["metric"] == "carbon_dioxide" and tr["candidates"] >= 1
-    assert not any(v in repr(tr) for v in ("841", "Wohnzimmer", "CO₂-Wert", user.id))
+    assert not any(v in repr(tr) for v in ("Wohnzimmer", "CO₂-Wert", user.id))
+    assert re.fullmatch(r"[a-f0-9]{12}", tr["profile_ref"])
+    # Durations and salted identifiers may contain the same three digits by chance.
+    assert not re.search(r"(?<![\w.])841(?![\w.])", repr(tr))
 
 
 async def test_comparative_dialog_through_assist(installed):
@@ -330,7 +334,7 @@ async def test_offline_identity_safety_and_model_status(installed):
         ("Weißt du, wie ich heiße?", "Sven"),
         ("Funktioniert deine KI gerade?", "offline"),
         ("Kannst du auf meine Geräte zugreifen?", "1 Entität"),
-        ("Welche Version bist du?", "0.1.4"),
+        ("Welche Version bist du?", "0.2.0"),
         ("Wie viele Entitäten kennst du?", "1 Entität"),
         ("Hay", "Guten Tag"),
         ("Danke für deine Hilfe", "Sehr gern"),
