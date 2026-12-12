@@ -1,5 +1,5 @@
 /* Native Home Assistant panel. All permission previews and commits are checked server-side. */
-const facets = ["area", "device", "platform", "domain", "kind", "labels", "assist", "rights", "assignment"];
+const facets = ["area", "function", "rights", "needs_review", "device", "platform", "domain", "kind", "labels", "assist", "assignment"];
 const element = (tag, text) => {
   const instance = document.createElement(tag);
   if (text !== undefined) instance.textContent = text;
@@ -22,6 +22,15 @@ function select(options) {
   const control = element("select");
   for (const [value, label] of options) control.add(new Option(label, value));
   return control;
+}
+function toggle(parent, label, value, note="") {
+  const box=element("input");
+  box.type="checkbox";
+  box.checked=!!value;
+  const line=field(parent,label,box);
+  line.className="choice";
+  if(note) line.append(element("small",note));
+  return box;
 }
 const css = `
 :host{display:block;min-width:0;max-width:100%;overflow-x:hidden;color:var(--primary-text-color);font:inherit}
@@ -58,13 +67,24 @@ summary{padding-block:10px;font-weight:500}
 a{display:block;color:var(--primary-color,#03799f);margin:18px 0 0}
 :focus-visible{outline:2px solid var(--primary-color,#007aa0);outline-offset:3px}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
-.cards div,.card{border-radius:12px;padding:14px;background:var(--secondary-background-color,#f0f5f8)}
+.cards div,.card{border-radius:12px;padding:14px;background:var(--secondary-background-color,color-mix(in srgb,var(--card-background-color,#fff) 93%,var(--primary-color,#007aa0)))}
 .cards strong{display:block;font-size:1.24rem;margin-top:8px}
 dialog p{white-space:pre-line;line-height:1.55}
 dialog{border:1px solid var(--divider-color);border-radius:16px;padding:20px}
 dialog button+button{margin-inline-start:8px}
 .card span,.card small{flex:1 1 11rem}
-@media(max-width:600px){.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px}.tabs button{font-size:.87rem}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}section label{flex:1 1 125px}.scroll details{max-width:100%}.device-row{flex-wrap:wrap}.device-row button{white-space:normal;overflow-wrap:anywhere}dialog{width:93vw}input[type=search]{width:100%}}
+.choice{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center;gap:4px 10px;margin:12px 0}
+.choice input{grid-area:1/1;margin:0}.choice span{font-weight:550;font-size:1rem}
+.choice small{grid-column:2;line-height:1.45;font-size:.88rem}
+.choice:has(:disabled) span{color:var(--secondary-text-color,#637181)}
+.subnav{border-bottom:1px solid var(--divider-color,#d7e1e4);padding-bottom:14px;align-items:stretch}
+.subnav button{font-size:.92rem}
+[role=status]:not(:empty){margin:12px 0;border-inline-start:3px solid var(--primary-color,#007aa0);padding:8px 12px}
+h2{font-size:1.14rem;margin:20px 0 8px}article p{line-height:1.45}
+dialog{max-height:88vh;overflow-y:auto} .choice+.choice{margin-top:16px}
+article>small{line-height:1.5}button{overflow-wrap:anywhere}
+dialog ol{padding-inline-start:23px}
+@media(max-width:600px){.subnav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.tabs{display:grid;grid-template-columns:1fr 1fr;gap:3px}.tabs button{font-size:.87rem}.cards{grid-template-columns:repeat(2,minmax(0,1fr))}section label{flex:1 1 125px}.scroll details{max-width:100%}.device-row{flex-wrap:wrap}.device-row button{white-space:normal;overflow-wrap:anywhere}dialog{width:93vw}input[type=search]{width:100%}}
 `;
 class FridayRights extends HTMLElement {
   constructor() {
@@ -80,6 +100,22 @@ class FridayRights extends HTMLElement {
     this.ascending = true;
     this.page = 0;
     this.loadId = 0;
+    this.onLeave=e=>{if(this.draft){e.preventDefault();e.returnValue=true;}};
+  }
+  connectedCallback(){window.addEventListener("beforeunload",this.onLeave);}
+  disconnectedCallback(){clearTimeout(this.maintenanceTimer);window.removeEventListener("beforeunload",this.onLeave);}
+  navigate(action) {
+    if(this.draft) this.confirm(this.t.discard,()=>{this.draft=false;action();});
+    else action();
+  }
+  go(id) {
+    this.navigate(()=>{this.tab=id;this.build();this.shadowRoot.querySelector("h1")?.focus();});
+  }
+  watch(form) {
+    const changed=()=>{this.draft=true;this.live.textContent=this.t.dirty;};
+    form.addEventListener("input",changed);
+    form.addEventListener("change",changed);
+    return changed;
   }
   set hass(value) {
     this.ha = value;
@@ -113,7 +149,10 @@ class FridayRights extends HTMLElement {
     const personal=await this.call("personal");
     if (this.loadId!==id) return;
     this.personal=personal;
-    if(!personal.admin){this.rows=[];this.stats={};this.build();return;}
+    if(!personal.admin){
+      this.rows=[];this.stats={};this.profile=null;this.profiles={};this.selected.clear();
+      this.modelConfig=null;this.styleDefaults=null;this.identities=new Map();this.build();return;
+    }
     const data = await this.call("list",this.profile ? {profile:this.profile} : {});
     if (this.loadId !== id) return;
     this.profiles=data.profiles;
@@ -124,40 +163,65 @@ class FridayRights extends HTMLElement {
     this.styleDefaults = data.style;
     this.traceEnabled = !!data.trace_enabled;
     this.roles = data.roles || [];
-    const available = new Set(this.rows.map((row) => row.id));
-    this.selected = new Set([...this.selected].filter((id) => available.has(id)));
+    const available=new Map(this.rows.map(r=>[r.id,r.identity]));
+    this.selected=new Set([...this.selected].filter(id=>available.has(id)&&available.get(id)===this.identities?.get(id)));
+    this.identities=available;
     this.build();
   }
   shell() {
     const t=this.t, data=this.personal;
     const frame=element("main");
     this.shadowRoot.replaceChildren(element("style",css),frame);
+    this.draft=false;
     const top=element("header");
-    top.append(element("strong","FRIDAY Local"),element("span",data.name || "Home Assistant"),button(t.refresh,()=>this.refresh().catch(()=>this.problem())));
+    top.append(element("strong","FRIDAY Local"),element("span",data.name || "Home Assistant"),
+      button(t.refresh,()=>this.navigate(()=>this.refresh().catch(e=>this.problem(e)))));
     const menu=element("nav");
     menu.className="tabs";
-    const tabs=data.admin?["overview","catalog","people","families","memory","habits","ai","security","jobs","advanced"]:["overview","people","memory","habits","jobs"];
-    if(!tabs.includes(this.tab)) this.tab="overview";
-    for (const id of tabs) {
-      const b=button(t["tab_"+id],()=>{this.tab=id;this.build();this.shadowRoot.querySelector("h1")?.focus();});
-      if(id===this.tab)b.setAttribute("aria-current","page");
+    menu.setAttribute("aria-label",t.navigation);
+    const tabs={
+      overview:["overview"],
+      catalog:data.admin?["catalog","security","people","families"]:["people"],
+      memory:["memory","habits"],
+      ...(data.admin?{ai:["ai"]}:{}),
+      jobs:["jobs"],
+      ...(data.admin?{advanced:["advanced"]}:{}),
+    };
+    const selected=Object.keys(tabs).find(id=>tabs[id].includes(this.tab)) || "overview";
+    if(!tabs[selected].includes(this.tab))this.tab=tabs[selected][0];
+    for(const [id,pages] of Object.entries(tabs)){
+      const b=button(t["tab_"+id],()=>this.go(pages[0]));
+      if(id===selected)b.setAttribute("aria-current","page");
       menu.append(b);
     }
     const body=element("article");
-    body.append(element("h1",this.tab==="catalog"?t.title:t["tab_"+this.tab]));
+    body.append(element("h1",this.tab==="catalog"?t.title:this.tab==="memory"?t.memories:t["tab_"+this.tab]));
     body.firstChild.tabIndex=-1;
+    if(tabs[selected].length>1) {
+      const nav=element("nav");nav.className="subnav";
+      nav.setAttribute("aria-label",t["tab_"+selected]);
+      for(const id of tabs[selected]){
+        const b=button(id==="catalog"?t.inventory:id==="memory"?t.memories:t["tab_"+id],()=>this.go(id));
+        b.setAttribute("aria-pressed",String(this.tab===id));nav.append(b);
+      }
+      body.append(nav);
+    }
     this.live=element("output");
     this.live.setAttribute("role","status");
     frame.append(top,menu,this.live,body);
     return body;
   }
   problem(e) {
-    this.live.textContent=e?.code==="conflict"?this.t.stale_view:this.t.error;
+    const key=e?.code;
+    this.live.textContent=(["conflict","targets_changed"].includes(key)?this.t.stale_view:
+      this.t["maint_"+key]|| (key==="denied"?this.t.validation:key==="habits_off"?this.t.require_admin:this.t.error))
+      +(this.draft?" "+this.t.dirty:"");
   }
   async change(op,args={}) {
     try {
       await this.call("personal",{op,revision:this.personal.version,...args});
-      await this.refresh();
+      if(op.startsWith("maintenance_"))await this.refreshMaintenance();
+      else await this.refresh();
       this.live.textContent=this.t.personal_saved;
     } catch(e) {this.problem(e);}
   }
@@ -171,6 +235,7 @@ class FridayRights extends HTMLElement {
   settingsLink(main) {
     const link=element("a",this.t.ha_settings);
     link.href="/config/integrations/integration/friday_local";
+    link.onclick=(e)=>{if(this.draft){e.preventDefault();this.navigate(()=>location.assign(link.href));}};
     main.append(link);
   }
   landing(main) {
@@ -178,31 +243,40 @@ class FridayRights extends HTMLElement {
     main.append(element("p",t.welcome+" "+(d.name||"Home Assistant")));
     const cards=element("div");
     cards.className="cards";
-    const stats=d.admin?[[t.stat_effective_read,this.stats.effective_read],[t.stat_effective_control,this.stats.effective_control],[t.readable_devices,this.stats.readable_devices],[t.controllable_devices,this.stats.controllable_devices],[t.sensors,this.rows.filter(r=>r.effective&&r.domain==="sensor").length],[t.tab_ai,t["status_"+this.stats.model_state]||this.stats.model_state||t.model_off]]:[];
-    stats.push([t.tab_memory,d.facts.length],[t.tab_jobs,d.jobs.filter(j=>["active","paused","waiting","arrival"].includes(j.status)).length]);
+    const stats=d.admin?[[t.stat_effective_read,this.stats.effective_read],[t.stat_effective_control,this.stats.effective_control],[t.readable_devices,this.stats.readable_devices],[t.controllable_devices,this.stats.controllable_devices],[t.unregistered_controls,this.stats.unregistered_controls],[t.sensors,this.rows.filter(r=>r.effective&&r.domain==="sensor").length],[t.tab_ai,t["status_"+this.stats.model_state]||this.stats.model_state||t.model_off]]:[];
+    stats.push([t.fact_total,d.facts.length],[t.tab_jobs,d.jobs.filter(j=>["active","paused","waiting","arrival"].includes(j.status)).length]);
     for (const [label,value] of stats) {
       const card=element("div");
       card.append(element("small",label),element("strong",String(value??"–")));
       cards.append(card);
     }
-    main.append(cards);
-    if(d.admin) {
-      main.append(element("p",d.policy.everyday?t.policy_on:t.policy_off),button(t.tab_security,()=>{this.tab="security";this.build();}));
-      if(this.stats.index_over_limit) main.append(element("p",t.indexlimit));
+    const task=(label,note,target)=>{
+      const row=element("section");row.className="card";
+      row.append(element("span",note),button(label,()=>this.go(target)));main.append(row);
+    };
+    if(d.admin){
+      if(this.profile && this.profiles?.[this.profile] && this.profiles[this.profile]!==d.name)main.append(element("p",t.view_profile+" · "+this.profiles[this.profile]));
+      if(this.stats.adoption==="pending")task(t.adopt_existing,t.adoption_pending+" · "+t.one_review,"security");
+      else main.append(element("p",d.policy.everyday?t.policy_on:t.policy_off));
+      if(this.stats.index_over_limit)task(t.tab_advanced,t.indexlimit,"advanced");
+      if(this.stats.invalid_grants)task(t.inventory,t.review+" · "+this.stats.invalid_grants,"catalog");
+      if(d.device_approvals?.length)task(t.tab_people,t.pending_request,"people");
+      if(this.stats.model_state==="offline")task(t.tab_ai,t.status_offline,"ai");
     }
+    if(d.device_issues?.length||d.devices?.some(r=>!r.kind)){
+      task(t.tab_people,t.device_review,"people");
+    }
+    main.append(cards);
   }
   memoryView(main) {
     const t=this.t,d=this.personal;
     main.append(element("p",t.memory_hint));
-    const prefs=element("section");
-    for (const key of ["memory_read","memory_write"]) {
-      const input=element("input");
-      input.type="checkbox";
-      input.checked=d.settings[key];
-      input.onchange=()=>{const v=input.checked;input.checked=!v;this.change("preferences",{changes:{[key]:v}});};
-      field(prefs,t[key],input);
-    }
-    main.append(prefs);
+    const prefs=element("div");
+    const read=toggle(prefs,t.memory_read,d.settings.memory_read,t.use_memory);
+    const write=toggle(prefs,t.memory_write,d.settings.memory_write,t.use_notes);
+    const save=button(t.save_memory,()=>this.change("preferences",{changes:{memory_read:read.checked,memory_write:write.checked}}));
+    save.disabled=true;prefs.onchange=()=>{save.disabled=false;};
+    this.watch(prefs);prefs.append(save);main.append(prefs);
     if(!d.facts.length)main.append(element("p",t.empty_memory));
     for (const row of d.facts) {
       const box=element("section");
@@ -212,6 +286,7 @@ class FridayRights extends HTMLElement {
       text.value=row.text.split(" → ")[0];
       text.disabled=!row.text||row.type==="short";
       field(box,t["fact_"+row.type]||t.tab_memory,text);
+      this.watch(box);
       box.append(element("small",row.text||t.review));
       if(!text.disabled)box.append(button(t.save,()=>this.confirm(text.value,()=>this.change("edit",{key:row.id,value:text.value}))));
       box.append(button(t.erase,()=>this.confirm(t.erase_confirm,()=>this.change("forget",{key:row.id}))));
@@ -226,6 +301,7 @@ class FridayRights extends HTMLElement {
         const draw=()=>{for(const r of inherited.slice(count,count+25))list.append(button([r.name,r.custom_alias,r.custom_room,r.role?this.roleName(r.role):""].filter(Boolean).join(" · "),()=>this.showDetails(r)));count+=25;more.hidden=count>=inherited.length;};
         draw();group.append(list,more);main.append(group);
       }
+      main.append(element("p",t.edit_style));
       this.settingsLink(main);
       if(this.styleDefaults)this.styleSection(main);
     }
@@ -252,14 +328,18 @@ class FridayRights extends HTMLElement {
     const d=this.personal,t=this.t;
     main.append(element("p",t.policy_hint),element("p",[t["adoption_"+this.stats.adoption],t.auto_only+" "+(this.stats.auto_only??0),t.overlap+" "+(this.stats.overlap??0)].filter(Boolean).join(" · ")));
     const changes={};
-    const settings=element("section");
-    for (const key of ["everyday","adopt_existing","wide_read","research_enabled"]) {
-      const input=element("input");
-      input.type="checkbox";
-      input.checked=!!d.policy[key];
-      input.onchange=()=>{changes[key]=input.checked;};
-      field(settings,t[key],input);
+    const settings=element("div");
+    const changed=this.watch(settings);
+    const fields={};
+    for (const key of ["everyday","adopt_existing","wide_read"]) {
+      const input=fields[key]=toggle(settings,t[key],d.policy[key],t[key+"_hint"]);
+      input.onchange=()=>{changes[key]=input.checked;sync();};
     }
+    const sync=()=>{
+      fields.wide_read.disabled=fields.adopt_existing.disabled=!fields.everyday.checked;
+      if(!fields.everyday.checked){fields.wide_read.checked=false;changes.wide_read=false;}
+    };
+    sync();
     main.append(settings);
     const advanced=element("details");
     advanced.append(element("summary",t.exceptions),element("p",t.exceptions_hint));
@@ -271,13 +351,14 @@ class FridayRights extends HTMLElement {
       const chips=element("div");
       const draw=()=>{
         chips.replaceChildren();
-        for(const v of chosen)chips.append(button((opts.get(v)||v)+" ×",()=>{chosen.delete(v);changes[key]=[...chosen];draw();}));
+        for(const v of chosen)chips.append(button((opts.get(v)||v)+" ×",()=>{changed();chosen.delete(v);changes[key]=[...chosen];draw();}));
       };
       field(group,key==="read_only"?t.personal_read_only:t[key],input);
-      group.append(button(t.exclude,()=>{if(input.value){chosen.add(input.value);changes[key]=[...chosen];draw();input.value="";}}),chips);
+      group.append(button(t.exclude,()=>{if(input.value){changed();chosen.add(input.value);changes[key]=[...chosen];draw();input.value="";}}),chips);
       draw();
       advanced.append(group);
     };
+    const loadExceptions=()=>{
     add("blocked_users",Object.entries(d.users));
     add("read_only",Object.entries(d.users));
     add("blocked_groups",Object.entries(d.groups));
@@ -285,36 +366,176 @@ class FridayRights extends HTMLElement {
     const domains=this.rows.map(r=>[r.domain,r.domain]);
     add("blocked_domains",domains);
     add("no_control",domains);
+    add("blocked_entities",this.rows.map(r=>[r.id,r.name+" · "+r.id]));
     add("blocked_devices",this.rows.filter(r=>r.device_id).map(r=>[r.device_id,r.device||r.device_id]));
+    };
+    advanced.ontoggle=()=>{if(advanced.open){advanced.ontoggle=null;loadExceptions();}};
     main.append(advanced);
-    main.append(button(t.policy_preview,async()=>{
-      try{
-        const snapshot=await this.call("personal",{op:"preview",revision:d.version,changes:{everyday:!!d.policy.everyday,...changes}});
-        this.confirm([snapshot.policy.everyday?t.policy_on:t.policy_off,...["added","controls","removed","unchanged","denied","ambiguous","protected"].map(k=>t["count_"+k]+" "+snapshot[k]),t.caution].join("\n"),()=>this.change("commit",{key:snapshot.token}));
-      }catch(e){this.problem(e);}
-    }));
+    main.append(button(t.policy_preview,()=>this.reviewPolicy({everyday:!!fields.everyday.checked,...changes})));
+    main.append(element("small",t.manage_accounts));
     this.settingsLink(main);
   }
+  async reviewPolicy(changes){
+    const t=this.t;
+    try{
+      const snapshot=await this.call("personal",{op:"preview",revision:this.personal.version,changes});
+      const d=element("dialog");
+      d.append(element("h2",t.policy_preview),element("p",snapshot.policy.everyday?t.policy_on:t.policy_off));
+      if("research_enabled" in changes)d.append(element("p",t.research_enabled+" · "+(changes.research_enabled?t.yes:t.no)));
+      else {
+        const keys=["readable","controllable","existing","recent","added","controls","removed","unchanged","denied","locked","protected","review"];
+        d.append(element("p",t.preview_note));
+        const values=keys.map(k=>[k,t["count_"+k]+" · "+(snapshot[k]||0)]);
+        const filter=select([["",t.all],...values]);
+        field(d,t.preview_filter,filter);
+        d.append(element("p",values.map(v=>v[1]).join(" / ")));
+        this.previewList(d,snapshot.items||[],filter);
+      }
+      d.append(element("small",t.caution),button(t.cancel,()=>d.close()),button(t.confirm,()=>{d.close();this.change("commit",{key:snapshot.token});}));
+      this.shadowRoot.append(d);d.onclose=()=>d.remove();d.showModal();
+    }catch(e){this.problem(e);}
+  }
+  previewList(d,items,filter){
+    const t=this.t, byId=new Map(this.rows.map(r=>[r.id,r.name]));
+    const out=element("div");
+    let offset=0;
+    const draw=()=>{
+      const rows=items.filter(row=>!filter.value||row[3].includes(filter.value));
+      out.replaceChildren();
+      const list=element("ol");list.start=offset+1;
+      for(const [id,before,after] of rows.slice(offset,offset+20)){
+        const li=element("li",byId.get(id)||id);
+        li.append(element("small",[id,after==null?"":t["level"+before]+" → "+t["level"+after]].filter(Boolean).join(" · ")));
+        list.append(li);
+      }
+      const prev=button(t.previous,()=>{offset-=20;draw();});
+      const next=button(t.next,()=>{offset+=20;draw();});
+      prev.disabled=offset===0;next.disabled=offset+20>=rows.length;
+      out.append(list,prev,next,element("small",rows.length+" "+t.results));
+    };
+    filter.onchange=()=>{offset=0;draw();};
+    d.append(out);draw();
+  }
+  habitsView(main){
+    const t=this.t,h=this.personal.habit_settings||{},admin=this.personal.admin;
+    const form=element("div"), limits={}, own={};
+    const keys=["devices","personal"];
+    form.append(element("p",t.analysis_help));
+    for(const key of keys){
+      const section=element("div");section.className="card";
+      section.append(element("strong",t["analysis_"+key]),element("p",t["analysis_"+key+"_hint"]));
+      if(admin)limits[key]=toggle(section,t.limit_all+" · "+t["scope_"+key],h.policy?.includes(key));
+      const control=own[key]=toggle(section,t.only_me+" · "+t["scope_"+key],h.personal?.includes(key));
+      const note=element("small",admin?t.require_limit:t.require_admin);
+      const sync=()=>{
+        control.disabled=!(limits[key]?.checked??h.policy?.includes(key));
+        if(control.disabled)control.checked=false;
+        note.hidden=!control.disabled;
+      };
+      if(admin)limits[key].onchange=sync;
+      sync();section.append(note);form.append(section,element("br"));
+    }
+    const excluded=element("input");excluded.value=(h.excluded||[]).join(", ");
+    excluded.placeholder="2026-01-03, 2026-01-04";field(form,t.habit_dates,excluded);
+    let legacy;
+    if(h.opt_in&&h.categories?.length){
+      legacy=toggle(form,t.legacy_keep,true,t.legacy_help+" "+h.categories.map(c=>t["habit_"+c]).join(", "));
+    }
+    const save=button(t.review_analysis,()=>{
+      const changes={personal:keys.filter(k=>own[k].checked),excluded:excluded.value.split(",").map(x=>x.trim()).filter(Boolean),keep_legacy:!!legacy?.checked};
+      if(admin)changes.policy=keys.filter(k=>limits[k].checked);
+      const labels=values=>values.map(k=>t["analysis_"+k]).join(", ")||t.disabled_label;
+      const lines=[admin?t.limit_all+" · "+labels(changes.policy):"",t.only_me+" · "+labels(changes.personal),legacy?t.legacy_keep+" · "+(changes.keep_legacy?t.yes:t.no):"",changes.excluded.join(", "),t.analysis_help];
+      this.confirm(lines.filter(Boolean).join("\n"),()=>this.change("analysis",{changes}));
+    });
+    this.watch(form);form.append(element("section"));form.lastChild.append(save,button(t.tab_catalog,()=>this.go(admin?"catalog":"people")));main.append(form);
+    for(const row of h.rows||[])main.append(element("p",[row.source,t["habit_"+row.category]||row.category,row.from,row.until,t.samples+" "+row.samples].join(" · ")));
+    if(h.rows?.length)main.append(button(t.forget_habits,()=>this.navigate(()=>this.confirm(t.forget_habits,()=>this.change("forget_habits")))));
+  }
+  async refreshMaintenance() {
+    // Status updates do not need a full inventory of up to 10,000 entities.
+    const id=++this.loadId;
+    const personal=await this.call("personal");
+    if(id!==this.loadId||this.tab!=="ai")return;
+    if(!personal.admin)return this.refresh();
+    this.personal=personal;
+    this.build();
+  }
+  maintenanceView(main) {
+    const m=this.personal.maintenance,t=this.t;
+    if(!this.personal.admin||!m)return;
+    const cfg=m.options, last=m.last||{}, form=element("div");
+    const showTime=at=>new Date(at*1000).toLocaleString(this.lang,{timeZone:m.timezone,dateStyle:"medium",timeStyle:"short"});
+    form.append(element("h2",t.maint));
+    main.append(form);
+    const reason=last.reason||"",deferred=reason.startsWith("deferred_");
+    if (reason) {
+      const result=t["maint_"+reason.replace(/^deferred_/,"")]||t.maint_error;
+      form.append(element("p",[showTime(last.at),deferred?t.maint_deferred:"",result,typeof last.seconds==="number"?last.seconds+" s":""].filter(Boolean).join(" · ")));
+    }
+    if(!m.configured){form.append(element("p",t.maint_unsupported));return;}
+    if(m.next)form.append(element("small",t.maint_next+" "+showTime(m.next)+" · "+m.timezone));
+    const active=m.phase!=="idle";
+    if(active) {
+      form.append(element("p",t["maint_"+m.phase]||t.maint_checking));
+      this.maintenanceTimer=setTimeout(()=>{
+        if(this.isConnected && this.tab==="ai" && !this.draft && !this.shadowRoot.querySelector("dialog[open]"))
+          this.refreshMaintenance().catch(e=>this.problem(e));
+      },2500);
+    }
+    const auto=toggle(form,t.maint_auto,cfg.automatic,t.maint_hint);
+    if(active)auto.disabled=true;
+    const details=element("details");
+    details.append(element("summary",t.maint_options));
+    const confirm=toggle(details,t.maint_provider,cfg.confirm,t.maint_provider_hint);
+    const exclusive=toggle(details,t.maint_exclusive,cfg.exclusive,t.maint_exclusive_hint);
+    const clock=element("input");
+    clock.type="time";clock.value=cfg.clock;clock.required=true;
+    field(details,t.maint_clock+" · "+m.timezone,clock);
+    const force=toggle(details,t.maint_force,cfg.force,t.maint_force_hint);
+    const restart=toggle(details,t.maint_restart,cfg.restart,t.maint_restart_hint);
+    const stop=toggle(details,t.maint_stop,cfg.stop,m.legacy?t.maint_legacy:t.maint_stop_hint);
+    if(!m.start_path||!m.owner)details.append(element("small",t.maint_no_start));
+    form.append(details);
+    if(active)details.querySelectorAll("input").forEach(input=>input.disabled=true);
+    const save=button(t.maint_save,()=>{
+      if(!clock.disabled&&!clock.reportValidity())return;
+      const changes={confirm:confirm.checked,automatic:auto.checked,exclusive:confirm.checked&&exclusive.checked,
+        force:auto.checked&&force.checked,restart:!restart.disabled&&restart.checked,
+        stop:!stop.disabled&&stop.checked,clock:clock.value||"00:00"};
+      this.confirm(!changes.confirm?t.maint_off:changes.stop?t.maint_stop_warn:
+        changes.automatic?t.maint_auto_warn:t.maint_manual_warn,()=>this.change("maintenance_save",{key:m.revision,changes}));
+    });
+    const reload=button(t.maint_reload,()=>this.navigate(()=>this.confirm(t.maint_reload_warn,
+      ()=>this.change("maintenance_reload",{key:m.revision,changes:{confirm:true}}))));
+    reload.disabled=!cfg.confirm||active;
+    const buttons=element("section");
+    buttons.append(save,reload);
+    if(m.pending||m.phase==="checking") buttons.append(button(t.maint_cancel,()=>this.navigate(()=>this.change("maintenance_cancel",{key:m.revision}))));
+    form.append(buttons);
+    const update=()=>{
+      if(active){save.disabled=true;return;}
+      exclusive.disabled=!confirm.checked;
+      clock.disabled=force.disabled=!auto.checked;
+      restart.disabled=!auto.checked||!m.start_path||!m.owner;
+      stop.disabled=restart.disabled||!restart.checked;
+      save.disabled=active||auto.checked&&(!confirm.checked||!exclusive.checked);
+    };
+    auto.onchange=()=>{if(auto.checked)details.open=true;};
+    confirm.onchange=()=>{if(!confirm.checked){auto.checked=false;exclusive.checked=false;}};
+    this.watch(form);
+    form.addEventListener("change",update);
+    update();
+    if(!cfg.confirm)form.append(element("small",t.maint_setup));
+  }
   build() {
+    clearTimeout(this.maintenanceTimer);
     const t = this.t;
     const main=this.shell();
-    if(this.tab==="habits"){
-      const t=this.t,h=this.personal.habit_settings||{opt_in:false,excluded:[],categories:[],rows:[]};
-      if(this.personal.admin){
-        const cats=new Set(h.categories), section=element("section");
-        section.append(element("h3",t.habit_categories));
-        for(const key of ["arrival","light","duration"]){const c=element("input");c.type="checkbox";c.checked=cats.has(key);c.onchange=()=>c.checked?cats.add(key):cats.delete(key);field(section,t["habit_"+key],c);}
-        section.append(button(t.save,()=>this.confirm(t.habit_categories,()=>this.change("habit_policy",{changes:{categories:[...cats]}}))));main.append(section);
-      }
-      const form=element("section"), consent=element("input"), exclusions=element("input");
-      consent.type="checkbox";consent.checked=h.opt_in;exclusions.value=h.excluded.join(", ");
-      field(form,t.habit_opt,consent);field(form,t.habit_dates,exclusions);
-      form.append(button(t.save,()=>this.change("habit_options",{changes:{opt_in:consent.checked,excluded:exclusions.value.split(",").map(s=>s.trim()).filter(Boolean)}})));
-      for(const row of h.rows)form.append(element("p",[row.source,t["habit_"+row.category],row.from,row.until,t.samples+" "+row.samples].join(" · ")));
-      form.append(button(t.forget_habits,()=>this.confirm(t.forget_habits,()=>this.change("forget_habits"))));main.append(form);return;
-    }
+    if(this.tab==="habits")return this.habitsView(main);
     if(this.tab==="families"){
       const t=this.t, rows=this.personal.relations||[];
+      main.append(element("p",t.relations_hint));
       const preview=async changes=>{
         try{
           const result=await this.call("personal",{op:"relation_preview",revision:this.personal.version,changes});
@@ -338,26 +559,57 @@ class FridayRights extends HTMLElement {
       form.append(button(t.policy_preview,()=>preview({name:name.value,type:kind.value,members:[...members.selectedOptions].map(o=>o.value),supply:supply.value})));
       const evidence=element("p");form.append(button(t.relation_evidence,async()=>{try{const [member]=members.selectedOptions;const result=await this.call("personal",{op:"relation_evidence",changes:{supply:supply.value,light:member?.value}});evidence.textContent=[result.candidate?t.evidence_candidate:t.evidence_sparse,t.evidence_support+" "+result.support,t.evidence_counter+" "+result.counter,t.evidence_days+" "+result.days].join(" · ");}catch(e){this.problem(e);}}),evidence);
       const delay=element("input");delay.type="number";delay.min="5";delay.max="30";delay.value=this.personal.power_wait_seconds||20;
-      field(form,t.wait_seconds,delay);form.append(button(t.save,()=>this.change("power_wait",{changes:{seconds:Number(delay.value)}})));
-      main.append(form);return;
+      this.watch(form);
+      const wait=element("details");wait.append(element("summary",t.more),element("p",t.supply_hint));
+      field(wait,t.wait_seconds,delay);wait.append(button(t.save_wait,()=>this.change("power_wait",{changes:{seconds:Number(delay.value)}})));
+      this.watch(wait);main.append(form,wait);return;
     }
     if(this.tab==="people"){
       const t=this.t;
       main.append(element("p",this.personal.name),element("p",t.people_hint));
+      const d=this.personal;
+      if(d.automatic===false||d.adopted===false){
+        main.append(element("p",d.admin?t.need_access:t.require_admin));
+        if(d.admin)main.append(button(t.tab_security,()=>this.go("security")));
+      }
+      const bind=(row,remove=false)=>{
+        const changes={identity:row.identity};
+        if(remove)changes.remove=true;
+        if(row.account)changes.account=row.account;
+        const label=[remove?t.unlink:t.bind_device,row.name,row.account&&d.users?.[row.account],t.link_effect].filter(Boolean).join(" · ");
+        this.confirm(label,()=>this.change("bind_device",{key:row.device,changes}));
+      };
+      for(const row of [...(d.device_issues||[]),...(d.device_approvals||[])]){
+        const issue=element("section");issue.className="card";
+        issue.append(element("strong",[row.name,row.account&&d.users?.[row.account]].filter(Boolean).join(" · ")),
+          element("span",row.account?t.approve_owner:t["issue_"+row.reason]));
+        if(row.device){
+          if(row.reason==="confirm_owner"||row.account)issue.append(button(t.bind_device,()=>bind(row)));
+          if(row.reason==="awaiting_admin")issue.append(button(t.withdraw,()=>bind(row,true)));
+        }
+        main.append(issue);
+      }
       for(const row of this.personal.devices||[]){
         const card=element("section"), kind=select([["",t.unknown],["phone",t.phone],["tablet",t.tablet]]);
-        kind.value=row.kind;
+        kind.value=row.kind||row.suggested||"";
+        card.className="card";
+        this.watch(card);
         card.append(element("h3",row.name),element("p",row.person?t.device_person:t.device_companion));
+        if(!row.kind)card.append(element("small",t.type_needed));
         field(card,t.device_kind,kind);
         const primary=element("input"), notify=element("input");
         primary.type=notify.type="checkbox"; primary.checked=row.primary; notify.checked=row.notify;
-        field(card,t.device_primary,primary);field(card,t.device_notify,notify);
+        field(card,t.device_primary,primary);
+        if(!row.manual)field(card,t.device_notify,notify);
+        else card.append(element("small",t.manual_notify),button(t.unlink,()=>bind(row,true)));
         const roles=element("details");roles.append(element("summary",t.device_roles));
         for(const [role,names] of Object.entries(row.roles)) roles.append(element("p",(t["personal_"+role]||role)+" · "+names.join(", ")));
-        card.append(roles,button(t.save,()=>this.change("personal_device",{key:row.device,changes:{identity:row.identity,kind:kind.value,primary:primary.checked,notify:notify.checked}})));
+        if(!Object.keys(row.roles||{}).length)roles.append(element("p",t.sensor_help));
+        card.append(roles,button(t.save_device,()=>this.change("personal_device",{key:row.device,changes:{identity:row.identity,kind:kind.value,primary:primary.checked,notify:notify.checked}})));
         main.append(card);
       }
-      if(!this.personal.devices?.length)main.append(element("p",t.no_personal_devices));
+      if(!d.devices?.length&&!d.device_issues?.length)main.append(element("p",t.no_personal_devices));
+      if(d.admin){main.append(element("p",t.manage_accounts));this.settingsLink(main);}
       return;
     }
     if(this.tab==="overview")return this.landing(main);
@@ -369,7 +621,13 @@ class FridayRights extends HTMLElement {
       main.append(element("p",[m.local_model||t.model_off,this.personal.model_mode?t.auto:t.manual,t["status_"+this.stats.model_state]||this.stats.model_state].filter(Boolean).join(" · ")),element("p",t.model_hint));
       const limits=element("details");
       limits.append(element("summary",t.limits),element("p",t.warm_limit+" "+m.warm_timeout+" s · "+t.cold_limit+" "+m.cold_timeout+" s"));
-      main.append(limits);
+      main.append(limits,element("p",t.voice_path));
+      const form=element("div");
+      const research=toggle(form,t.research_enabled,this.personal.policy.research_enabled,t.research_hint);
+      this.watch(form);
+      form.append(button(t.policy_preview,()=>this.reviewPolicy({research_enabled:research.checked})));
+      main.append(form);
+      this.maintenanceView(main);
       this.settingsLink(main);
       return;
     }
@@ -382,8 +640,7 @@ class FridayRights extends HTMLElement {
       field.append(picker);
       main.append(field,element("p",t.selection_note));
     }
-    const model=this.modelConfig;
-    if (model) main.append(element("p",[model.local_model||t.model_off, t.warm_limit+" "+model.warm_timeout+" s", t.cold_limit+" "+model.cold_timeout+" s ("+(model.cold?t.enabled_label:t.disabled_label)+")"].join(" · ")));
+    if(this.stats.adoption==="pending")main.append(button(t.adopt_existing,()=>this.go("security")));
     if (this.stats.effective_read !== undefined) {
       main.append(element("p", ["devices","indexed","saved_read","effective_read","effective_control","protected","invalid_grants","ha_limited"].map(k => t["stat_"+k]+" "+this.stats[k]).join(" · ")));
     }
@@ -395,6 +652,8 @@ class FridayRights extends HTMLElement {
     }
     main.append(views);
     const filters = element("section");
+    const advanced=element("details"),moreFilters=element("section");
+    advanced.append(element("summary",t.more_filters),moreFilters);
     const q = element("input");
     q.type = "search";
     q.value = this.search;
@@ -407,6 +666,8 @@ class FridayRights extends HTMLElement {
     for (const key of facets) {
       let options;
       if (key === "rights") options = [0, 1, 2].map((n) => [String(n), t["level" + n]]);
+      else if(key==="function")options=[...new Set(this.rows.map(r=>r.function||r.inferred_role||r.domain))].sort().map(v=>[v,t["purpose_"+v]||this.roleName(v)]);
+      else if(key==="needs_review")options=[["true",t.to_review],["false",t.checked]];
       else if (key === "assignment") options = ["assigned","unknown","conflict"].map(v => [v,t["assignment_"+v]]);
       else if (key === "assist")
         options = [
@@ -429,7 +690,7 @@ class FridayRights extends HTMLElement {
         this.page = 0;
         this.table();
       };
-      field(filters, t[key], picker);
+      field(["area","function","rights","needs_review"].includes(key)?filters:moreFilters, t[key], picker);
     }
     const sorting = select(
       ["name", "id", "area", "device", "domain", "rights", "shared"].map((k) => [k, t[k]]),
@@ -440,14 +701,14 @@ class FridayRights extends HTMLElement {
       this.page = 0;
       this.table();
     };
-    field(filters, t.sort, sorting);
+    field(moreFilters, t.sort, sorting);
     const order = button(this.ascending ? t.asc : t.desc, () => {
       this.ascending = !this.ascending;
       order.textContent = this.ascending ? t.asc : t.desc;
       this.table();
     });
-    filters.append(order);
-    main.append(filters);
+    moreFilters.append(order);
+    main.append(filters,advanced);
     const bulk = element("section");
     for (const [label, scope, mode] of [
       ["bulk", "all", "read"],
@@ -457,11 +718,13 @@ class FridayRights extends HTMLElement {
     ]) {
       bulk.append(button(t[label], () => this.preview(scope, mode)));
     }
-    main.append(bulk);
+    const bulkBox=element("details");
+    bulkBox.append(element("summary",t.many),element("p",t.many_help),bulk);main.append(bulkBox);
     const edit = element("section");
     const modes = [
       "read",
       "control",
+      "classify",
       "read_only",
       "inherit",
       "block",
@@ -483,6 +746,7 @@ class FridayRights extends HTMLElement {
       ...["lighting", "comfort_fan", "decoration","media","remote"].map((k) => [k, t["purpose_" + k]]),
     ]);
     this.purposePicker.required = true;
+    this.purposeHelp=element("small");
     const purposeField = field(edit, t.purpose, this.purposePicker);
     this.ttl = element("input");
     this.ttl.type = "number";
@@ -496,12 +760,15 @@ class FridayRights extends HTMLElement {
     };
     this.mode.onchange = () => {
       roleField.hidden = ttlField.hidden = this.mode.value !== "role";
-      purposeField.hidden = this.mode.value !== "control";
+      purposeField.hidden = !["control","classify"].includes(this.mode.value);
+      this.purposeHelp.hidden=purposeField.hidden;
+      this.purposePicker.value="";
+      if(this.grid)this.defaultPurpose();
     };
     this.mode.onchange();
     this.previewSelected = button(t.preview, () => this.preview("selected", this.mode.value));
     edit.append(this.previewSelected);
-    main.append(edit, element("small", t.off));
+    main.append(edit,this.purposeHelp,element("small",t.off));
     const bar = element("section");
     bar.append(
       button(t.select, () => {
@@ -532,6 +799,7 @@ class FridayRights extends HTMLElement {
     return;
     }
     this.feedback=this.live;
+    main.append(element("p","FRIDAY Local · "+(this.stats.version||"–")), element("p",t.system_path));
     this.settingsLink(main);
     const diag = element("details");
     diag.append(
@@ -546,20 +814,19 @@ class FridayRights extends HTMLElement {
       ),
     );
     const tools = element("section");
-    const toggle = button(this.traceEnabled ? t.trace_off : t.trace_on, async () => {
-      try {
-        const res = await this.call("trace", {enabled: !this.traceEnabled});
-        this.traceEnabled = res.enabled;
-        toggle.textContent = res.enabled ? t.trace_off : t.trace_on;
-        await update();
-      } catch { this.warn(); }
-    });
+    const toggleStatus=element("p",this.traceEnabled?t.trace_enabled_note:t.trace_disabled_note);
     const trace = element("pre");
     const traceStatus=element("p");tools.append(traceStatus);
     const draw = () => {
       traceStatus.textContent=[t.trace_seconds+" "+(this.stats.trace_test_seconds||0),t.trace_dropped+" "+(this.stats.trace_dropped||0)].join(" · ");
       trace.textContent = (this.stats.diagnostic_trace || []).map(x =>
-        [x.sequence, t["decision_"+x.intent] || x.intent, x.metric ? (t["topic_"+x.metric] || this.roleName(x.metric)) : "", t["scope_"+x.scope] || x.scope, x.candidates == null ? "" : x.candidates+" "+t.sources, t["result_"+x.result] || x.result, x.duration_ms+" ms", x.model_calls+" "+t.calls,
+        [x.sequence, x.original_intent&&x.resolved_intent&&x.original_intent!==x.resolved_intent?
+          (t["decision_"+x.original_intent]||x.original_intent)+" → "+(t["decision_"+x.resolved_intent]||x.resolved_intent):"",
+          x.context&&x.context!=="none"?t.context_kind+" "+(t["decision_"+x.context]||x.context):"",
+          x.recorder_called==null?"":t.record_query+" "+(x.recorder_called?t.yes:t.no),
+          x.history_coverage==null?"":t.data_coverage+" "+x.history_coverage+" %",
+          x.selection?(t["choice_"+x.selection]||x.selection):"",x.adoption_pending?t.adoption_pending:"",
+          t["decision_"+x.intent] || x.intent, x.metric ? (t["topic_"+x.metric] || this.roleName(x.metric)) : "", t["scope_"+x.scope] || x.scope, x.candidates == null ? "" : x.candidates+" "+t.sources, t["result_"+x.result] || x.result, x.duration_ms+" ms", x.model_calls+" "+t.calls,
           x.utc,x.request_id,x.error_phase && (t["stage_"+x.error_phase]||x.error_phase),x.profile && t["profile_"+x.profile],x.channel && t["channel_"+x.channel],
           x.history_pairs == null ? "" : x.history_pairs+" "+t.pairs,
           x.effective_read == null ? "" : (x.effective_read+"/"+x.stored_read+" "+t.effective_right),
@@ -589,7 +856,7 @@ class FridayRights extends HTMLElement {
     };
     draw();
     for(const mode of ["test","stop","clear"]){tools.append(button(t["trace_"+mode],async()=>{try{await this.call("trace",{mode});await update();this.live.textContent=t["trace_"+mode];}catch{this.warn();}}));}
-    tools.append(toggle, button(t.refresh, () => update().catch(() => this.warn())), button(t.export_trace, async () => {
+    tools.append(toggleStatus, button(t.refresh, () => update().catch(() => this.warn())), button(t.export_trace, async () => {
       try {
         await update();
         const data = {version:this.stats.version,trace_dropped:this.stats.trace_dropped||0,diagnostic_trace:this.stats.diagnostic_trace || []};
@@ -613,34 +880,50 @@ class FridayRights extends HTMLElement {
     d.append(element("h2",row.name), element("small",row.id));
     const details = [row.domain,row.platform,row.device,row.floor,row.kind,row.unit,row.form && (t["form_"+row.form] || row.form)].filter(Boolean);
     d.append(element("p",details.join(" · ")));
-    if(row.origin)d.append(element("p",t["origin_"+row.origin]));
+    const role=row.function||row.role||row.inferred_role;
+    d.append(element("p",t.function+" · "+(role?(t["purpose_"+role]||this.roleName(role)):t.unknown)
+      +" · "+(t["basis_"+row.function_basis]||t.auto)));
+    if(row.area)d.append(element("p",t.area+" · "+row.area));
+    const links=(this.personal.relations||[]).filter(r=>r.supply?.entity===row.id||r.members.some(m=>m.entity===row.id));
+    if(links.length)d.append(element("p",t.tab_families+" · "+links.map(r=>r.name).join(", ")));
+    if(this.personal.devices?.some(r=>r.device===row.device_id))d.append(button(t.tab_people,()=>{d.close();this.go("people");}));
+    if(this.tab==="catalog"){
+      const choose=button(t.edit_access,()=>{
+        if(!save.disabled){note.textContent=t.dirty;return;}
+        this.selected=new Set([row.id]);this.mode.value="read";this.mode.onchange();
+        this.table();d.close();this.mode.focus();
+      });d.append(choose);
+    }
+    if(!row.level)d.append(element("small",t.read_first));
+    if(row.origin)d.append(element("p",[t["origin_"+row.origin],row.rule==="read_only"&&t.only_read,row.block_bulk&&t.block].filter(Boolean).join(" · ")));
     if(row.abilities){
       d.append(element("p",[row.available?t.online:t.unavailable,...row.abilities.map(k=>t["feat_"+k]||k),...(row.features||[])].join(" · ")));
       for(const [k,v] of Object.entries(row.parameters||{})) d.append(element("small",(t["attr_"+k]||k.replaceAll("_"," "))+" · "+v));
     }
     if(row.ha_limited)d.append(element("p",t.stat_ha_limited));
     if (row.effective !== undefined) d.append(element("p", t.saved_right + " " + t["level"+row.level]+" · "+t.effective_right+" "+t["level"+row.effective]));
-    if (row.needs_review) d.append(element("p",t.review));
-    const fields = element("section");
-    for (const [key,label,value] of [["alias",t.alias,row.custom_alias],["room",t.area,row.custom_room]]) {
-      const input = element("input");
-      input.maxLength = 64;
-      input.value = value || "";
-      input.placeholder = t.auto;
-      input.disabled = !row.level;
+    if(row.needs_review)d.append(element("p",row.domain==="switch"&&!row.function&&!row.stale_grant?t.purpose_help:t.review));
+    const fields = element("section"),note=element("output");
+    const values={};
+    const save=button(t.save_mapping,async()=>{
+      try{
+        save.disabled=true;
+        await this.call("mapping",{entity:row.id,identity:row.identity,field:"mapping",value:values.alias.value,room:values.room.value,revision:this.personal.version});
+        d.close();await this.refresh();this.live.textContent=t.personal_saved;
+      }catch(e){note.textContent=e?.code==="conflict"?t.stale_view:t.validation;save.disabled=false;}
+    });
+    save.disabled=true;
+    for(const [key,label,value] of [["alias",t.alias,row.custom_alias],["room",t.area,row.custom_room]]){
+      const input=values[key]=element("input");
+      input.maxLength=64;input.value=value||"";input.placeholder=t.auto;
+      input.disabled=!row.level||row.origin==="automatic";
+      input.oninput=()=>{save.disabled=false;note.textContent=t.dirty;};
       field(fields,label,input);
-      const save = button(t.save, async () => {
-        try {
-          await this.call("mapping", {entity:row.id,identity:row.identity,field:key,value:input.value});
-          d.close();
-          await this.refresh();
-        } catch { note.textContent = t.error; }
-      });
-      save.disabled = !row.level;
-      fields.append(save);
     }
-    const note = element("output");
-    d.append(fields,element("small",t.clear_mapping),note,button(t.close_details,close));
+    const leave=()=>{if(save.disabled)close();else this.confirm(t.discard,close);};
+    d.oncancel=e=>{if(!save.disabled){e.preventDefault();leave();}};
+    if(row.origin==="automatic")d.append(element("small",t.explicit_map));
+    d.append(fields,element("small",t.clear_mapping),note,save,button(t.close_details,leave));
     this.shadowRoot.append(d);
     d.addEventListener("close",()=>d.remove(),{once:true});
     d.showModal();
@@ -705,7 +988,8 @@ class FridayRights extends HTMLElement {
   }
   filtered() {
     const needle = this.search.trim().toLocaleLowerCase();
-    const sortKey = this.sort === "rights" ? "level" : this.sort;
+    const sortKey = this.sort === "rights" ? "effective" : this.sort;
+    const collator=new Intl.Collator(this.lang,{numeric:true});
     return this.rows
       .filter(
         (r) =>
@@ -716,14 +1000,27 @@ class FridayRights extends HTMLElement {
               !this.filters[k] ||
               (k === "labels"
                 ? r.labels.split(", ").includes(this.filters[k])
-                : String(k === "rights" ? r.level : r[k]) === this.filters[k]),
+                : String(k==="function"?(r.function||r.inferred_role||r.domain):
+                    k==="needs_review"?!!r.needs_review:k==="rights"?(r.effective??r.level):r[k]) === this.filters[k]),
           ),
       )
       .sort(
         (a, b) =>
           (this.ascending ? 1 : -1) *
-          String(a[sortKey]).localeCompare(String(b[sortKey]), this.lang, { numeric: true }),
+          collator.compare(String(a[sortKey]),String(b[sortKey])),
       );
+  }
+  defaultPurpose(){
+    if(!this.purposePicker||!this.mode||!this.purposeHelp)return;
+    const rows=this.rows.filter(r=>this.selected.has(r.id)&&r.control&&!r.excluded);
+    const auto=rows.length&&this.mode.value==="control"&&rows.every(r=>r.default_control);
+    const known=new Set(rows.map(r=>r.default_control||r.function||""));
+    const single=known.size===1?[...known][0]:"";
+    this.purposePicker.required=!auto;
+    this.purposePicker.parentElement.hidden=!!auto||!["classify","control"].includes(this.mode.value);
+    this.purposePicker.value=auto?"":single;
+    this.purposeHelp.textContent=auto?this.t.auto_purpose+" · "+[...known].map(k=>this.t["purpose_"+k]).join(", "):
+       (this.mode.value==="classify"?this.t.classify_help:this.t.purpose_help);
   }
   selectionCount(length) {
     this.count.textContent =
@@ -745,12 +1042,14 @@ class FridayRights extends HTMLElement {
     if (this.purposePicker.selectedOptions[0]?.disabled) this.purposePicker.value = "";
     for (const option of this.mode.options) {
       if (option.value === "control") option.disabled = !canControl;
+      if(option.value==="classify") option.disabled=!selectedRows.some(r=>r.control&&r.domain==="switch"&&r.level===1);
       if (option.value === "share_control") option.disabled = !canShareControl;
     }
     if (this.mode.selectedOptions[0]?.disabled) {
       this.mode.value = "read";
       this.mode.onchange();
     }
+    this.defaultPurpose();
     this.previewSelected.disabled = this.selected.size === 0;
   }
   deviceTable(rows) {
@@ -787,8 +1086,10 @@ class FridayRights extends HTMLElement {
         contents.append(allow);
         let offset = 0;
         const more = button(t.next, () => appendPage());
+        const previous=button(t.previous,()=>{offset-=80;appendPage();});
         const appendPage = () => {
-          more.remove();
+          contents.replaceChildren(allow);
+          if(offset>0)contents.append(previous);
           for (const row of group.rows.slice(offset, offset + 40)) {
             const line = element("div");
             line.className = "device-row";
@@ -803,7 +1104,9 @@ class FridayRights extends HTMLElement {
             };
             const role = row.role || row.inferred_role;
             const labels = [
+              row.function&&t["purpose_"+row.function],
               role && this.roleName(role),
+              row.needs_review&&t.to_review,
               t["level" + (row.effective ?? row.level)],
               row.block_bulk && t.block,
               row.ha_limited && t.stat_ha_limited,
@@ -822,7 +1125,8 @@ class FridayRights extends HTMLElement {
       if (details.open) fill();
       details.ontoggle = () => {
         if (details.open) {
-          this.openGroups.add(group.key);
+          for(const node of this.grid.querySelectorAll("details[open]"))if(node!==details)node.open=false;
+          this.openGroups.clear();this.openGroups.add(group.key);
           if (!contents.childElementCount) fill();
         } else {
           this.openGroups.delete(group.key);
@@ -905,9 +1209,12 @@ class FridayRights extends HTMLElement {
       return;
     }
     const args = { scope, mode, ids };
-    if (mode === "control") {
+    if(["selected","device","visible"].includes(scope)){
+      args.identities=Object.fromEntries(ids.map(id=>[id,this.identities.get(id)]));
+    }
+    if (["control","classify"].includes(mode)) {
       if (!this.purposePicker.reportValidity()) return;
-      args.purpose = this.purposePicker.value;
+      if(this.purposePicker.value)args.purpose = this.purposePicker.value;
     }
     if (mode === "role") {
       if (!this.ttl.reportValidity()) return;
@@ -926,10 +1233,14 @@ class FridayRights extends HTMLElement {
         element("p", p.changed + " " + t.change + " / " + p.excluded + " " + t.skipped),
         element("p", (p.total ?? ids.length) + " " + t.examined + " · " + (p.unchanged ?? 0) + " " + t.unchanged),
       );
-      if (["control", "share_control"].includes(mode) && p.purposes?.length) {
+      if (["control", "share_control","classify"].includes(mode) && p.purposes?.length) {
         d.append(element("p", t.purpose + " · " + p.purposes.map((k) => t["purpose_" + k]).join(", ")));
       }
-      if (p.sample.length) {
+      if(p.included_ids){
+        const filter=select([["included",t.included],["excluded",t.skipped]]);
+        field(d,t.preview_filter,filter);
+        this.previewList(d,[...p.included_ids.map(id=>[id,null,null,["included"]]),...p.excluded_ids.map(id=>[id,null,null,["excluded"]])],filter);
+      }else if (p.sample.length) {
         d.append(element("small", t.sample));
         const ul = element("ul");
         p.sample.forEach((id) => ul.append(element("li", id)));
@@ -947,7 +1258,7 @@ class FridayRights extends HTMLElement {
           this.warn();
         }
       });
-      if (["control", "share_control"].includes(mode)) {
+      if (["control", "share_control"].includes(mode)&&this.purposePicker.required) {
         const box = element("input");
         box.type = "checkbox";
         field(d, t.check, box);

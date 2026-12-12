@@ -11,7 +11,7 @@ from homeassistant.helpers import floor_registry as fr
 from homeassistant.helpers import label_registry as lr
 from homeassistant.util.dt import get_default_time_zone
 
-from . import selection, trace_data
+from . import equipment, selection, trace_data
 from .access import require
 from .intents import search_items
 from .metadata import (
@@ -23,9 +23,7 @@ from .metadata import (
     TECHNICAL,
     alternate_site,
     contains,
-    description,
     known_rooms,
-    tags,
 )
 from .model import Item, Rejected, Reply, words
 from .policy import effective
@@ -135,7 +133,7 @@ async def energy_history(rt, actor, msg, pool, text):
         or state.attributes.get("state_class") not in {"total", "total_increasing"}
         or not rt.hass.services.has_service("recorder", "get_statistics")
     ):
-        raise Rejected("historical")
+        raise Rejected("energy_stats_missing")
     zone = get_default_time_zone()
     now = datetime.now(zone)
     today = now.replace(hour=0, minute=0, second=0, microsecond=0)
@@ -441,6 +439,8 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     location_term = location[1] if location and not (areas or floors or home or site or outdoor) else ""
     if location_term in {"ppm", "percent", "prozent"}:
         location_term = ""
+    if role in selection.CLIMATE:
+        equipment.guard_read(rt, actor, text)
     pool, conflicts, known_areas = [], False, set(areas)
     unlocated = False
     async for item in search_items(items):
@@ -469,11 +469,12 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             trace_data.exclude("area")
             continue
         state = rt.hass.states.get(item.entity_id)
-        info = description(item, grant, state)
+        src = equipment.source(item, grant, known, state)
+        info = src.meaning
         if role != "availability" and info.role not in roles:
             trace_data.exclude("metric")
             continue
-        area, names, source_site, all_names = tags(item, known, grant)
+        area, names, source_site, all_names = src.area, src.names, src.site, src.labels
         requested_site = site or (source_site if contains(text, source_site) else "")
         if home and not (
             area

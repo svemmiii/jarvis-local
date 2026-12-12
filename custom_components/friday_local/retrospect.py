@@ -10,25 +10,25 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.recorder import get_instance
 from homeassistant.util.dt import get_default_time_zone
 
-from . import selection, trace_data
+from . import equipment, selection, trace_data
 from .access import check_actor, require
 from .durations import integer
 from .intents import search_items
-from .metadata import HOME, OUTDOOR, alternate_site, contains, description, known_rooms, subject, tags
+from .metadata import OUTDOOR, alternate_site, contains, known_rooms, subject
 from .model import Rejected, words
 from .plans import civil
 from .policy import effective
 from .readings import numeric
 
 HISTORY = re.compile(
-    r"\b(?:war\w*|wurde\w*|gestern|vorgestern|yesterday|was|were|has been|did|durchschnitt\w*|mittlere\w*|average|mean|maximal\w*|minimal\w*|maximum|minimum|hoechst\w*|niedrigst\w*|highest|lowest|zuletzt|last|letzte\w*)\b"
+    r"\b(?:war|waren|lief|liefen|liefst|wurde\w*|gestern|vorgestern|yesterday|was|were|has been|did|durchschnitt\w*|mittlere\w*|average|mean|maximal\w*|minimal\w*|maximum|minimum|hoechst\w*|niedrigst\w*|highest|lowest|zuletzt|last|letzte\w*)\b"
 )
 OP = {
     "last": r"wann|zuletzt|when|last change",
-    "duration": r"wie lange|wie lang|how long|dauer|duration",
+    "duration": r"wie lange|wie lang|wie viele (?:minuten|stunden)|how long|dauer|duration",
     "min": r"minimal|mindestens|minimum|niedrigst|kaeltest|coldest|lowest",
     "max": r"maximal|maximum|hoechst|waermst|highest|warmest|hottest",
-    "mean": r"durchschnitt|mittel|mean|average|waermer als|kaelter als|warmer than|colder than",
+    "mean": r"durchschnitt|im schnitt|mittel|mean|average|waermer als|kaelter als|warmer than|colder than",
 }
 DAY = re.compile(
     r"\b(?:gestern|vorgestern|heute|yesterday|today|day before yesterday|letzte\w*|last|am \d+)\b"
@@ -169,7 +169,10 @@ def fetch(hass, eid, created, ranges, op, unit, wanted, role="", budget=10000):
         samples = read(begin, end, limit - 1)
         if len(samples) >= limit - 1:
             raise Rejected("history_limit")
-        results.append(aggregate(prior + samples, start, end, op, unit, wanted, role))
+        rows = prior + samples
+        if eid.startswith("media_player.") and op in {"duration", "last"}:
+            rows = [(t, equipment.activity("media_player", v), u) for t, v, u in rows]
+        results.append(aggregate(rows, start, end, op, unit, wanted, role))
     return results
 
 
@@ -198,7 +201,9 @@ class RecorderQueries:
         reg = er.async_get(rt.hass).async_get(item.entity_id)
         if not reg:
             raise Rejected("denied")
-        trace_data.record(stage="recorder", history_op=op, history_windows=len(ranges))
+        trace_data.record(
+            stage="recorder", recorder_called=True, history_op=op, history_windows=len(ranges)
+        )
         began = monotonic()
         try:
             task = db.async_add_executor_job(
@@ -219,7 +224,7 @@ class RecorderQueries:
                 results = await asyncio.shield(task)
         except TimeoutError as exc:
             trace_data.record(timeout_kind="recorder")
-            raise Rejected("history_limit") from exc
+            raise Rejected("history_timeout") from exc
         except Rejected:
             raise
         except Exception as exc:
@@ -230,7 +235,8 @@ class RecorderQueries:
         require(rt, actor, item)
         if er.async_get(rt.hass).async_get(item.entity_id) != reg:
             raise Rejected("targets_changed")
-        trace_data.record(history_rows=sum(r.count for r in results))
+        trace = trace_data.current.get() or {}
+        trace_data.record(history_rows=trace.get("history_rows", 0) + sum(r.count for r in results))
         return results
 
 
@@ -238,19 +244,161 @@ def clock(ts):
     return datetime.fromtimestamp(ts, get_default_time_zone()).strftime("%d.%m.%Y %H:%M %Z")
 
 
-async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None):
-    if pending and pending.get("type") == "history_source" and monotonic() < pending["expires"]:
-        chosen = [
-            i
-            for i in items
-            if (i.entity_id, i.identity) in pending["choices"] and s in {words(i.name), words(i.entity_id)}
-        ]
-        if len(chosen) == 1:
-            return await handle(
-                rt, actor, msg, sess, pending["raw"], pending["query"], items, "", selected=chosen[0]
+@dataclass(frozen=True, slots=True)
+class HistoryRequest:
+    operation: str
+    role: str
+    wanted: bool
+    periods: tuple
+    text: str
+    function: str
+
+
+def parse_request(rt, raw, text, prev):
+    if re.search(r"\b(?:timer|reminder|erinnerung|schalte|schalt|mach|turn|set)\b", text):
+        return None, None
+    follow = bool(
+        prev
+        and re.fullmatch(
+            r"(?:und |and )?(?:gestern|heute|vorgestern|today|yesterday|day before yesterday|(?:die )?(?:letzten|last) \w+ \w+)",
+            text,
+        )
+    )
+    role = subject(text)
+    function = equipment.requested(text, known_rooms(rt.hass))
+    operation = next((k for k, pattern in OP.items() if re.search(pattern, text)), None)
+    if POINT.search(raw) and not operation:
+        operation = "point"
+    dated = bool(DAY.search(text) or DATE.search(raw) or HOURS.search(raw))
+    # Inherit a source only for a complete reference or a target-free elliptical
+    # question. Unknown names, areas and attributes must never inherit a sensor.
+    unbound = re.sub(
+        r"\b(?:und|and|wie|hoch|niedrig|war|was|ist|welcher|der|das|den|die|von|vom|im|the|is|what|how|high|low|for|"
+        r"gestern|heute|vorgestern|yesterday|today|durchschnitt|mittelwert|minimum|maximum|schnitt|hoechstwert|"
+        r"tiefstwert|wert|value|average|mean|lowest|highest|it|that|its|er|es|sie|dieser|davon|this)\b",
+        "",
+        text,
+    ).strip()
+    pronoun = bool(
+        prev
+        and dated
+        and not role
+        and not function
+        and not unbound
+        and (
+            operation or re.search(r"\b(?:er|es|sie|dieser|davon|der wert|it|that|its|this value)\b", text)
+        )
+    )
+    if not follow and not (dated or operation == "last"):
+        return None, None
+    if not follow and not HISTORY.search(text) and not (dated and operation):
+        return None, None
+    ref = None
+    wanted = not re.search(r"\b(?:aus|ausgeschaltet|abgeschaltet|off|closed|geschlossen|zu)\b", text)
+    if follow or pronoun:
+        ref = prev[0][:2]
+        role = prev[2]
+        if follow:
+            operation = prev[1]
+            wanted = prev[0][2]
+        elif not operation and role:
+            operation = "mean"
+    if not operation and role in selection.CLIMATE and dated:
+        operation = "mean"
+    if not operation or not (
+        role
+        or ref
+        or operation in {"duration", "last"}
+        and (
+            function
+            or re.search(
+                r"licht|light|fenster|window|tuer|door|lampe|switch|\ban\b|\baus\b|(?:ein|an|aus|ab)geschaltet|lief|aktiv|running|\bon\b|\boff\b",
+                text,
             )
-    prev = sess.recall("history") if old == "history" else None
-    if prev and s in {"wann war das", "wann genau", "zu welcher uhrzeit", "when was that", "at what time"}:
+        )
+    ):
+        return None, None
+    if ref and (prev[1] in {"duration", "last"}) != (operation in {"duration", "last"}):
+        raise Rejected("historical")
+    ranges = windows(raw, datetime.now(UTC).timestamp(), rt.settings["history_days"], operation)
+    return HistoryRequest(operation, role, wanted, tuple(ranges), text, function), ref
+
+
+async def sources(rt, actor, items, request):
+    text = request.text
+    binary = request.operation in {"duration", "last"}
+    known = known_rooms(rt.hass)
+    site = alternate_site(text)
+    scores = {}
+    by_name = []
+    pool = []
+    equipment.guard_read(rt, actor, text)
+    location = equipment.rooms(text, known)
+    for_area = re.sub(r"\b(?:im durchschnitt|in den letzten|in the last|in der vergangenheit)\b", "", text)
+    unspecified = re.search(
+        r"\b(?:im|in der|in the|in) (.+?)(?: gestern| heute| yesterday| today| von | zwischen | am |$)",
+        for_area.strip(),
+    )
+    async for item in search_items(items):
+        if (
+            binary
+            and item.domain
+            not in {"light", "binary_sensor", "switch", "fan", "input_boolean", "media_player"}
+            or not binary
+            and item.domain != "sensor"
+        ):
+            continue
+        grant = effective(rt, item)
+        src = equipment.source(item, grant, known, rt.hass.states.get(item.entity_id))
+        info = src.meaning
+        if not selection.suitable(
+            item, info, src.site, site or (src.site if contains(text, src.site) else "")
+        ):
+            trace_data.exclude("site_or_conflict")
+            continue
+        if bool(OUTDOOR.search(src.labels)) != bool(OUTDOOR.search(text)):
+            continue
+        if (
+            re.search(r"\b(?:bei meinen|bei den|at my)\b", text)
+            and not site
+            and not (src.site and contains(text, src.site))
+        ):
+            continue
+        if location and src.area not in location:
+            continue
+        if (
+            unspecified
+            and not location
+            and not (src.area and contains(text, src.area) or contains(src.labels, unspecified[1]))
+        ):
+            continue
+        named = src.named(text)
+        if binary:
+            if request.function and not src.matches(request.function):
+                continue
+            if not (named or request.function or request.role and info.role == request.role):
+                continue
+        elif info.role != request.role or info.form != "current":
+            trace_data.exclude("measurement_kind")
+            continue
+        if named:
+            by_name.append(item)
+        pool.append(item)
+        scores[item.entity_id] = selection.rank(item, grant, info.role, src.area, src.names, info)
+    if by_name:
+        return by_name
+    if not pool:
+        return []
+    best = max(scores.values())
+    return [i for i in pool if scores[i.entity_id] == best]
+
+
+async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None):
+    prev = sess.recall("history")
+    if prev and re.fullmatch(
+        r"(?:(?:und|and) )?(?:(?:wann|zu welcher uhrzeit) (?:genau )?(?:war|passierte) (?:das|es)(?: genau)?|wann genau|zu welcher uhrzeit|when (?:exactly )?was (?:that|it)|(?:at )?what time(?: (?:was|did) (?:that|it)(?: happen)?)?)",
+        s,
+    ):
         eid, identity, _ = prev[0]
         item = rt.catalog.live(eid)
         if not item or item.identity != identity:
@@ -258,106 +406,36 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         require(rt, actor, item)
         sess.kind, sess.ids, sess.action, sess.role = "history", *prev[:3]
         stamp = sess.recall("extreme_time")
+        rt.note("history", prev[2])
+        trace_data.record(follow_up="history", recorder_called=False)
         return msg.reply("history_at", time=clock(stamp)) if stamp else msg.reply("history_time_unknown")
-    follow = prev and re.fullmatch(
-        r"(?:und |and )?(?:gestern|heute|vorgestern|today|yesterday|day before yesterday|(?:die )?(?:letzten|last) \w+ \w+)",
-        s,
-    )
-    op = next((k for k, pattern in OP.items() if re.search(pattern, s)), None)
-    if not op and POINT.search(raw) and HISTORY.search(s):
-        op = "point"
-    if not follow and (
-        not op
-        or not HISTORY.search(s)
-        or not (DAY.search(s) or DATE.search(raw) or HOURS.search(raw) or op == "last")
-    ):
-        return None
-    if re.search(r"\b(?:timer|reminder|erinnerung|schalte|schalt|mach|turn|set)\b", s):
-        return None
-    role = subject(s)
-    if not role and re.search("waermer|kaelter|warmer|colder", s):
-        role = "temperature"
-    binary = op in {"duration", "last"}
-    if (
-        not follow
-        and not role
-        and not (
-            binary and re.search(r"licht|light|fenster|window|tuer|door|lampe|switch|\ban\b|\baus\b", s)
-        )
-    ):
-        return None
-    rt.note("history", role or "")
-    if actor.shared or not (actor.owner or actor.personal):
-        raise Rejected("denied")
-    wanted = not re.search(r"\b(?:aus|off|closed|geschlossen|zu)\b", s)
-    if follow:
-        (eid, identity, wanted), op, role = prev[0], prev[1], prev[2]
-        pool = [i for i in items if i.entity_id == eid and i.identity == identity]
+    if pending and pending.get("type") == "history_source" and equipment.fragment(s):
+        if monotonic() >= pending["expires"]:
+            return msg.reply("no_pending")
+        pool = equipment.restore(rt, actor, pending["choices"])
+        selected = equipment.choose(pool, s)
+        if not selected:
+            sess.pending = pending
+            return msg.reply("history_choose", names=equipment.source_labels(pool), ask=True)
+        request = pending["request"]
+        pool = [selected]
     else:
-        known = known_rooms(rt.hass)
-        site = alternate_site(s)
-        pool = []
-        by_name = []
-        scores = {}
-        for_area = re.sub(r"\b(?:im durchschnitt|in den letzten|in the last|in der vergangenheit)\b", "", s)
-        location = re.search(
-            r"\b(?:im|in der|in the|in) (.+?)(?: gestern| heute| yesterday| today| von | zwischen | am |$)",
-            for_area.strip(),
-        )
-        async for i in search_items(items):
-            if (
-                binary
-                and i.domain not in {"light", "binary_sensor", "switch", "fan", "input_boolean"}
-                or not binary
-                and i.domain != "sensor"
-            ):
-                continue
-            g = effective(rt, i)
-            info = description(i, g, rt.hass.states.get(i.entity_id))
-            area, names, place, all_names = tags(i, known, g)
-            if (
-                not selection.suitable(i, info, place, site or (place if contains(s, place) else ""))
-                or place
-                and not HOME.search(place)
-                and not contains(s, place)
-                or site
-                and site != place
-            ):
-                continue
-            if bool(OUTDOOR.search(all_names)) != bool(OUTDOOR.search(s)):
-                continue
-            if (
-                re.search(r"\b(?:bei meinen|bei den|at my)\b", s)
-                and not site
-                and not (place and contains(s, place))
-            ):
-                continue
-            if location and not (area and contains(s, area) or contains(all_names, location[1])):
-                continue
-            named = contains(s, i.name) or any(contains(s, a) for a in i.aliases)
-            if binary:
-                if not named and not (
-                    role and info.role == role or i.domain == "light" and re.search("licht|lamp|light", s)
-                ):
-                    continue
-            elif info.role != role or info.form != "current":
-                continue
-            if named:
-                by_name.append(i)
-            pool.append(i)
-            scores[i.entity_id] = selection.rank(i, g, info.role, area, names, info)
-        if selected:
-            pool = [i for i in pool if i == selected]
-        elif by_name:
-            pool = by_name
-        elif pool:
-            best = max(scores.values())
-            pool = [i for i in pool if scores[i.entity_id] == best]
+        request, ref = parse_request(rt, raw, s, prev)
+        if not request:
+            return None
+        if actor.shared or not (actor.owner or actor.personal):
+            raise Rejected("denied")
+        if ref:
+            pool = equipment.restore(rt, actor, [ref])
+        else:
+            pool = await sources(rt, actor, items, request)
+    op, role, wanted, ranges = request.operation, request.role, request.wanted, request.periods
+    rt.note("history", role or "")
+    trace_data.record(recorder_called=False, history_rows=0, history_sources=len(pool))
     if not pool:
         raise Rejected("no_sensor")
     if len(pool) > 4:
         raise Rejected("ambiguous_source")
-    ranges = windows(raw, datetime.now(UTC).timestamp(), rt.settings["history_days"], op)
     found = []
     try:
         async with asyncio.timeout(5):
@@ -372,7 +450,7 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
                 else:
                     found.append((source, result))
     except TimeoutError as exc:
-        raise Rejected("history_limit") from exc
+        raise Rejected("history_timeout") from exc
     if not found:
         raise Rejected("history_empty")
     for source, _ in found:
@@ -381,12 +459,13 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         sess.pending = {
             "type": "history_source",
             "choices": [(i.entity_id, i.identity) for i, _ in found],
-            "raw": raw[:400],
-            "query": s[:400],
-            "expires": monotonic() + 60,
+            "request": request,
+            "expires": monotonic() + 120,
         }
-        return msg.reply("history_choose", names=", ".join(source.name for source, _ in found), ask=True)
+        trace_data.record(selection="history_source")
+        return msg.reply("history_choose", names=equipment.source_labels([i for i, _ in found]), ask=True)
     item, results = found[0]
+    trace_data.record(history_coverage=round(min(r.coverage for r in results) * 100, 2))
     if (op == "mean" or len(ranges) > 1) and min(r.coverage for r in results) < 0.5:
         return msg.reply("history_sparse", coverage=msg.number(100 * min(r.coverage for r in results)))
     lines = []

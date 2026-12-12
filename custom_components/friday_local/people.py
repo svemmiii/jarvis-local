@@ -1,6 +1,7 @@
 """Resolve personal devices from authenticated Companion registrations and registry identities."""
 
 import re
+from dataclasses import dataclass
 from hashlib import sha256
 from time import monotonic
 
@@ -24,41 +25,122 @@ def role(item, registry_row=None):
     return ""
 
 
-def registrations(rt, uid):
-    entries = rt.hass.config_entries.async_entries("mobile_app")
-    owners = {}
+def _proof(rt, uid, device_id, entry_id):
+    """Match registry trackers to actual person memberships. Names are never credentials."""
     registry = er.async_get(rt.hass)
+    proof = []
+    owners = set()
     for person in rt.hass.states.async_all("person"):
         account = person.attributes.get("user_id")
-        if not account:
-            continue
         for eid in person.attributes.get("device_trackers") or ():
             tracker = registry.async_get(eid)
-            if tracker and tracker.device_id:
-                owners.setdefault(tracker.device_id, set()).add(account)
-    devices = dr.async_get(rt.hass)
-    result = []
+            if not tracker or tracker.device_id != device_id:
+                continue
+            owners.add(account)
+            if (
+                account != uid
+                or tracker.disabled_by
+                or tracker.config_entry_id != entry_id
+                or tracker.platform != "mobile_app"
+            ):
+                continue
+            binding = registry.async_get(person.entity_id)
+            if (
+                binding
+                and not binding.disabled_by
+                and binding.platform == "person"
+                and not person.attributes.get("restored")
+            ):
+                proof.append(
+                    (
+                        person.entity_id,
+                        binding.id,
+                        str(binding.unique_id),
+                        eid,
+                        tracker.id,
+                        str(tracker.unique_id),
+                    )
+                )
+    return owners, proof
+
+
+def _can_prove(rt, user, proof):
+    from homeassistant.auth.permissions.const import POLICY_READ
+
+    from .policy import blocked
+
+    return bool(
+        user
+        and user.is_active
+        and not user.system_generated
+        and not blocked(rt.settings, user)
+        and all(
+            user.permissions.check_entity(eid, POLICY_READ)
+            and eid not in rt.settings.get("blocked_entities", ())
+            and eid.partition(".")[0] not in rt.settings.get("blocked_domains", ())
+            and not (rt.db.grants.get(eid) and rt.db.grants[eid].block_bulk)
+            for eid in (proof[0], proof[3])
+        )
+    )
+
+
+def inspect_devices(rt, uid, user=None):
+    """Return trusted registrations separately from non-sensitive actionable issues."""
+    entries = rt.hass.config_entries.async_entries("mobile_app")
+    registry = dr.async_get(rt.hass)
+    prefs = rt.journal.data["prefs"].get(uid, {})
+    result, issues = [], []
+    seen = set()
     for entry in entries:
         data = entry.data
-        if (
-            entry.disabled_by
-            or not entry.entry_id
-            or not data.get("webhook_id")
-            or data.get("user_id") != uid
-        ):
-            continue
-        if sum(e.data.get("webhook_id") == data["webhook_id"] for e in entries) != 1:
-            continue
-        for device in dr.async_entries_for_config_entry(devices, entry.entry_id):
-            evidence = owners.get(device.id, set())
-            other = any(
-                e.entry_id in device.config_entries and e.entry_id != entry.entry_id for e in entries
-            )
-            if device.disabled_by or evidence - {uid} or other:
+        account = data.get("user_id")
+        devices = dr.async_entries_for_config_entry(registry, entry.entry_id) if entry.entry_id else []
+        if not devices and account == uid:
+            issues.append({"reason": "device_missing"})
+        for device in devices:
+            evidence, proof = _proof(rt, uid, device.id, entry.entry_id)
+            if account != uid and uid not in evidence:
                 continue
-            fingerprint = sha256(
-                (entry.entry_id + "\0" + device.id + "\0" + data["webhook_id"]).encode()
-            ).hexdigest()
+            if device.id in seen:
+                continue
+            seen.add(device.id)
+            webhook = data.get("webhook_id")
+            if evidence - {uid} or account and account != uid:
+                issues.append({"reason": "owner_conflict"})
+                continue
+            if (
+                device.disabled_by
+                or entry.disabled_by
+                or device.id in rt.settings.get("blocked_devices", ())
+            ):
+                issues.append({"reason": "device_disabled"})
+                continue
+            if (
+                not webhook
+                or sum(e.data.get("webhook_id") == webhook for e in entries) != 1
+                or len(devices) != 1
+                or sum(e.entry_id in device.config_entries for e in entries) != 1
+            ):
+                issues.append({"reason": "registration_unclear"})
+                continue
+            fingerprint = sha256((entry.entry_id + "\0" + device.id + "\0" + webhook).encode()).hexdigest()
+            if not account:
+                if len(proof) != 1 or not _can_prove(rt, user, proof[0]):
+                    issues.append({"reason": "missing_account"})
+                    continue
+                fingerprint = sha256("\0".join((uid, fingerprint, *proof[0])).encode()).hexdigest()
+                link = prefs.get("links", {}).get(device.id, {})
+                if link.get("identity") != fingerprint or not link.get("approved"):
+                    waiting = link.get("identity") == fingerprint
+                    issues.append(
+                        {
+                            "reason": "awaiting_admin" if waiting else "confirm_owner",
+                            "device": device.id,
+                            "identity": fingerprint,
+                            "name": device.name_by_user or device.name or entry.title,
+                        }
+                    )
+                    continue
             declared = words(str(data.get("device_type") or data.get("form_factor") or ""))
             model = words(str(device.model or data.get("model") or ""))
             kind = ""
@@ -69,7 +151,16 @@ def registrations(rt, uid):
                 if re.search(r"\b(?:phone|smartphone|iphone)\b", value):
                     kind = "phone"
                     break
-            pref = rt.journal.data["prefs"].get(uid, {}).get("devices", {}).get(device.id, {})
+            name = device.name_by_user or device.name or entry.title
+            hint = words(name)
+            suggested = (
+                "phone"
+                if re.search(r"\b(?:handy|phone|smartphone)\b", hint)
+                else "tablet"
+                if re.search(r"\b(?:tablet|tab)\b", hint)
+                else ""
+            )
+            pref = prefs.get("devices", {}).get(device.id, {})
             if pref.get("identity") != fingerprint:
                 pref = {}
             result.append(
@@ -77,24 +168,93 @@ def registrations(rt, uid):
                     "device": device.id,
                     "entry": entry,
                     "identity": fingerprint,
-                    "name": device.name_by_user or device.name or entry.title,
+                    "name": name,
                     "kind": pref.get("kind") or kind,
+                    "suggested": suggested,
+                    "manual": not account,
                     "primary": bool(pref.get("primary")),
-                    "notify": bool(pref.get("notify")),
+                    "notify": bool(account and pref.get("notify")),
                     "person": uid in evidence,
                 }
             )
-    return result
+    return result, issues
 
 
-def owns(rt, uid, item, devices=None):
+def registrations(rt, uid, user=None):
+    return inspect_devices(rt, uid, user)[0]
+
+
+async def bind(rt, actor, key, values, revision):
+    """A missing Companion account needs the user's consent and administrator confirmation."""
+    from .access import check_actor
+    from .console import version
+
+    if not rt.settings.get("everyday") or not rt.settings.get("adopt_existing") or not key or actor.shared:
+        raise Rejected("denied")
+    uid = values.get("account", actor.key)
+    if not isinstance(uid, str) or not uid or set(values) - {"identity", "account", "remove"}:
+        raise Rejected("denied")
+    user = await rt.hass.auth.async_get_user(uid)
+    async with rt.journal.lock:
+        await check_actor(rt, actor)
+        admin = actor.users[0].is_admin
+        if not user or not user.is_active or uid != actor.key and not admin:
+            raise Rejected("denied")
+        if revision != version(rt):
+            raise Rejected("conflict")
+        prefs = rt.journal.data["prefs"]
+        own = prefs.get(uid, {})
+        links = dict(own.get("links", {}))
+        current = links.get(key, {})
+        if values.get("remove") is True:
+            if not current or current.get("identity") != values.get("identity"):
+                raise Rejected("targets_changed")
+            del links[key]
+        else:
+            issues = inspect_devices(rt, uid, user)[1]
+            row = next(
+                (
+                    x
+                    for x in issues
+                    if x.get("device") == key and x.get("identity") == values.get("identity")
+                ),
+                None,
+            )
+            if not row or (uid != actor.key and row["reason"] != "awaiting_admin"):
+                raise Rejected("denied")
+            if len(links) >= 32 and key not in links:
+                raise Rejected("capacity")
+            links[key] = {"identity": row["identity"], "approved": admin}
+        devices = dict(own.get("devices", {}))
+        devices.pop(key, None)
+        await rt.journal.save(
+            prefs={**prefs, uid: {**own, "owner": uid, "links": links, "devices": devices}}
+        )
+        for k, session in rt.dialogs.sessions.items():
+            if k[0] == uid:
+                session.reset()
+
+
+async def approvals(rt, users):
+    """Show admins only requests initiated by their authenticated owners."""
+    rows = []
+    for user in users:
+        if not rt.journal.data["prefs"].get(user.id, {}).get("links"):
+            continue
+        for issue in inspect_devices(rt, user.id, user)[1]:
+            if issue["reason"] == "awaiting_admin":
+                rows.append({**issue, "account": user.id})
+    return rows
+
+
+def owns(rt, uid, item, devices=None, user=None):
     row = er.async_get(rt.hass).async_get(item.entity_id)
     return bool(
         row
         and row.device_id
         and any(
             d["device"] == row.device_id and d["entry"].entry_id == row.config_entry_id
-            for d in (registrations(rt, uid) if devices is None else devices)
+            for d in (registrations(rt, uid, user) if devices is None else devices)
         )
     )
 
@@ -104,7 +264,7 @@ def cards(rt, actor):
 
     out = []
     registry = er.async_get(rt.hass)
-    for d in registrations(rt, actor.key):
+    for d in registrations(rt, actor.key, actor.users[0]):
         fields = {}
         for row in er.async_entries_for_device(registry, d["device"]):
             item = rt.catalog.live(row.entity_id)
@@ -126,7 +286,7 @@ async def choose(rt, actor, key, values, revision):
     async with rt.journal.lock:
         if version(rt) != revision:
             raise Rejected("conflict")
-        rows = registrations(rt, actor.key)
+        rows = registrations(rt, actor.key, actor.users[0])
         if not any(d["device"] == key and d["identity"] == values["identity"] for d in rows):
             raise Rejected("targets_changed")
         prefs = rt.journal.data["prefs"]
@@ -144,62 +304,175 @@ async def choose(rt, actor, key, values, revision):
                     ),
                     "notify": bool(prev.get("notify") and not values["notify"]),
                 }
+        if values["notify"] and any(d["manual"] and d["device"] == key for d in rows):
+            raise Rejected("denied")
         devices[key] = dict(values)
         await rt.journal.save(prefs={**prefs, actor.key: {**own, "owner": actor.key, "devices": devices}})
 
 
+HANDSET = re.compile(
+    r"\b(?:handy|smartphone|mobiltelefon|telefon|cellphone|phone|mobile|tablet|ipad|iphone)s?\b"
+)
+OWNER = re.compile(r"\b(?:mein(?:e|en|em|er|es)?|my)\b")
+CAPACITY = re.compile(
+    r"\b(?:voll|full|fully charged|charged|wieviel|akku\w*|batterie\w*|battery|ladestand|ladezustand|ladelevel|power level|charge|prozent|percent(?:age)?|restladung|remaining)\b"
+)
+POWERED = re.compile(
+    r"\b(?:laedt|laden|(?:auf)?geladen|aufladen|auflaedt|angeschlossen|charging|am ladegeraet|eingesteckt|plugged in|am strom|am kabel|connected to power)\b"
+)
+PRIVATE_STATUS = re.compile(
+    r"\b(?:dnd|nicht stoeren|do not disturb|ortung|standort|location|tracker|gps|schlaf\w*|sleep|entsperrt|locked|gesperrt)\b"
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MobileQuery:
+    text: str
+    kind: str
+    own: bool
+    metric: str
+    follow: bool
+
+    @classmethod
+    def parse(cls, text):
+        # Only normalize device-class and metric tokens. Never alter IDs or numbers.
+        text = re.sub(r"\bv+o+l+\b", "voll", text)
+        text = re.sub(r"\btab+l+e+t+s?\b", "tablet", text)
+        text = re.sub(r"\b(?:handys|handies|handyy+)\b", "handy", text)
+        text = re.sub(r"\b(?:mobil|smart|mobile|cell) (?:phone|telefon)\b", "phone", text)
+        kinds = {
+            "tablet" if m[0].startswith(("tablet", "ipad")) else "phone" for m in HANDSET.finditer(text)
+        }
+        metric = "charging" if POWERED.search(text) else "battery" if CAPACITY.search(text) else ""
+        if len(kinds) > 1 and metric:
+            raise Rejected("one_mobile")
+        return cls(
+            text,
+            next(iter(kinds), ""),
+            bool(OWNER.search(text)),
+            metric,
+            bool(re.match(r"^(?:und|and|was ist mit|what about|wie sieht es mit)\b", text)),
+        )
+
+    def local_only(self):
+        return bool(
+            self.kind
+            and (self.metric or self.own or self.foreign() or PRIVATE_STATUS.search(self.text))
+            or self.metric
+            and self.foreign()
+            and re.search(r"\b(?:akku\w*|batterie\w*|battery|charging)\b", self.text)
+        )
+
+    def foreign(self):
+        # Never use results from the preceding device for a newly named person.
+        return bool(
+            re.search(
+                r"\b(?:dein\w*|ihr\w*|his|her|their|your|our|unser\w*|fremd\w*)\b"
+                r"|\b(?:von|of|for)\s+(?!(?:mein\w*|my|the|der|dem|den|das)\b)\w+"
+                r"|\b\w+ s (?:mobile |cell )?(?:phone|tablet|smartphone|battery)\b",
+                self.text,
+            )
+        )
+
+
 async def answer(rt, actor, msg, sess, text, items, pending=None):
+    from . import equipment
     from .access import require
 
-    if not (actor.owner or actor.personal) or not rt.settings.get("everyday"):
-        return None
-    own = re.search(r"\b(?:mein\w*|my)\b", text)
-    battery = re.search(
-        r"\b(?:wie voll|wie viel akku|akkustand|akkuladung|how full|battery level|how much battery)\b", text
-    )
-    charging = re.search(r"\b(?:laedt|laden|charging|am ladegeraet)\b", text)
-    follow = re.match(r"(?:und|and) (?:mein\w*|my) ", text)
-    prior = sess.recall("personal_device")
-    choosing = (
+    query = MobileQuery.parse(text)
+    text = query.text
+    prior = sess.recall("personal_device", 120)
+    choosing = bool(
         pending
-        and pending.get("type") == "personal_device"
+        and pending.get("type") in {"personal_device", "battery_source"}
         and monotonic() < pending["expires"]
-        and text in pending["names"]
+        and equipment.fragment(text)
     )
-    if not (choosing or (own and (battery or charging or follow and prior)) or charging and prior):
+    follow = bool(query.follow and prior)
+    charging = query.metric == "charging"
+    term = query.kind
+    # Bare pronouns are allowed only while a previous authenticated device is in scope.
+    pronoun = bool(
+        prior
+        and not term
+        and query.metric
+        and re.search(r"\b(?:es|er|sie|das|it|that|this|dieses|dessen|sein|its)\b", text)
+    )
+    if not choosing and not (query.metric and (term or query.own or pronoun) or follow and term):
         return None
-    devices = registrations(rt, actor.key)
+    if not (actor.owner or actor.personal) or actor.shared:
+        if term or choosing or pronoun:
+            raise Rejected("denied")
+        return None
+    if not choosing and (term or pronoun) and (query.foreign() or term and not query.own):
+        raise Rejected("mobile_private")
+    if not rt.settings.get("everyday"):
+        if term and charging:
+            raise Rejected("device_binding")
+        return None
+    devices, issues = inspect_devices(rt, actor.key, actor.users[0])
     if not devices:
-        return None
-    term = re.search(r"\b(handy|smartphone|mobiltelefon|phone|tablet|ipad)\b", text)
+        if not term and not choosing and not prior:
+            return None
+        if (
+            not issues
+            and not choosing
+            and any(rt.settings.get("owner_" + k) for k in ("phones", "tablets"))
+            and actor.owner
+        ):
+            return None
+        raise Rejected("device_conflict" if issues else "device_binding")
     named = [
         d
         for d in devices
         if words(d["name"]) and re.search(r"(?<!\w)" + re.escape(words(d["name"])) + r"(?!\w)", text)
     ]
     if choosing:
-        matches = [d for d in named if d["identity"] in pending["choices"]]
+        group = {d["identity"]: d for d in devices}
+        if not all(key in group for key in pending["choices"]):
+            raise Rejected("targets_changed")
+        offered = [group[k] for k in pending["choices"]]
+        matches = [d for d in named if d in offered]
+        if pending["type"] == "battery_source":
+            matches = offered
+        elif text.isdecimal() and len(text) == 1 and 1 <= int(text) <= len(offered):
+            matches = [offered[int(text) - 1]]
+        if len(matches) != 1:
+            sess.pending = pending
+            return msg.reply(
+                "choose_personal",
+                names=", ".join(f"{n}. {d['name']}" for n, d in enumerate(offered, 1)),
+                ask=True,
+            )
     elif named:
+        if term and any(d["kind"] and d["kind"] != term for d in named):
+            raise Rejected("device_conflict")
         matches = named
     elif term:
-        kind = "tablet" if term[1] in {"tablet", "ipad"} else "phone"
+        kind = term
         matches = [d for d in devices if d["kind"] == kind]
         matches = [d for d in matches if d["primary"]] or matches
-    elif charging and prior:
+    elif pronoun:
         matches = [d for d in devices if d["identity"] == prior[0]]
     else:
         return None
     if not matches:
-        raise Rejected("device_binding")
+        if any(not d["kind"] for d in devices):
+            raise Rejected("device_type")
+        raise Rejected("device_conflict" if issues else "device_binding")
     if len(matches) != 1:
         sess.pending = {
             "type": "personal_device",
             "names": [words(d["name"]) for d in matches[:8]],
             "choices": [d["identity"] for d in matches[:8]],
             "role": "charging" if charging else "battery",
-            "expires": monotonic() + 60,
+            "expires": monotonic() + 120,
         }
-        return msg.reply("choose_personal", names=", ".join(d["name"] for d in matches[:8]), ask=True)
+        return msg.reply(
+            "choose_personal",
+            names=", ".join(f"{n}. {d['name']}" for n, d in enumerate(matches[:8], 1)),
+            ask=True,
+        )
     d = matches[0]
     wanted = (
         pending["role"]
@@ -207,7 +480,7 @@ async def answer(rt, actor, msg, sess, text, items, pending=None):
         else "charging"
         if charging
         else prior[1]
-        if follow and prior
+        if follow and prior and not query.metric
         else "battery"
     )
     registry = er.async_get(rt.hass)
@@ -218,13 +491,44 @@ async def answer(rt, actor, msg, sess, text, items, pending=None):
         and owns(rt, actor.key, i, [d])
         and role(i, registry.async_get(i.entity_id)) == wanted
     ]
+    if not possible:
+        exists = any(
+            (item := rt.catalog.live(row.entity_id))
+            and role(item, row) == wanted
+            and row.config_entry_id == d["entry"].entry_id
+            for row in er.async_entries_for_device(registry, d["device"], True)
+        )
+        raise Rejected("personal_locked" if exists else "personal_missing")
+    for item in possible:
+        require(rt, actor, item)
+    if choosing and pending["type"] == "battery_source":
+        lookup = {(i.entity_id, i.identity): i for i in possible}
+        if not all(key in lookup for key in pending["sources"]):
+            raise Rejected("targets_changed")
+        pool = [lookup[k] for k in pending["sources"]]
+        selected = equipment.choose(pool, text)
+        if not selected:
+            sess.pending = pending
+            return msg.reply("choose", names=equipment.source_labels(pool), ask=True)
+        possible = [selected]
     available = [
         i
         for i in possible
         if (state := rt.hass.states.get(i.entity_id)) and state.state not in {"unavailable", "unknown"}
     ]
-    if len(available) != 1:
-        raise Rejected("ambiguous_source" if available else "unavailable")
+    if not available:
+        raise Rejected("unavailable")
+    if len(available) > 1:
+        if len(available) > 8:
+            raise Rejected("ambiguous_source")
+        sess.pending = {
+            "type": "battery_source",
+            "choices": [d["identity"]],
+            "role": wanted,
+            "sources": [(i.entity_id, i.identity) for i in available],
+            "expires": monotonic() + 120,
+        }
+        return msg.reply("choose", names=equipment.source_labels(available), ask=True)
     item = available[0]
     require(rt, actor, item)
     if wanted == "battery":

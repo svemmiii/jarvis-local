@@ -4,7 +4,7 @@ import asyncio
 import re
 from dataclasses import dataclass
 
-from .metadata import correction
+from . import equipment
 from .model import Rejected, norm, words
 
 STOP = {
@@ -45,12 +45,7 @@ MULTI = re.compile(r"\b(?:und|oder|and|or|dann|danach|anschliessend)\b")
 VERB = re.compile(
     r"^(?:schalten sie|schalte?|machen sie|mache?|stellen sie|stelle?|knipse?|turn|switch|set|dim(?:me)?)\b"
 )
-DOMAIN_WORDS = {
-    "light": "licht lichter lampen lampe beleuchtung light lights lamp",
-    "media_player": "tv fernseher television player lautsprecher speaker",
-    "fan": "luefter ventilator fan fans",
-    "switch": "steckdose schalter switch switches",
-}
+DOMAIN_WORDS = equipment.VOCABULARY
 
 
 def strip_address(text):
@@ -68,7 +63,7 @@ def clean(text):
 
 
 POLITE_COMMAND = re.compile(
-    r"^(?:kannst du|koenntest du|koennen sie|koennten sie|can you|could you|would you) (.+)$"
+    r"^(?:kannst du|koenntest du|koennen sie|koennten sie|wuerdest du|wuerden sie|can you|could you|would you) (.+)$"
 )
 GERMAN_ENDING = re.compile(
     r"(.+?) (einschalten|anschalten|ausschalten|anmachen|ausmachen|anknipsen|ausknipsen)"
@@ -95,6 +90,15 @@ def parse_command(text):
         and not polite
         or re.search(r"[-−+]\s*\d|\d[,.]\d", text)
     ):
+        return None
+    if polite and (level := re.fullmatch(r"(.+?) auf (\d{1,3}) prozent (?:stellen|setzen|dimmen)", s)):
+        if (
+            not re.search(
+                r"\b(?:hoeren|sagen|fragen|erzaehlen|ob|ich|du|sie|man|jemand|soll|koennte)\b", level[1]
+            )
+            and int(level[2]) <= 100
+        ):
+            return Command("level", level[1], int(level[2]))
         return None
     if m := GERMAN_ENDING.fullmatch(s):
         # A plain infinitive can address an exact device ("Flurlicht einschalten").
@@ -142,18 +146,7 @@ async def search_items(items):
 
 
 def functions(item, grants):
-    """Match room functions only with explicit semantic evidence, never by area alone."""
-    terms = DOMAIN_WORDS.get(item.domain, "").split()
-    if item.domain != "switch" or grants is None or not (grant := grants.get(item.entity_id)):
-        return terms
-    purpose = {"lighting": "light", "comfort_fan": "fan"}.get(grant.purpose)
-    if not purpose:
-        return terms
-    vocabulary = DOMAIN_WORDS[purpose].split()
-    labels = words(" ".join((item.name, item.device, item.kind, *item.aliases, correction(item, grant)[0])))
-    if any(token.endswith(tuple(vocabulary)) for token in labels.split()):
-        return [*terms, *vocabulary]
-    return terms
+    return equipment.terms(item, grants.get(item.entity_id) if grants is not None else None)
 
 
 def guard_exact(rt, actor, target, level=2):
@@ -208,11 +201,16 @@ async def target_matches(target, items, grants=None):
 
 def read_target(s):
     state = r"(?:an|ein|aus|eingeschaltet|ausgeschaltet|on|off)"
-    moment = r"(?: (?:gerade|aktuell|momentan|jetzt|currently|now))?"
-    direct = re.fullmatch(rf"(?:ist|sind|is|are) (.+?){moment} {state}", s)
+    moment = r"(?: (?:gerade|aktuell|momentan|jetzt|currently|right now|now|at the moment))?"
+    direct = re.fullmatch(rf"(?:ist|sind|is|are) (.+?){moment} {state}{moment}", s)
     indirect = re.fullmatch(
         rf"(?:zeig(?:e)?|sag(?:e)?|pruef(?:e)?)(?: mir)? (?:nach )?ob (.+?){moment} "
-        rf"(?:{state} (?:ist|sind)|leuchtet|leuchten|brennt|brennen)", s
+        rf"(?:{state} (?:ist|sind)|leuchtet|leuchten|brennt|brennen)",
+        s,
     )
-    m = direct or indirect or re.fullmatch(r"(?:status von|zustand von|state of|status of|lies|read) (.+)", s)
+    m = (
+        direct
+        or indirect
+        or re.fullmatch(r"(?:status von|zustand von|state of|status of|lies|read) (.+)", s)
+    )
     return m[1] if m else None

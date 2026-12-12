@@ -111,7 +111,11 @@ def prompt(
     if estimated_tokens(messages) > budget:
         raise Rejected("model_budget")
     if not paid:
+        history_bytes = 0
         for q, a in reversed(history[-6:]):
+            history_bytes += len(q.encode()) + len(a.encode())
+            if history_bytes > 12288:
+                break
             additions = [{"role": "user", "content": q}, {"role": "assistant", "content": a}]
             candidate = [messages[0], *additions, *messages[1:]]
             if estimated_tokens(candidate) > budget:
@@ -141,6 +145,7 @@ class Provider:
         self.before_generate = None
         self.wake = self.cold_notice = None
         self.next_wake = 0.0
+        self.management = None
         self.on_idle = self.before_slot = None
         self.on_status = None
         self.on_call = None
@@ -393,6 +398,18 @@ class Provider:
         raise Rejected("timeout")
 
     async def _generate(self, settings, messages_now, decode, *, paid, complexity=False):
+        gate = self.management
+        if gate:
+            gate.waiters += 1
+        try:
+            if gate:
+                await gate.wait()
+            return await self._inference(settings, messages_now, decode, paid=paid, complexity=complexity)
+        finally:
+            if gate:
+                gate.waiters -= 1
+
+    async def _inference(self, settings, messages_now, decode, *, paid, complexity=False):
         started_wait = monotonic()
         if self.before_slot:
             trace_data.record(stage="wait_stop")
@@ -431,15 +448,21 @@ class Provider:
         finally:
             self.waiting -= 1
         self.running += 1
+        confirmed = False
         try:
             if self.blocked_until > monotonic():
                 raise Rejected("busy")
-            check_cold = cold and (
-                automatic
-                or bool(settings.get("wake_script"))
-                or self.last_activity is None
-                or self.last_model != model
-                or monotonic() - self.last_activity >= settings.get("cold_idle_minutes", 5) * 60
+            unverified = bool(self.management and self.management.probe_required)
+            check_cold = (
+                unverified
+                or cold
+                and (
+                    automatic
+                    or bool(settings.get("wake_script"))
+                    or self.last_activity is None
+                    or self.last_model != model
+                    or monotonic() - self.last_activity >= settings.get("cold_idle_minutes", 5) * 60
+                )
             )
             trace_data.record(
                 stage="readiness",
@@ -460,6 +483,10 @@ class Provider:
                 else "unknown"
             )
             trace_data.record(model_state=observed)
+            if unverified:
+                if observed not in {"ready", "idle_unloaded"} or self.observed_model != model:
+                    raise Rejected("maintenance_wait")
+                self.management.probe_required = False
             if observed in {"offline", "busy"}:
                 raise Rejected(observed)
             if (
@@ -562,6 +589,12 @@ class Provider:
             if err.key == "offline":
                 self.last_activity = None
             self.set_status("offline" if err.key == "offline" else "error")
+            if (
+                self.management
+                and err.key in {"offline", "timeout", "provider_error"}
+                and not (err.key == "timeout" and not confirmed)
+            ):
+                self.management.outcome(err.key)
             if err.key in {"offline", "timeout", "busy", "provider_error"}:
                 self.failures += 1
                 if self.failures >= 3 and self.blocked_until <= monotonic():

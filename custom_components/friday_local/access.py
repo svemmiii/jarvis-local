@@ -6,7 +6,7 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.core import Context
 from homeassistant.helpers import entity_registry as er
 
-from . import policy
+from . import equipment, policy
 from .bindings import satellites
 from .intents import search_items
 from .metadata import BINARY, NUMERIC, supports_sensor_role
@@ -277,6 +277,17 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
     g = previous if previous and previous.identity == item.identity else Grant(item.identity)
     level, shared = g.level, g.shared
     category = g.purpose
+    if mode == "classify":
+        from dataclasses import replace
+
+        if not (
+            item.domain == "switch"
+            and item.physical
+            and g.level == 1
+            and purpose in equipment.SWITCH_FUNCTIONS
+        ):
+            raise Rejected("denied")
+        return replace(g, function=purpose)
     if purpose is not None and mode != "control":
         raise Rejected("denied")
     if mode in {"control", "share_control"} and not item.physical:
@@ -294,7 +305,7 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
     elif mode == "read_only":
         level, shared, category = 1, min(shared, 1), ""
     elif mode == "control":
-        category = purpose or ("lighting" if item.domain == "light" else "")
+        category = purpose or equipment.default_control(item)
         if not allows_purpose(item, category):
             raise Rejected("denied")
         level = 2
@@ -326,4 +337,5 @@ def edited_grant(item, previous, mode, role=None, minutes=None, purpose=None):
         else "allow"
         if mode in {"control", "read"} and (not g.rule or g.rule == "deny" or mode == "control")
         else g.rule,
+        (category or g.function or g.purpose) if item.domain == "switch" and level else "",
     )

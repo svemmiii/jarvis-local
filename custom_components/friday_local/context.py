@@ -34,7 +34,7 @@ class Session:
     def remember(self, key, value):
         self.refs.pop(key, None)
         self.refs[key] = (monotonic(), value)
-        if len(self.refs) > 32:
+        if len(self.refs) > 8:
             self.refs.pop(next(iter(self.refs)))
 
     def recall(self, key, ttl=600):

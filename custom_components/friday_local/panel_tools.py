@@ -24,8 +24,29 @@ async def list_rows(rt, describe, actor=None):
         if position and position % 32 == 0:
             await asyncio.sleep(0)
         row = describe(rt, item, known)
+        from .equipment import default_control, function
+
+        grant = rt.db.grants.get(item.entity_id)
+        row["function"] = function(item, grant)
+        row["default_control"] = default_control(item) if item.physical else ""
+        row["needs_review"] = bool(
+            row.get("needs_review")
+            or row.get("stale_grant")
+            or item.domain == "switch"
+            and item.physical
+            and not row["function"]
+            and not row.get("block_bulk")
+        )
+        row["function_basis"] = (
+            ("confirmed" if item.domain == "switch" else "registry") if row["function"] else "unknown"
+        )
         row["origin"] = (
-            "manual"
+            "both"
+            if grant
+            and grant.level
+            and grant.identity == item.identity
+            and item.entity_id in getattr(rt, "automatic", {})
+            else "manual"
             if item.entity_id in rt.db.grants
             else "automatic"
             if item.entity_id in getattr(rt, "automatic", {})
@@ -128,7 +149,9 @@ def ws_trace(hass, conn, msg):
         vol.Required("type"): DOMAIN + "/mapping",
         vol.Required("entity"): str,
         vol.Required("identity"): str,
-        vol.Required("field"): vol.In(("alias", "room", "role")),
+        vol.Required("field"): vol.In(("alias", "room", "role", "mapping")),
+        vol.Optional("room"): vol.All(str, vol.Length(max=64)),
+        vol.Optional("revision"): vol.All(str, vol.Length(max=120)),
         vol.Required("value"): vol.All(str, vol.Length(max=64)),
     }
 )
@@ -142,7 +165,14 @@ async def ws_mapping(hass, conn, msg):
         item = rt.catalog.items.get(msg["entity"])
         if not item or item.identity != msg["identity"]:
             raise Rejected("targets_changed")
-        await save(rt, item, msg["field"], msg["value"].strip())
+        await save(
+            rt,
+            item,
+            msg["field"],
+            msg["value"].strip(),
+            room_value=msg["room"].strip() if "room" in msg else None,
+            revision=msg.get("revision"),
+        )
         conn.send_result(msg["id"])
     except Rejected as err:
         conn.send_error(msg["id"], err.key, err.key)

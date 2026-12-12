@@ -559,7 +559,21 @@ class Scheduler:
                 receipts = "quittungen" in s or "receipts" in s
                 rows = [j for j in own.values() if "ended" in j] if receipts else list(open_jobs.values())
                 text = ", ".join(j["name"] + " (" + msg.say("job_" + j["status"]) + ")" for j in rows[-12:])
-                return msg.reply("job_list", count=len(rows), names=text or "–")
+                if not rows:
+                    return msg.reply(
+                        "jobs_empty"
+                        if receipts
+                        else "timers_empty"
+                        if kind == "timer"
+                        else "reminders_empty"
+                    )
+                if len(rows) == 1:
+                    if kind == "timer" and not receipts:
+                        return timer_summary(
+                            msg, rows[0], self.remaining(next(iter(open_jobs)), rows[0]), False
+                        )
+                    return msg.reply("job_one", text=text)
+                return msg.reply("job_list", count=len(rows), names=text)
             op = next((key for key, pattern in OP.items() if re.match("^" + pattern + r"\b", s)), None)
             if reference and s in {
                 "wie viel restzeit",

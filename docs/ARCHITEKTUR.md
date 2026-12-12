@@ -11,6 +11,7 @@ Der Config Entry hält eine Runtime mit Metadatenindex, Rechteverwaltung, getren
 | `readings.py`, `presence.py` | Aktuelle Messwerte, Einheiten, Vergleich, Wetter, quellengebundene Anwesenheits- und Ruhebewertung. |
 | `bindings.py`, `tts.py` | An die Registry gebundene Geräte, Ortsquellen und Startskripte. Optionale lokale Sprachausgabe mit begrenzten PCM-Daten pro Antwort und pro Ruhepegel getrenntem HA-Cache. |
 | `provider.py`, `history.py`, `public_questions.py` | Begrenzter HTTP-Client für das konfigurierte Modell, Kostenschätzung, Nutzungszähler, Warteschlange, Antwortschema und Fehlerbehandlung. |
+| `maintenance.py` | Getrennte Zustimmung am lokalen Ziel, Tagesplanung, begrenzte Wiederherstellung und Verifikation über die OlliteRT-Schnittstelle. Eine Sperre koordiniert ausschließlich den betroffenen Modellclient. |
 | `storage.py`, `durations.py`, `schedule.py`, `delivery.py` | Versionierter HA Store, Prüfung kritischer Schreibvorgänge, persönliche und gerätegebundene Termine in UTC, ein nächster Fälligkeitscallback und Zustellbelege. |
 | `policy.py`, `console.py` | Aus HA-Exposition und Registry abgeleitete Regeln, explizite Verbote, verifizierte Companion-Zuordnung und nach Konto getrennter WebSocket-Endpunkt. |
 | `abilities.py`, `plans.py` | Aktuelle Feature-Enums und Parameterlisten, feste lokale Aktionen, einmalige persistente Zeitaufträge. Die Fälligkeiten nutzen denselben Wecker wie Timer. |

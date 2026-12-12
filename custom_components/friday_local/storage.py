@@ -75,7 +75,7 @@ def read_grant(key, raw):
         and shape(
             raw,
             {"identity", "level", "shared", "role", "fresh_minutes"},
-            {"purpose", "alias", "room", "evidence", "block_bulk", "rule"},
+            {"purpose", "alias", "room", "evidence", "block_bulk", "rule", "function"},
         )
     )
     level, shared = raw["level"], raw["shared"]
@@ -96,6 +96,15 @@ def read_grant(key, raw):
         elif domain in ("fan", "switch"):
             level, shared = 1, min(shared, 1)
     valid(purpose in PURPOSES.get(domain, ()) if level == 2 else purpose == "")
+    function = raw.get("function", "")
+    valid(
+        not function
+        and function == ""
+        or domain == "switch"
+        and level >= 1
+        and function in PURPOSES["switch"]
+        and (level < 2 or function == purpose)
+    )
     alias, room, proof = (raw.get(k, "") for k in ("alias", "room", "evidence"))
     valid(
         all(isinstance(v, str) and len(v) <= 64 for v in (alias, room))
@@ -121,6 +130,7 @@ def read_grant(key, raw):
         proof,
         blocked,
         rule,
+        function,
     )
 
 
@@ -357,7 +367,8 @@ class Database:
                         k: {
                             field: value
                             for field, value in asdict(v).items()
-                            if value or field not in {"alias", "room", "evidence", "block_bulk", "rule"}
+                            if value
+                            or field not in {"alias", "room", "evidence", "block_bulk", "rule", "function"}
                         }
                         for k, v in new_grants.items()
                     },

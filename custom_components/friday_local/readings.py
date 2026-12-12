@@ -25,7 +25,7 @@ from .presence_sources import measurement
 UNITS = {"temperature": "°C", "humidity": "%", "carbon_dioxide": "ppm", "power": "W"}
 BAD = {"", "unknown", "unavailable", "none"}
 NON_ROOM = re.compile(
-    r"aussen|outdoor|outside|forecast|vorhersage|prognose|trend|ableit|derivat|setpoint|soll|cpu|processor|heizung|heater|kessel|vorlauf|battery|batterie|balcony|balkon|garten|garden|device temperature|geraetetemperatur|return temp|feels like|gefuehlt|bewertung|rating"
+    r"aussen|outdoor|outside|forecast|vorhersage|prognose|trend|ableit|derivat|setpoint|soll|cpu|processor|heizung|heater|kessel|vorlauf|battery|batterie|balcony|balkon|\b(?:vor|hinter|dach|klein)?garten|\bgarden|device temperature|geraetetemperatur|return temp|feels like|gefuehlt|bewertung|rating"
 )
 
 

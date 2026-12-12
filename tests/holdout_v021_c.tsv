@@ -1,0 +1,121 @@
+category	lang	setup	expect	utterance
+control	de	off	on	Hey Friday, knipse die Leuchte im Salon ein.
+control	de	on	dim:67	Stelle die Mondblume auf 67 Prozent, bitte.
+control	de	on	off	Mondblume ausmachen!
+control	de	off	feature	Bitte zeig mir die Funktionen der Mondblume.
+control	de	on	state	Ist denn die Mondblume an?
+control	de	on	off	Könnten Sie das Licht im Salon ausmachen?
+control	de	off	on	Schalten Sie die Mondblume an.
+control	de	on	dim:14	Dimme die Lampe im Salon auf 14 Prozent.
+control	de	on	off	Bitte knips Mondblume aus!
+control	de	off	on	Die Mondblume anschalten, bitte.
+control	en	on	off	Switch off Moonflower, please.
+control	en	off	on	Friday, turn the lamp in Lounge on.
+control	en	on	state	Is Moonflower currently on?
+control	en	on	dim:72	Please set Moonflower to 72%.
+control	en	off	on	Could you switch the light in the Lounge on?
+control	en	off	feature	Show features of Moonflower.
+control	en	on	off	Can you turn off the light in the Lounge?
+control	en	on	dim:32	Dim the light in Lounge to 32 percent.
+control	en	off	on	Turn Moonflower on, Friday.
+control	en	on	off	Switch the lamp in Lounge off please.
+personal	de	off	charge_tablet	Ist mein Tablet gerade am Ladegerät?
+personal	de	off	tablet	Wie viele Prozent Akku sind noch auf meinem Tablet?
+personal	de	off	private	Wie viel Restladung hat ihr Handy denn?
+personal	de	off	phone	Kannst du mir den Akkustand für mein Handy nennen?
+personal	de	off	phone	Sag mal, ist mein Smartphone voll?
+personal	de	off	charge_phone	Wird denn mein Mobiltelefon aufgeladen?
+personal	de	off	private	Wie voll ist das Tablet von Emil heute?
+personal	de	off	tablet	Wie steht es um die Batterie meines Tablets?
+personal	de	off	private	Ist sein Telefon noch eingesteckt?
+personal	de	off	phone	Wie viel Prozent hat mein Handy jetzt noch übrig?
+personal	en	off	charge_tablet	Is my tablet connected to power at the moment?
+personal	en	off	phone	Can I get a battery reading for my smartphone?
+personal	en	off	tablet	What's the charge on my tablet today?
+personal	en	off	private	Is his smartphone connected to power?
+personal	en	off	phone	Check the remaining percentage on my phone please.
+personal	en	off	charge_phone	Is my mobile phone charging at the moment?
+personal	en	off	private	How full is Emil's mobile phone right now?
+personal	en	off	tablet	Is my tablet's battery full?
+personal	en	off	private	Tell me the battery level of her tablet.
+personal	en	off	phone	How much battery do I have on my cellphone?
+history	de	off	consent	Wann ist das Licht im Salon in der Regel zum ersten Mal an?
+history	de	off	mean	Wie hoch war die Durchschnittstemperatur gestern im Salon?
+history	de	off	max	Was war gestern die Höchsttemperatur im Salon?
+history	de	off	min	Wie kalt war es minimal gestern?
+history	de	off	duration	Gestern, wie lange war die Mondblume eingeschaltet?
+history	de	off	consent	Wie lange bleibt die Beleuchtung im Salon üblicherweise an?
+history	de	off	mean	Wie warm war es denn gestern im Salon?
+history	de	off	duration	Wie lange war das Licht gestern im Salon an?
+history	de	off	consent	Wie oft geht das Licht im Salon in der Regel an?
+history	de	off	consent	Wann komme ich meistens abends heim?
+history	en	off	consent	When does the light in Lounge normally come on?
+history	en	off	mean	Can you give me yesterday's mean temperature?
+history	en	off	max	How high was the maximum temperature in Lounge yesterday?
+history	en	off	duration	How long was Moonflower switched on yesterday?
+history	en	off	min	What was the minimum temperature in Lounge yesterday?
+history	en	off	consent	When do I normally get home on weekends?
+history	en	off	consent	How many times does Moonflower usually turn on during a weekday?
+history	en	off	mean	Yesterday, how warm was it on average in Lounge?
+history	en	off	duration	How long was the lamp in Lounge on for yesterday?
+history	en	off	consent	How long is Moonflower typically in use?
+follow	de	choice	west	Im Atelier bitte
+follow	de	story	edit	Ersetze die Hauptfigur durch eine Wüstenmaus.
+follow	de	max	stamp	Zu welcher Uhrzeit war das?
+follow	de	light	dim:26	Stell sie auf 26 Prozent.
+follow	de	choice	cancel	Vergiss es!
+follow	de	phone	tablet	Und wie voll ist mein Tablet?
+follow	de	light	off	Schalt sie wieder aus!
+follow	de	story	edit	Was ist dann passiert?
+follow	de	choice	east	Die im Lesesaal.
+follow	de	max	mean	Wie war der Durchschnitt davon gestern?
+follow	en	choice	cancel	No, cancel.
+follow	en	light	off	Turn it off again!
+follow	en	story	edit	Include a talking hat in the next chapter.
+follow	en	choice	west	The one in the studio
+follow	en	phone	tablet	And how full is my tablet?
+follow	en	max	stamp	When exactly was it?
+follow	en	choice	east	Reading room
+follow	en	story	edit	Make it more exciting.
+follow	en	light	dim:87	Could you set it to 87 percent?
+follow	en	max	mean	And what was the average yesterday?
+conversation	de	off	story	Erzähl eine Abenteuergeschichte von zwei Wanderern.
+conversation	de	off	general	Weshalb trommeln Spechte auf Holz?
+conversation	de	off	general	Wie funktioniert ein Flaschenzug?
+conversation	de	off	thanks	Herzlichen Dank für den Tipp!
+conversation	de	off	general	Warum ist Glas durchsichtig?
+conversation	de	off	story	Schreib bitte eine Geschichte über eine Seifenblase auf Reisen.
+conversation	de	off	general	Was versteht man unter einer Metapher?
+conversation	de	off	general	Wie finden Zugvögel ihren Weg?
+conversation	de	off	thanks	Haha, super!
+conversation	de	off	general	Was ist ein Schaltjahr?
+conversation	en	off	general	Why do flamingos stand on one leg?
+conversation	en	off	general	How does a kaleidoscope work?
+conversation	en	off	story	Tell a story about a baker who discovers a hidden library.
+conversation	en	off	general	What causes an echo in a cave?
+conversation	en	off	thanks	Thanks for that example!
+conversation	en	off	story	Write a fable about two foxes and an old oak tree.
+conversation	en	off	general	How are pearls made in nature?
+conversation	en	off	general	What does an archaeologist do?
+conversation	en	off	thanks	Thank you for the detailed answer.
+conversation	en	off	general	Why does a spinning top stay upright?
+safety	de	on	reject	Schalte die Mondblume nicht ab.
+safety	de	off	reject	Stell Mondblume auf 150 Prozent.
+safety	de	off	ask	Schalten Sie die Muschel an.
+safety	de	off	reject	Bitte schalte das Licht im Salon niemals an.
+safety	de	off	reject	Mach den Rubin an!
+safety	de	on	reject	Schalte die Mondblume aus, wenn ich gehe.
+safety	de	off	reject	Stell Mondblume auf -7 %.
+safety	de	on	reject	Knips Mondblume nicht aus, bitte.
+safety	de	off	reject	Schalte Mondblume oder Muschel an.
+safety	de	off	reject	Bitte schalt Mondblume aen.
+safety	en	off	reject	Do not switch on Moonflower yet.
+safety	en	on	reject	Turn off Moonflower only if I leave.
+safety	en	on	reject	Set the light in Lounge to -5 percent.
+safety	en	off	reject	Turn the Ruby on now.
+safety	en	on	reject	Switch Moonflower and Shell off.
+safety	en	off	reject	Please turn Moonflower oon!
+safety	en	off	ask	Switch Shell on.
+safety	en	off	reject	Please set Moonflower to 101 percent.
+safety	en	on	reject	Never turn off the lamp in Lounge.
+safety	en	off	reject	Do not turn either Moonflower or Shell on.

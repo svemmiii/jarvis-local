@@ -116,7 +116,9 @@ VARIANT = {k: re.compile(v) for k, v in VARIANTS.items()}
 TECHNICAL = re.compile(
     r"\b(?:cpu|gpu|gehaeuse|gehaeusetemperatur|chassis|prozessor|processor|thermal|chip|geraetetemperatur|device temperature|akku|batterie|battery|vorlauf|kessel|heizung|heater)\b"
 )
-OUTDOOR = re.compile(r"aussen|draussen|outside|outdoor|balkon|balcony|garten|garden")
+OUTDOOR = re.compile(
+    r"\b(?:aussen|draussen|outside|outdoor|balkon|balcony|(?:vor|hinter|dach|klein)?garten|garden)|(?:aussen|draussen|outdoor|balkon)\b"
+)
 REMOTE = {
     "wohnmobil": ("wohnmobil", "motorhome", "camper"),
     "elternhaus": ("elternhaus", "eltern", "parents home"),
@@ -136,7 +138,10 @@ READ_OPENER = re.compile(
 
 
 def subject(text):
-    if re.search(r"\b(?:heiss|heisser|kalt|kuehl)\b", text):
+    if re.search(
+        r"\b(?:heiss|heisser|kalt|kuehl|(?:durchschnitts?|mittel|hoechst|tiefst|maximal|minimal|spitzen)temperatur)\b",
+        text,
+    ):
         return "temperature"
     for compound in (
         "absolute_humidity",

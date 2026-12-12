@@ -2,17 +2,17 @@
 
 Ein lokaler Assist-Agent für Home Assistant. FRIDAY liest freigegebene Messwerte, vergleicht Räume, bedient eindeutig zugeordnete Geräte und führt persönliche Timer. Deutsch und Englisch sind enthalten. Die lokale Steuerung und der HA-Recorder funktionieren auch ohne Sprachmodell.
 
-**v0.2.0 · Vorabversion für Home Assistant ab 2026.11.0.** [Testergebnisse und offene Hardwareabnahme](docs/TESTBERICHT-v0.2.0.md) · [Bedienung mit Beispielen](docs/BEDIENUNG-v0.2.0.md)
+**v0.2.1 · Privater Testbuild für Home Assistant ab 2026.11.0.** Die Abnahme auf dem Referenzgerät und einer unabhängigen Installation steht noch aus. [Bedienung und Rückweg](docs/BEDIENUNG-v0.2.1.md) · [Testbericht](docs/TESTBERICHT-v0.2.1.md) · [Einstellungen im Vergleich](docs/EINSTELLUNGEN-v0.2.0-bis-0.2.1.md)
 
-## Update von v0.1.4 auf v0.2.0
+## Update von v0.2.0
 
-1. Ein vollständiges HA-Backup anlegen und den Ordner `custom_components/friday_local` aus dem Archiv ersetzen. HA neu starten. Der vorhandene Einrichtungseintrag, Freigaben, Timer und Modelloptionen bleiben erhalten.
-2. Unter **FRIDAY Local → Rechte & Sicherheit** die Vorschau für bereits vorhandene Geräte prüfen. Erst die Bestätigung erweitert den Alltagszugriff auf passende Bestandsgeräte. „Nur lesen“ und ausdrückliche Sperren haben Vorrang. [Migration und Rückweg](docs/MIGRATION.md)
-3. Einen bekannten Messwert und eine bestehende Sperre im persönlichen Assist-Dialog prüfen. Für einen Zeitauftrag zunächst eine beaufsichtigte harmlose Lampe verwenden.
+1. Sichere Home Assistant einschließlich der Konfiguration und des Speichers. Ersetze den Ordner `custom_components/friday_local` vollständig und starte HA neu. Behalte den vorhandenen Integrationseintrag.
+2. Öffne **FRIDAY Local → Übersicht**. Bei einer offenen Übernahme führt der Hinweis zu **Geräte & Zugriff → Automatische Gerätefreigabe**. Prüfe „Vorhandene Geräte übernehmen“ und die Vorschau. Die Bestätigung erweitert den Zugriff nur im angezeigten Umfang. Individuelle Sperren bleiben wirksam.
+3. Prüfe unter **Personen & Geräte** deine Companion-Geräte und in Assist einen bekannten Messwert sowie eine bestehende Sperre. Für die neuen Auswertungen ist unter **Persönlichkeit & Lernen → Gewohnheiten** eine ausdrückliche Zustimmung erforderlich.
 
 ## Neuinstallation
 
-Den Ordner `custom_components/friday_local` in das Konfigurationsverzeichnis kopieren, HA neu starten und unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** **FRIDAY Local** wählen. Das Admin-Konto kann den empfohlenen Alltagszugriff im ersten Dialog bestätigen. Aktive persönliche HA-Konten werden anschließend direkt erkannt. Sonderregeln, gemeinsame Sprachgeräte und das lokale Sprachmodell sind optional.
+Den Ordner `custom_components/friday_local` in das Konfigurationsverzeichnis kopieren, HA neu starten und unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** **FRIDAY Local** wählen. Die automatische Gerätefreigabe lässt sich bei der Einrichtung anhand einer Vorschau prüfen und bestätigen. Aktive persönliche HA-Konten werden anschließend direkt erkannt. Sonderregeln, gemeinsame Sprachgeräte und das lokale Sprachmodell sind optional.
 
 In **Einstellungen → Sprachassistenten** FRIDAY Local als Gesprächsagent auswählen. STT, TTS und Wake Word bleiben in der HA-Pipeline. Das Zahnrad am Integrationseintrag öffnet den nativen Konfigurationsdialog. Über die Seitenleiste verwaltest du Geräte, Sicherheit und deine eigenen Zeitaufträge und Gedächtniseinträge. [Installationsanleitung](docs/INSTALLATION.md)
 
@@ -37,7 +37,7 @@ In **Einstellungen → Sprachassistenten** FRIDAY Local als Gesprächsagent ausw
 
 Das Eigentümerprofil kann einen Schlaf-Helper, einen DND-Sensor, GPS- oder Routerquellen zuordnen. Eine wochenalte Standortmeldung genügt FRIDAY nicht für „anwesend“. Ohne belastbare Beobachtungszeit bleibt die Bewertung unklar.
 
-Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sprachgeräte, gemeinsame Raumtimer, Folgegespräche sowie eine eigene leise Piper-Ausgabe einrichten. Dort kannst du auch auswählen, welcher gebundene Satellit bei einer Modellanfrage dein lokales Startskript auslösen darf. Ein optionales Stoppskript kann den Server nach einer Ruhefrist beenden. [Kaltstart und Tablet-Standby](docs/MODELLSTART.md) Unter **Wetterorte** ordnest du HA-Zonen ihre tatsächlichen Wetterquellen zu.
+Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sprachgeräte, gemeinsame Raumtimer, Folgegespräche sowie eine eigene leise Piper-Ausgabe einrichten. Dort kannst du auch auswählen, welcher gebundene Satellit bei einer Modellanfrage dein lokales Startskript auslösen darf. Unter **KI & Sprache** können Administratoren die standardmäßig ausgeschaltete OlliteRT-Wartung einrichten. Auch für bestehende Stoppskripte ist nach dem Update eine ausdrückliche Freigabe mit geprüftem Wiederanlauf erforderlich. [Kaltstart und Tablet-Standby](docs/MODELLSTART.md) Unter **Wetterorte** ordnest du HA-Zonen ihre tatsächlichen Wetterquellen zu.
 
 ## Projektstand
 
@@ -48,10 +48,11 @@ Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sp
 - [Auftrag mit den 31 Punkten](docs/AUFTRAG-v0.1.2.md)
 - [Entwicklungsauftrag für v0.1.3](docs/AUFTRAG-v0.1.3.md)
 - [Entwicklungsauftrag für v0.2.0](docs/AUFTRAG-v0.2.0.md)
-- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.2.0.md)
+- [Entwicklungsauftrag für v0.2.1](docs/AUFTRAG-v0.2.1.md)
+- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.2.1.md)
 - [Änderungen](CHANGELOG.md)
 
-Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der vorgesehene Tag ist `v0.2.0`.
+Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der Stand ist für private Tests vorgesehen. Es wurde kein Tag erstellt.
 
 ## Lizenz und Mitarbeit
 

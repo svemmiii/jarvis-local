@@ -103,10 +103,13 @@ async def propose_correction(rt, actor, msg, sess, raw, text, items):
     )
 
 
-async def save(rt, item, field, value, *, actor=None):
+async def save(rt, item, field, value, *, actor=None, room_value=None, revision=None):
     from .access import edited_grant
+    from .console import version
 
     async with rt.db.lock:
+        if revision is not None and revision != version(rt):
+            raise Rejected("conflict")
         current = rt.catalog.live(item.entity_id)
         grant = rt.db.grants.get(item.entity_id)
         if (
@@ -129,6 +132,12 @@ async def save(rt, item, field, value, *, actor=None):
             info = description(item, updated, rt.hass.states.get(item.entity_id))
             if value and info.conflict:
                 raise Rejected("role_invalid")
+        elif field == "mapping":
+            if revision is None or room_value is None or (room_value and protected_term(room_value)):
+                raise Rejected("unsupported")
+            updated = replace(
+                grant, alias=value, room=room_value, evidence=evidence(item) if value or room_value else ""
+            )
         elif field in {"alias", "room"}:
             old_alias, old_room = correction(item, grant)
             alias, room = (value, old_room) if field == "alias" else (old_alias, value)

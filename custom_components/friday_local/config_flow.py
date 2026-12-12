@@ -6,6 +6,7 @@ import re
 import probatio as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector as sel
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -17,6 +18,52 @@ from .model import Rejected
 from .policy import setup_info
 from .profiles import member, pins, update_profile
 from .provider import Provider, local_base
+
+ADVANCED = {
+    "general": {
+        "diagnostic_trace",
+        "trace_count",
+        "history_days",
+        "resource_guard",
+        "context_ttl",
+        "confirmation_seconds",
+    },
+    "model": {
+        "warm_timeout",
+        "cold",
+        "cold_timeout",
+        "cold_idle_minutes",
+        "complex_model",
+        "local_context_limit",
+    },
+    "devices": {
+        "start_script",
+        "stop_script",
+        "stop_idle_minutes",
+        "wake_devices",
+        "followup_seconds",
+        "reply_gain",
+    },
+}
+
+
+class OptionSchema(vol.Schema):
+    """Collapsible HA sections with the same validated flat storage and 0.2.0 API."""
+
+    def __init__(self, step, fields):
+        self.technical = ADVANCED[step]
+        hidden = {k: v for k, v in fields.items() if k.schema in self.technical}
+        shown = {k: v for k, v in fields.items() if k.schema not in self.technical}
+        shown[vol.Optional("advanced", default=dict)] = section(vol.Schema(hidden), {"collapsed": True})
+        super().__init__(shown)
+
+    def __call__(self, data, **kwargs):
+        if isinstance(data, dict) and "advanced" not in data:
+            data = dict(data)
+            data["advanced"] = {k: data.pop(k) for k in self.technical if k in data}
+        result = super().__call__(data, **kwargs)
+        result.update(result.pop("advanced"))
+        return result
 
 
 def select(options):
@@ -76,7 +123,7 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
             }
             if user_input.get("use_model"):
                 return await self.async_step_provider()
-            return self.finish()
+            return await self.finish()
         account = setup_info()
         return self.async_show_form(
             step_id="user",
@@ -91,7 +138,40 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
             ),
         )
 
-    def finish(self):
+    async def finish(self):
+        if self.initial.get("everyday"):
+            return await self.async_step_access()
+        return self.complete_setup()
+
+    async def async_step_access(self, user_input=None):
+        from .catalog import Catalog
+        from .policy import eligible
+
+        catalog = Catalog(self.hass, self.hass.async_create_task)
+        await catalog.rebuild()
+        registry = er.async_get(self.hass)
+        preview = {
+            eid: (item.identity, grant.level, item.exposed)
+            for eid, item in catalog.items.items()
+            if (grant := eligible(item, False, True, registry.async_get(eid)))
+        }
+        if user_input is not None and preview == self._shown:
+            if not user_input["approve"]:
+                self.initial.update(everyday=False, adopt_existing=False)
+            return self.complete_setup()
+        self._shown = preview
+        return self.async_show_form(
+            step_id="access",
+            description_placeholders={
+                "read": str(len(preview)),
+                "control": str(sum(row[1] == 2 for row in preview.values())),
+                "excluded": str(len(catalog.items) - len(preview)),
+            },
+            data_schema=vol.Schema({vol.Required("approve", default=False): bool}),
+            errors={"base": "preview_changed"} if user_input is not None else {},
+        )
+
+    def complete_setup(self):
         data = {k: v for k, v in self.initial.items() if k not in {"use_model", "name"}}
         return self.async_create_entry(title=self.initial["name"], data=data)
 
@@ -137,7 +217,7 @@ class FridayFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors["base"] = err.key
             if not errors:
                 self.initial.pop("manual_model", None)
-                return self.finish()
+                return await self.finish()
         schema = {
             vol.Required(
                 "local_model", default=self.models[0] if len(self.models) == 1 else vol.UNDEFINED
@@ -226,7 +306,7 @@ class Options(config_entries.OptionsFlowWithReload):
         }.items():
             schema.update(field(d, key, validator))
         schema[vol.Optional("preview", default=False)] = bool
-        return self.async_show_form(step_id="general", data_schema=vol.Schema(schema))
+        return self.async_show_form(step_id="general", data_schema=OptionSchema("general", schema))
 
     async def async_step_general_preview(self, user_input=None):
         from .personality import style_preview
@@ -483,7 +563,8 @@ class Options(config_entries.OptionsFlowWithReload):
                 errors["base"] = err.key
         return self.async_show_form(
             step_id="model",
-            data_schema=vol.Schema(
+            data_schema=OptionSchema(
+                "model",
                 {
                     **field(d, "local_url", URL),
                     **field(d, "local_model", SHORT),
@@ -497,7 +578,7 @@ class Options(config_entries.OptionsFlowWithReload):
                     **field(d, "complex_model", SHORT),
                     **field(d, "local_context_limit", num(512, 131072)),
                     vol.Optional("test", default=False): bool,
-                }
+                },
             ),
             errors=errors,
         )
@@ -541,7 +622,9 @@ class Options(config_entries.OptionsFlowWithReload):
             self.optional_entity("script")
         )
         schema.update(field(d, "stop_idle_minutes", num(0, 1440)))
-        return self.async_show_form(step_id="devices", data_schema=vol.Schema(schema), errors=errors)
+        return self.async_show_form(
+            step_id="devices", data_schema=OptionSchema("devices", schema), errors=errors
+        )
 
     async def async_step_weather(self, user_input=None):
         d = self.current

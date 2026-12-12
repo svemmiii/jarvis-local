@@ -6,16 +6,16 @@ from time import monotonic, time
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL
 
-from . import abilities, encyclopedia, habits, memory, people, relations, retrospect, trace_data
+from . import abilities, encyclopedia, equipment, habits, memory, people, relations, retrospect, trace_data
 from .access import candidates, checked_search, permitted, require
 from .actions import switch
 from .bindings import bound
 from .const import MAX_GROUP
 from .control_proposal import alternative_command, propose
 from .corrections import learned_targets, propose_correction, save
-from .creative import CONTINUE, STORY_EDIT
+from .creative import CONTINUE, STORY_EDIT, explicit_request
 from .creative import respond as creative_reply
-from .history import general_followup, local_general_answer
+from .history import PERSONAL, comparison_request, general_followup, local_general_answer
 from .intents import (
     BLOCK,
     FOLLOW,
@@ -65,7 +65,7 @@ def refs(items):
     return tuple((i.entity_id, i.identity) for i in items)
 
 
-async def operate(rt, actor, msg, sess, items, action, pct=None):
+async def operate(rt, actor, msg, sess, items, action, pct=None, *, retry=None):
     if not items:
         raise Rejected("no_target")
     if len(items) == 1 and (
@@ -78,7 +78,9 @@ async def operate(rt, actor, msg, sess, items, action, pct=None):
         raise Rejected("which_target")
     if len(items) > MAX_GROUP:
         raise Rejected("too_many")
-    ok, sent, errors = await switch(rt, actor, items, action, pct)
+    key = (refs(items), action)
+    repeated = retry == key and len(items) == 1 and action in {"on", "off"} and pct is None
+    ok, sent, errors = await switch(rt, actor, items, action, pct, repeat=repeated)
     if len(ok) != len(items):
         if len(items) > 1:
             return msg.reply("partial", success=len(ok), count=len(items))
@@ -95,6 +97,10 @@ async def operate(rt, actor, msg, sess, items, action, pct=None):
     label = (
         ", ".join(i.name for i in items) if len(items) <= 3 else msg.say("target_count", count=len(items))
     )
+    if not sent and action in {"on", "off"}:
+        if len(items) == 1:
+            sess.remember("already", key)
+        return msg.reply("already_" + action, name=label)
     if action == "level" and pct == 0:
         return msg.reply("turned_off", name=label)
     if action == "level":
@@ -153,20 +159,20 @@ def choice(rt, actor, msg, sess, items, action, pct, role):
         require(rt, actor, item, 2 if action else 1)
     sess.pending = {
         "type": "select",
-        "expires": monotonic() + 30,
+        "expires": monotonic() + 120,
         "ids": refs(items),
         "action": action,
         "pct": pct,
         "role": role,
     }
-    labels = ", ".join(f"{i.name} ({i.area})" if i.area else i.name for i in items)
+    labels = equipment.source_labels(items)
     return msg.reply("choose", ask=True, names=labels)
 
 
-async def select_control(rt, actor, msg, sess, pool, group, action, pct):
+async def select_control(rt, actor, msg, sess, pool, group, action, pct, *, retry=None):
     if len(pool) > 1 and not group:
         return choice(rt, actor, msg, sess, pool, action, pct, "")
-    return await operate(rt, actor, msg, sess, pool, action, pct)
+    return await operate(rt, actor, msg, sess, pool, action, pct, retry=retry)
 
 
 def sensor_reply(rt, actor, msg, sess, pool, role):
@@ -220,6 +226,8 @@ async def room_answer(rt, actor, msg, sess, raw, s, plan):
 
 async def route(rt, actor, msg, sess, raw):
     s = clean(raw)
+    retry = sess.recall("already", 30)
+    sess.refs.pop("already", None)
     prechecked = None
     if trace_data.current.get() is not None and not rt.catalog.over_limit:
         prechecked = await candidates(rt, actor)
@@ -229,6 +237,7 @@ async def route(rt, actor, msg, sess, raw):
             explicit_read=sum(i.entity_id in rt.db.grants for i in prechecked),
             effective_control=sum(permitted(rt, actor, i, 2) for i in prechecked if i.physical),
             previous_topic=sess.kind or "none",
+            context=sess.pending.get("type") or sess.kind or "none",
         )
         trace_data.record(excluded={"permission": max(0, len(all_grants(rt)) - len(prechecked))})
     if not s:
@@ -244,16 +253,85 @@ async def route(rt, actor, msg, sess, raw):
     peer_pair = sess.pair if sess.from_peer else ()
     previous_creative = sess.creative if old_kind == "creative" else ()
     sess.reset(keep=True)
+    if re.fullmatch(
+        r"(?:(?:nein|no) )?(?:abbrechen|abbruch|stoppen|cancel|nein|no|vergiss es|never mind)", s
+    ) and pending.get("type") in {
+        "feature",
+        "select",
+        "history_source",
+        "personal_device",
+        "habit_source",
+        "habit_day",
+        "battery_source",
+        "model_question",
+    }:
+        return msg.reply("cancelled")
+    if pending.get("type") in {
+        "feature",
+        "history_source",
+        "habit_source",
+        "habit_day",
+        "personal_device",
+        "battery_source",
+    } and equipment.fragment(s):
+        if pending["expires"] <= monotonic():
+            return msg.reply("no_pending")
+        items = prechecked if prechecked is not None else await candidates(rt, actor)
+        kind = pending["type"]
+        rt.note(kind)
+        trace_data.record(selection="resumed")
+        if kind == "feature":
+            if "?" in raw or BLOCK.search(s):
+                raise Rejected("unsupported")
+            return await abilities.handle(rt, actor, msg, sess, raw, s, items, old_kind, old_ids, pending)
+        if kind == "history_source":
+            return await retrospect.handle(rt, actor, msg, sess, raw, s, items, old_kind, pending)
+        if kind.startswith("habit_"):
+            return await habits.handle(rt, actor, msg, sess, s, items, pending)
+        return await people.answer(rt, actor, msg, sess, s, items, pending)
     if answer := await relations.dialog(rt, actor, msg, sess, s, pending):
         return answer
     if pending.get("type") == "habit_save" and (
         answer := await habits.handle(rt, actor, msg, sess, s, (), pending)
     ):
         return answer
+    mobile = people.MobileQuery.parse(s)
+    if mobile.local_only() and not re.search(
+        r"\b(?:timer|erinnere|erinnerung|remind|reminder|zustellen|zustellung)\b", s
+    ):
+        rt.note("personal_device")
+        items = prechecked if prechecked is not None else await candidates(rt, actor)
+        if encyclopedia.SEARCH.fullmatch(s):
+            return msg.reply("research_private")
+        if mobile.foreign():
+            raise Rejected("mobile_private")
+        result = await people.answer(rt, actor, msg, sess, s, items)
+        if result:
+            return result
+        if mobile.own and mobile.metric == "battery" and not mobile.foreign():
+            # Only the existing identity-bound 0.1.x sensor mapping may handle this fallback.
+            mapped = (
+                "mein " + ("tablet" if mobile.kind == "tablet" else "handy")
+                if msg.lang == "de"
+                else "my " + mobile.kind
+            )
+            return await checked_search(
+                rt, actor, query(rt, actor, msg, sess, mapped + " battery", "battery", items)
+            )
+        raise Rejected("device_binding" if mobile.own else "mobile_private")
     if answer := await encyclopedia.handle(rt, actor, msg, sess, raw, s, pending):
         return answer
     if answer := await memory.recall(rt, actor, msg, sess, raw, s, pending):
         return answer
+    if (
+        re.fullmatch(
+            r"(?:(?:ha(?:ha)+|ok(?:ay+)?|merci) )*(?:(?:da+n+(?:ke+|ek+))(?: ?schoen| dir| sehr)?|vielen dank|thank(?:s| you)(?: so much)?|(?:nice|cool|super|perfekt))",
+            s,
+        )
+        and s not in STOP
+    ):
+        rt.note("social")
+        return msg.reply("social_thanks_alt")
     if s in {"wieso", "warum", "weshalb", "warum nicht", "why", "why not"} and (
         reason := sess.recall("error", 120)
     ):
@@ -268,7 +346,9 @@ async def route(rt, actor, msg, sess, raw):
     if (
         s not in STOP
         and re.fullmatch(
-            r"(?:(?:ha(?:ha)+|ok(?:ay+)?|merci) )*(?:danke|thanks|thank you)(?: (?:fuer|for) (?:die |den |deine |the |your )?[\w ]+)?",
+            r"(?:(?:ha(?:ha)+|ok(?:ay+)?|merci) )*(?:(?:vielen|besten|herzlichen|lieben) (?:lieben )?dank"
+            r"|da+n+(?:ke+|ek+)(?: ?schoen| dir| sehr)?|(?:many )?thanks|thank you(?: so much)?)"
+            r"(?: (?:fuer|for) (?:die |den |deine |the |your )?[\w ]+)?",
             s,
         )
         and not re.search(
@@ -278,6 +358,12 @@ async def route(rt, actor, msg, sess, raw):
     ):
         rt.note("social")
         return msg.reply("social_thanks")
+    if (
+        re.match(r"^(?:loesche?|delete|erase)\b", s)
+        and equipment.requested(s) == "lighting"
+        and not re.search(r"\b(?:timer|plan|erinnerung|reminder|memory|wissen|gedaechtnis)\b", s)
+    ):
+        return msg.reply("clarify_off")
     if result := await timed(rt, actor, msg, sess, raw, s, old_kind, old_ids, pending):
         return result
     if s in STOP:
@@ -300,7 +386,13 @@ async def route(rt, actor, msg, sess, raw):
             )
             return Reply(answer, ask)
         raise Rejected("offline")
-    if CONTINUE.fullmatch(s) or previous_creative and STORY_EDIT.fullmatch(s):
+    if (
+        CONTINUE.fullmatch(s)
+        or previous_creative
+        and STORY_EDIT.fullmatch(s)
+        or explicit_request(s)
+        and not PERSONAL.search(raw)
+    ):
         return await creative_reply(rt, actor, msg, sess, raw, s, previous_creative)
     if s in GREETINGS:
         rt.note("greeting")
@@ -386,19 +478,16 @@ async def route(rt, actor, msg, sess, raw):
             return await checked_search(rt, actor, energy_history(rt, actor, msg, chosen, pending["text"]))
     if pending.get("type") == "select" and pending.get("expires", float("inf")) > monotonic():
         pool = restore_items(rt, actor, pending["ids"], 2 if pending["action"] else 1)
-        chosen = [
-            i
-            for i in pool
-            if s in {words(i.name), words(i.area), words(i.entity_id), *(words(a) for a in i.aliases)}
-        ]
-        if len(chosen) == 1:
-            if pending["action"]:
-                if "?" in raw:
-                    return choice(
-                        rt, actor, msg, sess, pool, pending["action"], pending["pct"], pending["role"]
+        if equipment.fragment(s):
+            selected = equipment.choose(pool, s, write=bool(pending["action"]))
+            if selected and (not pending["action"] or "?" not in raw and not BLOCK.search(s)):
+                if pending["action"]:
+                    return await operate(
+                        rt, actor, msg, sess, [selected], pending["action"], pending["pct"]
                     )
-                return await operate(rt, actor, msg, sess, chosen, pending["action"], pending["pct"])
-            return sensor_reply(rt, actor, msg, sess, chosen, pending["role"])
+                return sensor_reply(rt, actor, msg, sess, [selected], pending["role"])
+            sess.pending = pending
+            return msg.reply("choose", ask=True, names=equipment.source_labels(pool))
     if (m := FOLLOW.fullmatch(s)) and "?" not in raw:
         trace_data.record(follow_up=old_kind or "none", mapping="local")
         if (
@@ -475,7 +564,7 @@ async def route(rt, actor, msg, sess, raw):
         s,
     )
     count_follow = sess.recall("count") and re.fullmatch(
-        r"(?:und |and )?(?:mit|inklusive|einschliesslich|including|with) (?:den |the )?(?:binaersensoren|binary sensors)",
+        r"(?:und |and )?(?:mit|inklusive|einschliesslich|including|with) (?:den |der |the )?(?:binaersensoren|binary sensors)",
         s,
     )
     control_count = bool(counted and re.search(r"steuer|bedien|schalt|control|operate", s))
@@ -647,6 +736,16 @@ async def route(rt, actor, msg, sess, raw):
     command = parse_command(raw)
     if command:
         guard_exact(rt, actor, command.target)
+        if command.target in {"es", "ihn", "sie", "it", "them"} and not rt.catalog.exact_names.get(
+            command.target
+        ):
+            if old_kind != "control" or not old_ids:
+                return msg.reply("which_target", ask=True)
+            selected = restore_items(rt, actor, old_ids, 2)
+            if len(selected) != 1:
+                return msg.reply("which_target", ask=True)
+            rt.note("control", count=1)
+            return await operate(rt, actor, msg, sess, selected, command.action, command.percent)
         allowed = await candidates(rt, actor, 2)
         trace_data.record(mapping="local")
         pool, group = await checked_search(
@@ -657,14 +756,20 @@ async def route(rt, actor, msg, sess, raw):
         rt.note("control", count=len(pool))
         if not pool:
             return await propose(rt, actor, msg, sess, command, allowed)
-        return await select_control(rt, actor, msg, sess, pool, group, command.action, command.percent)
+        pool = equipment.one_per_device(pool)
+        return await select_control(
+            rt, actor, msg, sess, pool, group, command.action, command.percent, retry=retry
+        )
     if command := alternative_command(raw):
         guard_exact(rt, actor, command.target)
         return await propose(rt, actor, msg, sess, command, await candidates(rt, actor, 2))
     if (
         QUESTION.match(s)
         and BLOCK.search(s)
-        and re.search(r"schalt|turn (?:it|them|on|off)|switch|anmach|ausmach", s)
+        and re.search(
+            r"schalt|turn(?:s|ed)?\b.*\b(?:on|off)|switch|anmach|ausmach|(?:an|aus|ein)(?:geh|ging|gegang)|(?:on|off)$",
+            s,
+        )
     ):
         rt.note("hypothetical")
         return msg.reply("hypothetical")
@@ -696,7 +801,19 @@ async def route(rt, actor, msg, sess, raw):
                 raise
             sess.pending = {"type": "weather_place", "query": s[:240]}
             return msg.reply("weather_where", ask=True)
-    if old_kind == "general" and general_followup(raw):
+    clarify = bool(
+        pending.get("type") == "model_question"
+        and pending["expires"] > monotonic()
+        and old_kind == "general"
+        and equipment.fragment(s)
+        and not PRIVATE.search(s)
+        and not PERSONAL.search(raw)
+        and not needs_live(s)
+        and not subject(s)
+        and not actor.shared
+        and not any(word in rt.catalog.exact_names for word in s.split())
+    )
+    if old_kind == "general" and (general_followup(raw) or comparison_request(s) or clarify):
         general = True
     if not general:
         role = subject(s)
@@ -724,6 +841,13 @@ async def route(rt, actor, msg, sess, raw):
         if sess.turns % 2 == 0 and key + "_alt" in msg.table:
             key += "_alt"
         return msg.reply(key)
+    if (
+        mobile.local_only()
+        or (mobile.kind and not general)
+        or people.PRIVATE_STATUS.search(s)
+        and PERSONAL.search(raw)
+    ):
+        raise Rejected("mobile_private")
     if not general and not needs_live(s):
         semantic_reply = await semantic_read(rt, actor, msg, sess, raw, items)
         if semantic_reply is not None:
@@ -733,6 +857,9 @@ async def route(rt, actor, msg, sess, raw):
     rt.note("knowledge")
     if not (
         QUESTION.match(s)
+        or clarify
+        or old_kind == "general"
+        and comparison_request(s)
         or general_followup(raw)
         or raw.rstrip().endswith("?")
         or re.match(r"^(erklaere|erzaehle|nenne|beschreibe|explain|tell|describe|define)\b", s)
@@ -741,7 +868,14 @@ async def route(rt, actor, msg, sess, raw):
     if rt.settings["local_url"]:
         try:
             text, ask = await local_general_answer(
-                rt, actor, msg, sess, raw, previous_general=old_kind == "general", peer_pair=peer_pair
+                rt,
+                actor,
+                msg,
+                sess,
+                raw,
+                previous_general=old_kind == "general",
+                peer_pair=peer_pair,
+                clarification=clarify,
             )
             return Reply(text, ask)
         except Rejected as err:

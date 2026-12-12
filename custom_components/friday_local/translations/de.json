@@ -4,12 +4,12 @@
     "step": {
       "user": {
         "title": "FRIDAY Local einrichten",
-        "description": "Angemeldet als {account}. Mit Ihrer Bestätigung erhalten aktive persönliche HA-Konten Zugriff auf geeignete Assist-Entitäten, sichere Licht- und Medienfunktionen und eigene Timer. HA-Rechte, Ausnahmen und geschützte Geräte bleiben maßgeblich. Das Sprachmodell ist optional. Danach FRIDAY in Assist auswählen.",
+        "description": "Angemeldet als {account}. Sie können die automatische Gerätefreigabe vorab prüfen oder mit einzelnen Freigaben starten. Ein Sprachmodell ist optional.",
         "data": {
           "name": "Anzeigename",
           "language": "Antwortsprache (auto = Assist-Sprache)",
           "use_model": "Lokales Sprachmodell einrichten",
-          "everyday": "Empfohlene Alltagsfunktionen für persönliche HA-Konten aktivieren"
+          "everyday": "Automatische Gerätefreigabe prüfen"
         }
       },
       "provider": {
@@ -42,6 +42,13 @@
         "data": {
           "local_token": "Optionaler API-Schlüssel"
         }
+      },
+      "access": {
+        "title": "Automatische Gerätefreigabe",
+        "description": "Aktuell geeignet sind {read} Entitäten zum Lesen, davon {control} zur Steuerung von Licht oder Medien. {excluded} bleiben ausgeschlossen. Die Regel gilt für vorhandene und neue geeignete Geräte. HA-Rechte begrenzen jedes Konto. Persönliche Daten bleiben privat. Ohne Haken starten Sie mit einzelnen Freigaben.",
+        "data": {
+          "approve": "Automatische Gerätefreigabe aktivieren"
+        }
       }
     },
     "error": {
@@ -56,7 +63,8 @@
       "model_request": "Anfrage abgelehnt.",
       "clock": "Bitte eine Uhrzeit im Format HH:MM angeben.",
       "paid_disabled": "API-Schlüssel, Preise und Budget sind erforderlich.",
-      "test_required": "Ohne Modellliste ist ein einziger lokaler Test zur Prüfung erforderlich."
+      "test_required": "Ohne Modellliste ist ein einziger lokaler Test zur Prüfung erforderlich.",
+      "preview_changed": "Die Geräteauswahl hat sich geändert. Prüfen Sie die neue Vorschau."
     },
     "abort": {
       "single_instance_allowed": "Es ist bereits ein Eintrag eingerichtet.",
@@ -89,14 +97,21 @@
           "length": "Antwortumfang",
           "formality": "Förmlichkeit",
           "initiative": "Gesprächsinitiative",
-          "context_ttl": "Gültigkeit von Folgeanweisungen in Sekunden",
           "profile_name": "Name des Eigentümers (optional)",
-          "preview": "Stil mit Beispieldaten vor dem Speichern anhören bzw. lesen",
-          "diagnostic_trace": "Letzte 32 Anfragen ohne Inhalte im lokalen Diagnosepuffer erfassen",
-          "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)",
-          "confirmation_seconds": "Schaltbestätigung in Sekunden (1–10)",
-          "trace_count": "Diagnoseeinträge (16–128)",
-          "history_days": "Maximaler Rückblick in Tagen (1–30)"
+          "preview": "Stil mit Beispieldaten vor dem Speichern anhören bzw. lesen"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "data": {
+              "context_ttl": "Gültigkeit von Folgeanweisungen in Sekunden",
+              "diagnostic_trace": "Begrenzte technische Diagnose ohne Gesprächsinhalte aufzeichnen",
+              "resource_guard": "Systemreserven vor optionalen Modellaufrufen prüfen (RAM, CPU und Platz am Konfigurationsspeicher)",
+              "confirmation_seconds": "Schaltbestätigung in Sekunden (1–10)",
+              "trace_count": "Diagnoseeinträge (16–128)",
+              "history_days": "Maximaler Rückblick in Tagen (1–30)"
+            }
+          }
         }
       },
       "profiles": {
@@ -132,15 +147,22 @@
           "local_url": "Lokale Basis-URL mit privater IP-Adresse",
           "local_model": "Modell-ID",
           "local_token": "Optionaler API-Schlüssel",
-          "cold": "Manuell das Kaltstartbudget erlauben",
           "test": "Modellliste beim Speichern prüfen",
-          "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden (15–180)",
-          "cold_idle_minutes": "Inaktivitätsfrist für bedarfsbezogene Prüfung in Minuten",
-          "complex_model": "Lokales Modell für ausdrücklich komplexe Fragen (leer = Standardmodell)",
-          "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token",
-          "warm_timeout": "Normale lokale Gesamtfrist in Sekunden (15–120)",
           "clear_token": "Gespeicherten Schlüssel löschen",
           "auto_model": "Automatisch den Ladezustand prüfen (empfohlen)"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "data": {
+              "cold": "Manuell das Kaltstartbudget erlauben",
+              "cold_timeout": "Gesamtfrist mit Kaltstart in Sekunden (15–180)",
+              "cold_idle_minutes": "Inaktivitätsfrist für bedarfsbezogene Prüfung in Minuten",
+              "complex_model": "Lokales Modell für ausdrücklich komplexe Fragen (leer = Standardmodell)",
+              "local_context_limit": "Verfügbares Kontextfenster des lokalen Modells in Token",
+              "warm_timeout": "Normale lokale Gesamtfrist in Sekunden (15–120)"
+            }
+          }
         }
       },
       "paid": {
@@ -169,15 +191,22 @@
           "extra_satellites": "Weitere gemeinsame Assist-Satelliten",
           "extra_players": "Zugehörige Lautsprecher für leise Timer",
           "voice_followup": "Natürliche Folgegespräche auf gebundenen Geräten mit geprüftem Hörfenster zulassen",
-          "followup_seconds": "Anschlussfrist ab Agentenantwort (5–20 s). Das Mikrofonfenster stellt das Gerät ein.",
           "room_timers": "Neue gemeinsame Raumtimer auf allen hier gebundenen Geräten verwalten",
           "handoff": "Eindeutigen Gesprächsbezug des Eigentümers auf seinem nächsten persönlichen Gerät fortsetzen",
-          "reply_gain": "Leiser Pegel der Piper-Ausgabe in Prozent (1–20)",
-          "source_tts": "Lokale Wyoming-TTS-Entität für die eigene Assist-Ausgabe",
-          "wake_devices": "Gebundene Sprachgeräte, die das Startskript auf Modellanfrage auslösen dürfen",
-          "start_script": "Festes HA-Skript zum Starten des lokalen Modellservers",
-          "stop_script": "Skript zum Beenden des lokalen KI-Servers",
-          "stop_idle_minutes": "Server nach Inaktivität stoppen (Minuten, 0 = aus)"
+          "source_tts": "Lokale Wyoming-TTS-Entität für die eigene Assist-Ausgabe"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Erweitert",
+            "data": {
+              "followup_seconds": "Anschlussfrist ab Agentenantwort (5–20 s). Das Mikrofonfenster stellt das Gerät ein.",
+              "reply_gain": "Leiser Pegel der Piper-Ausgabe in Prozent (1–20)",
+              "wake_devices": "Gebundene Sprachgeräte, die das Startskript auf Modellanfrage auslösen dürfen",
+              "start_script": "Festes HA-Skript zum Starten des lokalen Modellservers",
+              "stop_script": "Skript zum Beenden des lokalen KI-Servers",
+              "stop_idle_minutes": "Wartezeit vor dem Serverstopp (Minuten, 0 = aus). Zusätzlich unter KI & Sprache freigeben."
+            }
+          }
         }
       },
       "weather": {

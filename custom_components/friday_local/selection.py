@@ -62,7 +62,7 @@ def battery_items(rt, actor, text, items):
         else ()
     )
     if not refs and (actor.owner or actor.personal):
-        if matches := personal_power(rt, actor.key, items, key):
+        if not rt.settings.get("adopt_existing") and (matches := personal_power(rt, actor.key, items, key)):
             return matches
     if refs:
         selected = [i for ref in refs if (i := bound(rt, ref, "sensor")) and i in items]
@@ -81,7 +81,7 @@ def battery_items(rt, actor, text, items):
         }
         match = []
         for i in items:
-            if i.domain != "sensor" or i.entity_id in others:
+            if i.domain != "sensor" or i.platform == "mobile_app" or i.entity_id in others:
                 continue
             alias, _ = correction(i, rt.db.grants.get(i.entity_id))
             if any(
@@ -181,11 +181,17 @@ def compact(msg, role, rows):
     lines = []
     unit = rows[0].sample.unit
     for area, (low, high) in list(intervals(rows).items())[:12]:
+        if high - low > TOLERANCE[role] + 1e-6 or role == "humidity" and low == 0:
+            samples = [r for r in rows if r.area == area]
+            values = ", ".join(f"{r.item.name} {msg.number(r.sample.value)} {unit}" for r in samples[:8])
+            reason = msg.say("history_suspect_live") if role == "humidity" and low == 0 else ""
+            if high - low > TOLERANCE[role] + 1e-6:
+                reason += " " + msg.say("disagree")
+            lines.append(" ".join(v for v in (area, values, reason.strip()) if v))
+            continue
         key = "room_" + role if area else "home_" + role
         line = msg.say(key, area=area, value=span(msg, low, high), unit=unit)
         if not area:
             line += " " + msg.say("unassigned_area")
-        if high - low > TOLERANCE[role] + 1e-6:
-            line += " " + msg.say("disagree")
         lines.append(line)
     return " ".join(lines)

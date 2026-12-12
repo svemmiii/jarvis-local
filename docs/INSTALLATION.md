@@ -1,5 +1,7 @@
 # Installation und Bedienung
 
+**Stand 0.2.1, privater Testbuild.** Die [Bedienung für 0.2.1](BEDIENUNG-v0.2.1.md) zeigt die aktuellen Menüs. Für den Umstieg von 0.2.0 sind insbesondere die [Übernahme und der Rückweg](MIGRATION.md) wichtig.
+
 ## Neuinstallation auf HA Container
 
 Im gemounteten Konfigurationsverzeichnis des Home-Assistant-Containers liegt die `configuration.yaml`. Der Zielpfad **im Container** ist `/config/custom_components/friday_local/manifest.json`. Auf dem Docker-Host den dazugehörigen Bind-Mount verwenden. Den Ordner der Integration aus dem entpackten Archiv kopieren und den HA-Container neu starten. Anschließend unter **Einstellungen → Geräte & Dienste** die Integration hinzufügen. Weitere Container sind für den lokalen Kern entbehrlich.
@@ -8,11 +10,11 @@ Nach Veröffentlichung eines passenden GitHub-Repositorys lässt es sich unter *
 
 ## Update von FRIDAY Local
 
-Bei einer Installation mit v0.1.4 den bestehenden Integrationseintrag behalten und den Integrationsordner durch `custom_components/friday_local` aus dieser ZIP ersetzen. Nach dem Neustart die Bestandsvorschau im Bereich **Rechte & Sicherheit** prüfen. Details zu Sicherung und Rückweg stehen in der [Migrationsanleitung](MIGRATION.md).
+Bei einer Installation mit v0.2.0 oder v0.1.4 den bestehenden Integrationseintrag behalten und den Integrationsordner durch `custom_components/friday_local` aus dieser ZIP ersetzen. Nach dem Neustart die Bestandsvorschau im Bereich **Geräte & Zugriff → Automatische Gerätefreigabe** prüfen. Details zu Sicherung und Rückweg stehen in der [Migrationsanleitung](MIGRATION.md).
 
 ### Bisheriger Updatepfad von v0.1.3 und v0.1.2
 
-[Konfiguration sichern und Code ersetzen](MIGRATION.md). Der bestehende Eintrag bleibt erhalten. In der Seitenleiste **Rechte & Sicherheit** öffnen, bevor du den neuen Alltagszugriff bestätigst. Unter **Konfigurieren → Lokales Sprachmodell** kannst du die gespeicherten Fristen und die automatische Strategie prüfen. Ein leeres Schlüsselfeld beim Bearbeiten behält den bisherigen Schlüssel.
+[Konfiguration sichern und Code ersetzen](MIGRATION.md). Der bestehende Eintrag bleibt erhalten. In der Seitenleiste **Geräte & Zugriff → Automatische Gerätefreigabe** öffnen, bevor du den neuen Alltagszugriff bestätigst. Unter **Konfigurieren → Lokales Sprachmodell** kannst du die gespeicherten Fristen und die automatische Strategie prüfen. Ein leeres Schlüsselfeld beim Bearbeiten behält den bisherigen Schlüssel.
 
 ## Persönliche Konten und Geräte
 
@@ -20,7 +22,7 @@ Bei der Ersteinrichtung kann der angemeldete HA-Administrator die empfohlenen Al
 
 Für besondere Wünsche **Konfigurieren → Profile, Sprachgeräte und Zustellung** öffnen. Hier lassen sich ein abweichender Name, Einschränkungen, eine eindeutige private Zustellung oder zulässige Handy-/Tablet-Sensoren eintragen. Der erweiterte Lesebereich für gewöhnliche Sensoren ist separat wählbar. Bei unklarer Companion-Zuordnung bleibt die private Quelle gesperrt, bis sie gezielt zugeordnet ist. Ein lokaler Timer ohne Zustellweg kann seine Restzeit melden. Eine Hintergrundnachricht lässt sich dann nicht zusagen. Ein gemeinsam genutztes Sprachgerät hat einen separaten eingeschränkten Zugang.
 
-[Seitenleiste, Timer, Zeitpläne, Historie und Gedächtnis](BEDIENUNG-v0.2.0.md)
+[Seitenleiste, Timer, Zeitpläne, Historie und Gedächtnis](BEDIENUNG-v0.2.1.md)
 
 ## Update von v0.1.0 oder v0.1.1
 
@@ -28,13 +30,13 @@ Zuerst ein vollständiges HA-Backup anlegen. Die Domain wurde geändert. Der vor
 
 ## Geräte und Quellen freigeben
 
-Unter **Geräte & Funktionen** beginnt die Ansicht mit Bereichen und darin gruppierten Geräten. Über **Geeignete Entitäten zum Lesen freigeben** werden die aktuell angezeigten Mitglieder einer Gruppe geprüft. Die Vorschau zählt geprüfte, bereits passende, geänderte und übersprungene Einträge. Helfer stehen je Bereich in einer eigenen Gruppe. Zum Ausschließen eine einzelne Entität auswählen und **Einzeln sperren, auch bei Massenfreigabe** bestätigen. Für die spätere Wiederfreigabe dieselbe Entität einzeln zum Lesen freigeben.
+Unter **Geräte & Zugriff → Geräteliste** beginnt die Ansicht mit Bereichen und darin gruppierten Geräten. Über **Geeignete Entitäten zum Lesen freigeben** werden die aktuell angezeigten Mitglieder einer Gruppe geprüft. Die Vorschau zählt geprüfte, bereits passende, geänderte und übersprungene Einträge. Helfer stehen je Bereich in einer eigenen Gruppe. Zum Ausschließen eine einzelne Entität auswählen und **Einzeln sperren, auch bei Massenfreigabe** bestätigen. Für die spätere Wiederfreigabe dieselbe Entität einzeln zum Lesen freigeben.
 
 Die Ansicht unterscheidet gespeicherte Ausnahmen, automatisch abgeleitete Rechte und den im ausgewählten Profil tatsächlich wirksamen Zugriff. Es gelten immer die HA-Berechtigungen für die bestätigte Geräteidentität. Eine ausdrücklich gesperrte Quelle bleibt gesperrt. Bei ausgeschaltetem Alltagszugriff sind manuelle Einzel- oder Gruppenfreigaben und Profilrechte erforderlich. Persönliche Quellen und gemeinsame Sprachgeräte haben zusätzliche Grenzen.
 
-Durch Antippen des Entitätsnamens öffnet sich die Detailansicht. Eine eigene Bezeichnung und ein korrigierter Raum lassen sich pro Entität speichern. Ein leeres Feld stellt die automatische Auswahl wieder her. Über den Filter **Zuordnung** sind unbekannte und widersprüchliche Einträge auffindbar. Für getrennte Standorte kann ein HA-Label wie `Standort: Ferienwohnung` an einem Gerät oder Bereich hängen. Unter **Diagnose** lässt sich der Puffer einschalten, aktualisieren und als JSON herunterladen.
+Durch Antippen des Entitätsnamens öffnet sich die Detailansicht. Eine eigene Bezeichnung und ein korrigierter Raum lassen sich pro Entität speichern. Ein leeres Feld stellt die automatische Auswahl wieder her. Über den Filter **Zuordnung** sind unbekannte und widersprüchliche Einträge auffindbar. Für getrennte Standorte kann ein HA-Label wie `Standort: Ferienwohnung` an einem Gerät oder Bereich hängen. Unter **System & Diagnose** lässt sich der Puffer einschalten, aktualisieren und als JSON herunterladen.
 
-Die Seitenleiste **FRIDAY Local** ist für HA-Administratoren sichtbar. Die Liste bietet Filter für Raum, Gerät, Integration, Domain, Geräteklasse, Label, Assist und FRIDAY-Rechte. Mehrere Einträge auswählen oder alle gefilterten Treffer übernehmen, Änderung wählen, Vorschau ansehen, bestätigen. „Alle lesen“ und der Assist-Import gelten für die bei der Bestätigung geprüfte Auswahl. Später hinzugefügte Geräte brauchen eine eigene Freigabe.
+In der Seitenleiste **FRIDAY Local** sehen HA-Administratoren die zentrale Geräteliste. Andere persönliche Konten können ihre eigenen Geräte und Aufgaben verwalten. Die Liste bietet Filter für Raum, Gerät, Integration, Domain, Geräteklasse, Label, Assist und FRIDAY-Rechte. Mehrere Einträge auswählen oder alle gefilterten Treffer übernehmen, Änderung wählen, Vorschau ansehen, bestätigen. „Alle lesen“ und der Assist-Import gelten für die bei der Bestätigung geprüfte Auswahl. Später hinzugefügte Geräte brauchen eine eigene Freigabe.
 
 Für eine Lampe die physische Last prüfen und manuelle Steuerung ausdrücklich bestätigen. Bei einem Schalter oder Lüfter zusätzlich den tatsächlichen Verwendungszweck angeben. Ältere unklassifizierte Steuerfreigaben für Schalter und Lüfter müssen neu bestätigt werden. Persönliche Quellen wie Tracker oder Aufgabenlisten einzeln auswählen und zuerst Lesen erlauben. Danach über „Sensorrolle ändern“ die Bedeutung und die Frist in Minuten festlegen. Geräteklasse, Einheit, Name und Gerätemetadaten reichen in vielen Fällen für die automatische Auswahl. Für einen Raumvergleich braucht FRIDAY einen eindeutigen Raumbezug. Er kann aus dem HA-Bereich, dem Gerät, einer eindeutigen Namenszuordnung oder einer bestätigten Korrektur stammen. Diagnostik- und Konfigurationsentitäten bleiben von der üblichen Bedienung ausgeschlossen.
 

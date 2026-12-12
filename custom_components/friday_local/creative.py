@@ -9,11 +9,11 @@ from .model import Rejected, Reply
 
 KINDS = {
     "joke": r"witz\w*|jokes?|scherz\w*",
-    "story": r"geschichte\w*|story|stories|erzaehlung\w*",
+    "story": r"(?:kurz|gutenacht|abenteuer|fantasie)?geschichte\w*|story|stories|erzaehlung\w*|maerchen|tale|fable|fabel",
     "riddle": r"raetsel\w*|riddles?",
 }
 REQUEST = re.compile(
-    r"^(?:erzaehl\w*|erfind\w*|schreib\w*|sag|tell|give|write|make|another|noch|ein\w*|a|lass uns)\b"
+    r"^(?:erzaehl\w*|erfind\w*|schreib\w*|sag|tell|give|write|compose|create|make|another|noch|ein\w*|a|lass uns)\b"
     r"|^(?:hast|kennst|kennen|have|know)\b.{0,30}\b(?:ein\w*|noch|a|another|any)\b"
     r"|^(?:kannst|koenn\w*|can you|could you)\b.*\b(?:erzaehl\w*|schreib\w*|erfind\w*|sagen|tell|write|make)\b"
 )
@@ -28,12 +28,35 @@ CONTINUE = re.compile(
     r"(?:und |and )?(?:(?:erzaehl\w*|schreib\w*|mach\w*) (?:mir )?(?:(?:sie|es|die geschichte|die erzaehlung) )?weiter"
     r"|was ist dann passiert|wie (?:geht|ging) (?:es|die geschichte|die erzaehlung) weiter|(?:was (?:passiert|geschah) )?dann"
     r"|(?:setze?|fuehre?) (?:sie|die geschichte) fort|continue(?: the story| it)?|what happened next|then what|go on)"
+    r"(?: (?:with|by|in|but|and|mit|aber|und) .{1,160})?"
 )
 
 
 STORY_EDIT = re.compile(
+    r"(?:und )?(?:(?:bring\w*|fueg\w*|bau\w*) .{1,130} (?:mit rein|hinein|rein|mit ein|ein|hinzu|dazu)"
+    r"|(?:mach\w*|schreib\w*|erzaehl\w*|gestalte) (?:es|sie|das|die geschichte|den text) (?:etwas |noch )?(?:lustiger|kuerzer|laenger|spannender|trauriger|anders)"
+    r"|(?:aender\w*|ersetz\w*|entfern\w*) (?:die |den |das )?(?:figur|hauptfigur|ende|anfang|handlung|charakter)\b.{0,100}"
+    r"|(?:add|include|introduce|replace) .{1,96}|make (?:it|the story) (?:funnier|scarier|longer|shorter|more exciting))"
+    r"|"
     r"(?:mach\w*|kuerz\w*|erweiter\w*|verkuerz\w*|bring\w*|fueg\w*|add|include|make|shorten)\b.{0,140}\b(?:geschichte|erzaehlung|story|kuerzer|shorter)\b(?: (?:ein|hinzu|dazu|please|bitte))?"
 )
+
+
+def explicit_request(text):
+    """Distinguish an authored narrative from a real-world device operation."""
+    # A bare noun may be a request ("another story") or the subject of a
+    # statement. Do not start a creative turn on a critique or a negation.
+    if re.search(r"\b(?:nicht|nichts|kein\w*|never|not|don t|do not)\b", text):
+        return False
+    if re.match(r"^(?:ein\w*|a|another)\b", text) and re.search(
+        r"\b(?:ist|war|sind|waren|hat|hatte|is|was|were|has|had)\b", text
+    ):
+        return False
+    return bool(
+        REQUEST.search(text)
+        and any(re.search(r"\b(?:" + topic + r")\b", text) for topic in KINDS.values())
+        and not re.search(r"^(?:mach\w*|make|set|turn|schalt\w*) (?:die|das|den|the) ", text)
+    )
 
 
 def mark_local(actor, msg, reply, count):
@@ -41,7 +64,7 @@ def mark_local(actor, msg, reply, count):
     if turn and turn.user and (actor.owner or actor.personal) and not PERSONAL.search(turn.user.content):
         scope = turn.scope(actor, msg.lang)
         _, chain = turn.previous(scope) if count else ([], "")
-        turn.mark = Mark(scope, digest(turn.user, reply.text), chain or uuid4().hex)
+        turn.mark = Mark(scope, digest(turn.user, reply.text), chain or uuid4().hex, creative=True)
 
 
 async def respond(rt, actor, msg, sess, raw, text, previous):
@@ -54,7 +77,7 @@ async def respond(rt, actor, msg, sess, raw, text, previous):
         kind = "story"
     elif AMUSE.fullmatch(text):
         kind = "joke"
-    elif kind and not REQUEST.search(text):
+    elif kind and not explicit_request(text):
         return None
     if not kind:
         if not MORE.fullmatch(text):
@@ -77,7 +100,8 @@ async def respond(rt, actor, msg, sess, raw, text, previous):
                 msg,
                 sess,
                 question,
-                previous_general=bool(count),
+                previous_general=bool(count)
+                and not (kind == "story" and not continuation and not MORE.fullmatch(text)),
                 creative=True,
                 detailed=complex_question(raw),
                 continuation=continuation,

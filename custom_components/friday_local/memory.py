@@ -159,6 +159,12 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
             return msg.reply("no_pending")
         await mutate(rt, actor, **pending["fact"])
         return msg.reply("memory_saved")
+    if (
+        re.search(r"\b(?:gemerkt|gespeichert|notiert|erinner\w*|remember\w*|saved)\b", s)
+        and re.search(r"\b(?:ueber mich|von mir|an mich|about me|meine vorlieben|meine einstellungen)\b", s)
+        and re.match(r"^(?:was|hast du|erinnerst du|weisst du|welche|do you|have you|what)", s)
+    ):
+        s = "was weisst du ueber mich"
     if not re.match(
         r"^(?:merk(?:e)? dir|remember|vergiss|forget|nenn(?:e)? mich|call me|ich meinte mit|was hast du dir|was weisst du ueber mich|what do you (?:know|remember) about me|meine notiz\w*|my notes)\b",
         s,
@@ -172,7 +178,11 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
         if not enabled(rt, actor, "memory_read"):
             raise Rejected("denied")
         values = [x for f in rows(rt, actor) if (x := visible(rt, actor, f))]
-        return msg.reply("memory_list", count=len(values), text=" · ".join(values[:8])[:1000] or "–")
+        if not values:
+            return msg.reply("memory_empty")
+        if len(values) == 1:
+            return msg.reply("memory_one", text=values[0])
+        return msg.reply("memory_list", count=len(values), text=" · ".join(values[:8])[:1000])
     if "?" in raw or PRIVATE.search(raw) or PRIVATE.search(s):
         raise Rejected("memory_refused")
     if s.startswith(("vergiss", "forget")):

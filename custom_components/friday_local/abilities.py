@@ -16,7 +16,7 @@ from homeassistant.core import callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.event import async_track_state_change_event
 
-from . import trace_data
+from . import equipment, trace_data
 from .access import check_actor, permitted, require
 from .intents import BLOCK, QUESTION, guard_exact, target_matches
 from .model import Rejected, words
@@ -301,7 +301,10 @@ def parse(s):
         return None
     if QUESTION.match(s) or BLOCK.search(s) or re.search(r"\b(?:oder|or|dann|danach|then)\b", s):
         return None
-    explicit = re.match(r"^(?:schalte?|stelle?|setze?|mache?|dimme?|set|make|turn|switch) ", s)
+    explicit = re.match(r"^(?:schalte?|stelle?|setze?|mache?|dim(?:me?)?|set|make|turn|switch) ", s)
+    if step := re.fullmatch(r"turn (?:(?:the )?volume (?:of |on )?)?(.+?) (up|down)", s):
+        if not re.search(r"\b(?:and|or|on|off|up|down)\b", step[1]):
+            return step[1], "step", 1 if step[2] == "up" else -1
     if mix := re.fullmatch(r"(.+?) (?:und|and) (?:etwas |a little )?(waermer|kaelter|warmer|cooler)", s):
         if explicit and (first := parse(mix[1])) and first[1] == "brightness" and isinstance(first[2], int):
             return (
@@ -310,7 +313,7 @@ def parse(s):
                 (first[2], "warm" if mix[2] in {"waermer", "warmer"} else "cold"),
             )
         return None
-    s = re.sub(r"^(?:(?:schalte?|stelle?|setze?|mache?|dimme?|set|make|turn|switch) )", "", s)
+    s = re.sub(r"^(?:(?:schalte?|stelle?|setze?|mache?|dim(?:me?)?|set|make|turn|switch) )", "", s)
     s = re.sub(
         r"\b(?:volle? helligkeit|maximale helligkeit|ganz hell|full brightness|maximum brightness)\b",
         "100 prozent",
@@ -460,21 +463,57 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
     return msg.reply("feature_done", name=item.name, feature=msg.say("feat_" + op))
 
 
+def media_targets(rt, actor, hits, items, op, value):
+    """Expand a remote only within its registry device. Never substitute another TV."""
+    ids = {i.device_id for i in hits if i.domain == "remote" and i.device_id}
+    pool = list(
+        dict.fromkeys([*hits, *(i for i in items if i.device_id in ids and i.domain == "media_player")])
+    )
+    good = []
+    failure = "feature"
+    for item in pool:
+        try:
+            service, _, _ = build(rt, actor, item, op, value)
+        except Rejected as exc:
+            failure = exc.key
+            trace_data.exclude("capability" if exc.key == "feature" else "not_available")
+            continue
+        if rt.hass.services.has_service(item.domain, service):
+            good.append(item)
+    if not good:
+        raise Rejected(failure)
+    if any(i.domain == "media_player" and i not in good and i in hits for i in hits):
+        # Never route around a failed exact target via another independent device.
+        if len({i.device_id or i.entity_id for i in hits}) > 1:
+            raise Rejected(failure)
+    return equipment.one_per_device(good)
+
+
 async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
     ask = re.fullmatch(r"(?:was kann|welche funktionen hat|what can|show features of) (.+?)(?: do)?", s)
     plan = parse(s)
+    if plan and plan[1] in {"step", "volume", "mute"}:
+        # Repair a malformed article only in an already classified media request.
+        label = re.sub(r"^dern (?=(?:fernseher|tv|lautsprecher|television)\b)", "den ", plan[0])
+        if label != plan[0] and not rt.catalog.exact_names.get(plan[0]):
+            plan = (label, *plan[1:])
     if re.fullmatch(r"(?:volle|maximale) helligkeit|full brightness|maximum brightness", s):
         plan = ("es", "brightness", 100)
     if (
         pending.get("type") == "feature"
         and monotonic() < pending["expires"]
-        and not plan
+        and equipment.fragment(s)
         and "?" not in raw
         and not BLOCK.search(s)
     ):
-        hits = [i for i in pending["items"] if s in (words(i.name), words(i.area))]
-        if len(hits) == 1:
-            return await send(rt, actor, msg, sess, hits[0], pending["op"], pending["value"])
+        pool = pending["items"]
+        for item in pool:
+            require(rt, actor, item, 2)
+        hit = equipment.choose(pool, s, write=True)
+        if hit:
+            return await send(rt, actor, msg, sess, hit, pending["op"], pending["value"])
+        sess.pending = pending
+        return msg.reply("choose", ask=True, names=equipment.source_labels(pool))
     if plan and (
         re.search(r"[-−+]\s*\d|\d[,.]\d", raw)
         or plan[1] != "brightness_kelvin"
@@ -496,6 +535,10 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
             hits = [i for i in items if (i.entity_id, i.identity) in refs]
     if not hits:
         return None if ask else msg.reply("which_target", ask=True)
+    if plan and plan[1] in {"step", "volume", "mute", "play", "pause", "next", "previous", "source"}:
+        hits = media_targets(rt, actor, hits, items, plan[1], plan[2])
+    if len(hits) > 8:
+        raise Rejected("too_many")
     if len(hits) > 1:
         for i in hits[:8]:
             require(rt, actor, i)
@@ -505,9 +548,9 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
                 "items": hits[:8],
                 "op": plan[1],
                 "value": plan[2],
-                "expires": monotonic() + 30,
+                "expires": monotonic() + 120,
             }
-        return msg.reply("choose", ask=True, names=", ".join(i.name for i in hits[:8]))
+        return msg.reply("choose", ask=True, names=equipment.source_labels(hits))
     i = hits[0]
     require(rt, actor, i)
     if ask:
@@ -523,15 +566,5 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
             extra=extra,
             rights=msg.say("feat_write" if permitted(rt, actor, i, 2) else "feat_read"),
         )
-    if i.domain == "remote" and i.device_id and plan[1] in {"step", "volume", "mute"}:
-        players = [
-            p
-            for p in items
-            if p.domain == "media_player" and p.device_id == i.device_id and permitted(rt, actor, p, 2)
-        ]
-        if len(players) > 1:
-            raise Rejected("which_target")
-        if players:
-            i = players[0]
     rt.note("control")
     return await send(rt, actor, msg, sess, i, plan[1], plan[2])

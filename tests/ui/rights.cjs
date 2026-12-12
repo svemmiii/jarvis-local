@@ -39,7 +39,8 @@ async function main() {
       if(folder){await fs.mkdir(folder,{recursive:true});await page.screenshot({path:path.join(folder,name+".png")});}
     };
     await page.goto("http://friday.test/");
-    await page.evaluate(async () => {
+    const size=Number(process.env.FRIDAY_UI_ROWS||1000);
+    await page.evaluate(async (size) => {
       await customElements.whenDefined("friday-local-rights");
       window.messages = [];
       const style = {
@@ -51,14 +52,14 @@ async function main() {
         honorific: "sir",
         profile_name: "",
       };
-      const rows = Array.from({ length: 1000 }, (_, i) => {
-        const domain = i % 2 ? "light" : "sensor";
+      const rows = Array.from({ length: size }, (_, i) => {
+        const domain = i === 11 ? "switch" : i % 2 ? "light" : "sensor";
         return {
           id: domain + ".demo_" + i,
           name: "Fixture " + i,
           aliases: ["Alias " + i],
           device: "Device " + Math.floor(i/2),
-          device_id: i < 998 ? "dev-" + Math.floor(i/2) : "",
+          device_id: i < size-2 ? "dev-" + Math.floor(i/2) : "",
           area: i < 200 ? "Flur" : "Küche",
           kind: i % 2 ? "" : "temperature",
           inferred_role: i % 2 ? "" : "temperature",
@@ -67,6 +68,9 @@ async function main() {
           identity: "fixture-"+i,
           platform: "fixture",
           domain,
+          default_control:domain==="light"?"lighting":"",
+          function:domain==="light"?"lighting":"",
+          needs_review:i===100,
           labels: i % 4 ? "" : "Markiert",
           assist: i % 4 === 0,
           bulk: i !== 100,
@@ -83,7 +87,20 @@ async function main() {
         language: "de",
         callWS: async (msg) => {
           messages.push(structuredClone(msg));
-          if (msg.type.endsWith("/personal")) return {admin:true,version:"demo",name:"Owner",facts:[],jobs:[],settings:{memory_read:true,memory_write:true},policy:{everyday:false},users:{owner:"Owner"},groups:{},functions:["on","off"]};
+          if (msg.type.endsWith("/personal")&&msg.op==="preview")return {policy:msg.changes,token:"proposed",readable:1,items:[["light.demo_1",0,2,["controls","readable"]]]};
+          if (msg.type.endsWith("/personal")&&msg.op==="analysis"){
+            if(window.failSave)throw {code:"denied"};
+            window.analysis=msg.changes;
+            return {saved:true};
+          }
+          if (msg.type.endsWith("/personal")&&msg.op?.startsWith("maintenance_")){
+            if(msg.op==="maintenance_save")window.maint=msg.changes;
+            return {saved:true};
+          }
+          if (msg.type.endsWith("/personal")) return {admin:true,maintenance:{
+            revision:"once",options:window.maint||{clock:"00:00"},timezone:"Europe/Berlin",
+            configured:true,owner:true,start_path:false,phase:"idle",last:{}
+          },version:"demo",name:"Owner",habit_settings:window.analysis||{},facts:[],jobs:[],settings:{memory_read:true,memory_write:true},policy:{everyday:false},users:{owner:"Owner"},groups:{},functions:["on","off"]};
           if (msg.type.endsWith("/list"))
             return {
               items: rows,
@@ -91,9 +108,9 @@ async function main() {
               profiles: {owner:"Owner",second:"Private"},
               model_config: {local_model:"TestModel",warm_timeout:30,cold_timeout:45,cold:true},
               style,
-              stats: { indexed: 1000, granted: 0, stored_bytes: 0, model_calls: 0 },
+              stats: { indexed: size, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.2.0",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.2.1",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
           if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
@@ -117,12 +134,40 @@ async function main() {
           throw Error("Unexpected command");
         },
       };
-    });
+    },size);
     const panel = page.locator("friday-local-rights");
     await panel.getByRole("heading", {name:"Übersicht"}).waitFor();
-    await panel.getByRole("button",{name:"Geräte & Funktionen",exact:true}).click();
-    await panel.getByRole("heading", { name: "Entitätsfreigaben" }).waitFor();
-    await panel.getByText("TestModel · Normal 30 s · Kaltstart 45 s", {exact:false}).waitFor();
+    assert.equal(await panel.locator(".tabs button").count(),6);
+    await panel.getByRole("button",{name:"KI & Sprache",exact:true}).click();
+    await panel.getByText("TestModel", {exact:false}).waitFor();
+    await panel.locator("summary").first().click();
+    await panel.getByText("Normal 30 s · Kaltstart 45 s",{exact:false}).waitFor();
+    const auto=panel.getByLabel("Automatische KI-Wartung");
+    const reload=panel.getByRole("button",{name:"Modell neu laden",exact:true});
+    const saveMaintenance=panel.getByRole("button",{name:"Wartung speichern"});
+    assert.equal(await auto.isChecked(),false);
+    assert.ok(await reload.isDisabled());
+    await auto.check();
+    assert.ok(await saveMaintenance.isDisabled());
+    await panel.getByLabel("Ich bestätige, dass dieser lokale").check();
+    assert.ok(await saveMaintenance.isDisabled());
+    await panel.getByLabel("Nur FRIDAY verwendet diesen Server.").check();
+    assert.equal(await panel.locator("input[type=time]").inputValue(),"00:00");
+    assert.ok(await panel.getByLabel("Server nach Inaktivität vollständig beenden").isDisabled());
+    await capture("modellsicherheit");
+    await saveMaintenance.click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Bestätigen"}).click();
+    await reload.click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Abbrechen"}).click();
+    assert.equal(await page.evaluate(()=>messages.filter(m=>m.op==="maintenance_reload").length),0);
+    await reload.click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Bestätigen"}).click();
+    assert.deepEqual(await page.evaluate(()=>messages.find(m=>m.op==="maintenance_reload").changes),{confirm:true});
+    assert.deepEqual(await page.evaluate(()=>window.maint),{force:false,exclusive:true,clock:"00:00",stop:false,restart:false,confirm:true,automatic:true});
+
+    await panel.getByRole("button",{name:"Geräte & Zugriff",exact:true}).click();
+    await panel.getByRole("heading", { name: "Geräte und Freigaben" }).waitFor();
+
     await panel.getByLabel("Wirksame Rechte für").selectOption("second");
     await page.waitForFunction(()=>messages.some(m=>m.type.endsWith("/list") && m.profile==="second"));
     assert.equal(await panel.getByLabel("Wirksame Rechte für").inputValue(),"second");
@@ -135,15 +180,17 @@ async function main() {
     assert.equal(await panel.locator("tbody tr").count(), 40);
     assert.ok(await panel.getByRole("button", { name: "Vorschau", exact: true }).isDisabled());
     await panel.getByRole("button", { name: "Weiter", exact: true }).click();
-    assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / 25");
+    assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / "+Math.ceil(size/40));
+    await panel.getByText("Weitere Filter und Sortierung",{exact:true}).click();
     await panel.getByLabel("Bereich", { exact: true }).selectOption("Flur");
     await panel.getByLabel("Domain", { exact: true }).selectOption("sensor");
     assert.equal(await panel.locator("article > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 0 ausgewählt");
     await panel.getByRole("button", { name: "Alle Treffer auswählen" }).click();
     assert.equal(await panel.locator("article > p").filter({hasText:"Treffer"}).textContent(), "100 Treffer · 100 ausgewählt");
     assert.ok(
-      await panel.getByLabel("Aktion für die Auswahl").locator('option[value="control"]').isDisabled(),
+      await panel.getByLabel("Aktion für die Auswahl").locator('option[value="control"]').evaluate(el=>el.disabled),
     );
+    await panel.getByText("Sammelfreigaben und Entzug",{exact:true}).click();
     await panel.getByRole("button", { name: "Alle angezeigten lesen erlauben" }).click();
     let dialog = panel.getByRole("dialog");
     assert.match(await dialog.innerText(), /99 Änderungen \/ 1 ausgeschlossen/);
@@ -157,11 +204,19 @@ async function main() {
     await panel.getByLabel("Aktion für die Auswahl").selectOption("control");
     assert.ok(!(await panel.getByLabel("Frischefrist (Minuten)").isVisible()));
     await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    await panel.getByRole("dialog").getByRole("button",{name:"Bestätigen"}).waitFor();
+    assert.equal(await panel.getByRole("dialog").getByRole("checkbox").count(),0);
+    await panel.getByRole("dialog").getByRole("button",{name:"Abbrechen"}).click();
+    await panel.getByLabel("light.demo_1",{exact:true}).uncheck();
+    await panel.getByLabel("Domain", { exact: true }).selectOption("switch");
+    await panel.getByLabel("switch.demo_11",{exact:true}).check();
+    await panel.getByLabel("Aktion für die Auswahl").selectOption("control");
+    await panel.getByRole("button",{name:"Vorschau",exact:true}).click();
     assert.ok(!(await panel.getByRole("dialog").isVisible()));
-    await panel.getByLabel("Nutzungszweck").selectOption("lighting");
+    await panel.getByLabel("Gerätefunktion").selectOption("lighting");
     await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
     dialog = panel.getByRole("dialog");
-    assert.match(await dialog.innerText(), /Nutzungszweck · Beleuchtung/);
+    assert.match(await dialog.innerText(), /Gerätefunktion · Beleuchtung/);
     assert.ok(await dialog.getByRole("button", { name: "Bestätigen" }).isDisabled());
     await dialog.getByRole("checkbox").check();
     await dialog.getByRole("button", { name: "Bestätigen" }).click();
@@ -181,7 +236,7 @@ async function main() {
       await page.evaluate(() => messages.filter((x) => x.type.endsWith("/style_preview")).length),
       0,
     );
-    await panel.getByRole("button",{name:"Persönlichkeit & Gedächtnis",exact:true}).click();
+    await panel.getByRole("button",{name:"Persönlichkeit & Lernen",exact:true}).click();
     await panel.getByText("Lokale Stilvorschau", { exact: true }).click();
     await panel.getByText("Fixture 35", { exact: true }).last().waitFor();
     await panel.getByLabel("Humor", { exact: true }).fill("75");
@@ -196,11 +251,11 @@ async function main() {
       const node = document.querySelector("friday-local-rights");
       node.hass = { ...node.ha, language: "en" };
     });
-    await panel.getByRole("button",{name:"Devices & features",exact:true}).click();
-    await panel.getByRole("heading", { name: "Entity permissions" }).waitFor();
+    await panel.locator(".tabs").getByRole("button",{name:"Devices & access",exact:true}).click();
+    await panel.getByRole("heading", { name: "Devices and permissions" }).waitFor();
     if(process.env.FRIDAY_UI_CAPTURE_DIR){
       await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
-      await panel.getByRole("heading",{name:"Entitätsfreigaben"}).waitFor();
+      await panel.getByRole("heading",{name:"Geräte und Freigaben"}).waitFor();
       await panel.locator("table").first().evaluate(el=>{el.scrollIntoView({block:"start"});window.scrollBy(0,-100);});
       await capture("rechte-mobil");
       await page.evaluate(()=>window.scrollTo(0,0));
@@ -211,8 +266,9 @@ async function main() {
       await panel.getByRole("dialog").getByText("Farbmodi", {exact:false}).waitFor();
       await capture("faehigkeiten-mobil");await page.keyboard.press("Escape");
       await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"en"};});
-      await panel.getByRole("heading",{name:"Entity permissions"}).waitFor();
+      await panel.getByRole("heading",{name:"Devices and permissions"}).waitFor();
     }
+    await panel.getByText("More filters and sorting",{exact:true}).click();
     await panel.getByLabel("Assignment", {exact:true}).selectOption("conflict");
     await panel.getByLabel("Area", {exact:true}).selectOption("");
     await panel.getByLabel("Domain", {exact:true}).selectOption("");
@@ -221,9 +277,9 @@ async function main() {
     await panel.getByRole("button",{name:"Fixture 100",exact:true}).click();
     await panel.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
     assert.ok(await panel.locator(".scroll").evaluate(el=>el.scrollWidth>el.clientWidth));
-    await panel.getByRole("button",{name:"Diagnostics & advanced",exact:true}).click();
+    await panel.getByRole("button",{name:"System & diagnostics",exact:true}).click();
     await panel.locator("details summary").first().click();
-    await panel.getByRole("button",{name:"Enable trace"}).click();
+    await panel.getByRole("button",{name:"Start one-hour test recording"}).click();
     await panel.getByText(/1 sources.+Answered locally/).waitFor();
     const download = page.waitForEvent("download");
     await panel.getByRole("button",{name:"Download diagnostic JSON"}).click();
@@ -235,15 +291,45 @@ async function main() {
       document.body.style.setProperty("--primary-background-color", "#121418");
       document.body.style.setProperty("--secondary-text-color", "#bac6cf");
     });
-    await panel.locator(".tabs").getByRole("button",{name:"Personality & memory"}).click();
+    await panel.locator(".tabs").getByRole("button",{name:"Personality & learning"}).click();
     await panel.getByText(/^Existing source corrections/).click();
     await panel.getByRole("button",{name:"Fixture 18 · Archive room"}).click();
     await panel.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
-    const security = panel.locator(".tabs").getByRole("button", { name: "Access & safety" });
+    await panel.locator(".tabs").getByRole("button",{name:"Devices & access"}).click();
+    await panel.getByLabel("Review status",{exact:true}).selectOption("true");
+    assert.equal(await panel.locator("tbody tr").count(),1);
+    await panel.getByLabel("Function",{exact:true}).selectOption("lighting");
+    assert.equal(await panel.locator("tbody tr").count(),0);
+    await panel.getByLabel("Function",{exact:true}).selectOption("");
+    const security = panel.locator(".subnav").getByRole("button", { name: "Automatic device access" });
     await security.focus();
     await security.press("Enter");
-    await panel.getByRole("heading", { name: "Access & safety" }).waitFor();
+    await panel.getByRole("heading", { name: "Automatic device access" }).waitFor();
     assert.equal(await panel.locator("article h1").evaluate(el=>el.getRootNode().activeElement===el),true);
+    await capture("access-mobile");
+    await panel.getByRole("checkbox",{name:"Automatic device access"}).check();
+    await panel.getByRole("checkbox",{name:"Include existing devices"}).check();
+    await panel.getByRole("button",{name:"Review changes"}).click();
+    await panel.getByLabel("Filter preview").selectOption("controls");
+    assert.equal(await panel.locator("dialog li").count(),1);
+    await panel.getByRole("button",{name:"Cancel",exact:true}).click();
+    await panel.locator(".tabs").getByRole("button",{name:"Personality & learning"}).click();
+    await panel.getByRole("dialog").getByText(/Discard unsaved/).waitFor();
+    await panel.getByRole("button",{name:"Confirm",exact:true}).click();
+    await panel.getByRole("button",{name:"Routines",exact:true}).click();
+    await capture("analysis-mobile");
+    assert.equal(await panel.getByRole("checkbox").count(),4);
+    await panel.getByRole("checkbox",{name:"Allow for all eligible accounts · Devices"}).check();
+    await panel.getByRole("checkbox",{name:"Enable for my account · Devices"}).check();
+    await page.evaluate(()=>window.failSave=true);
+    for(const failed of [true,false]){
+      await panel.getByRole("button",{name:"Review analysis permissions"}).click();
+      await panel.getByRole("button",{name:"Confirm",exact:true}).click();
+      await panel.getByText(failed?/Invalid input/:/^Saved\.$/).waitFor();
+      assert.equal(await panel.getByRole("checkbox",{name:"Enable for my account · Devices"}).isChecked(),true);
+      await page.evaluate(()=>window.failSave=false);
+    }
+    assert.deepEqual(await page.evaluate(()=>window.analysis),{policy:["devices"],personal:["devices"],excluded:[],keep_legacy:false});
     await page.evaluate(async () => {
       const node = document.querySelector("friday-local-rights");
       node.hass = {...node.ha, callWS: async m=>{
@@ -252,8 +338,8 @@ async function main() {
       }};
       await node.refresh();
     });
-    assert.equal(await panel.locator(".tabs button").count(),5);
-    await panel.getByRole("button",{name:"People & devices",exact:true}).click();
+    assert.equal(await panel.locator(".tabs button").count(),4);
+    await panel.locator(".tabs").getByRole("button",{name:"Devices & access",exact:true}).click();
     await panel.getByRole("heading",{name:"Companion Alpha"}).waitFor();
     if(process.env.FRIDAY_UI_CAPTURE_DIR){
       await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
@@ -262,19 +348,20 @@ async function main() {
       await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"en"};});
       await panel.getByRole("heading",{name:"People & devices"}).waitFor();
     }
+    await panel.getByRole("button", {name:"Personality & learning",exact:true}).click();
     await panel.getByRole("button",{name:"Routines",exact:true}).click();
-    await panel.getByRole("checkbox",{name:"Allow analysis for my account on request"}).waitFor();
-    await panel.getByRole("button", {name:"Personality & memory",exact:true}).click();
+    assert.ok(await panel.getByRole("checkbox",{name:"Enable for my account · Arrival"}).isDisabled());
+    await panel.getByRole("button", {name:"Personality & learning",exact:true}).click();
     await panel.getByText("My own note",{exact:true}).waitFor();
-    await panel.getByRole("button", {name:"Timers & scheduled actions",exact:true}).click();
+    await panel.getByRole("button", {name:"Timers & tasks",exact:true}).click();
     await panel.getByText("Meal",{exact:true}).waitFor();
-    assert.equal(await panel.getByRole("button", {name:"Access & safety",exact:true}).count(),0);
+    assert.equal(await panel.getByRole("button", {name:"Automatic device access",exact:true}).count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
     assert.deepEqual(pageErrors, []);
     console.log(
       "Passed: Chromium " +
         browser.version() +
-        "; 1,000 entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout.",
+        "; "+size+" entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout.",
     );
   } finally {
     await browser.close();

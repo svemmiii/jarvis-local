@@ -1,4 +1,15 @@
-# Update auf FRIDAY Local v0.2.0
+# Update auf FRIDAY Local v0.2.1
+
+## Von v0.2.0 oder v0.1.4 auf v0.2.1
+
+1. Plane die Aktualisierung für eine Zeit ohne fällige Aufträge. Sichere die vorhandene Installation mit Konfiguration, Registry, privatem Speicher und Recorder. Bewahre auch die bisherige Integrationsversion auf. Notiere vor dem Wechsel je ein freigegebenes und ein gesperrtes Ziel sowie offene Timer.
+2. Ersetze bei angehaltenem Home Assistant den Ordner `custom_components/friday_local` vollständig durch den gleichnamigen Ordner aus der ZIP. Starte HA wieder. Behalte den vorhandenen Eintrag. Für diese beiden Quellversionen ist kein Umbenennungsskript erforderlich.
+3. Vergleiche unter **FRIDAY Local → Übersicht** die Rechte und unter **Timer & Aufgaben** die offenen Aufträge. Eine noch ausstehende Bestandsübernahme wird über **Geräte & Zugriff → Automatische Gerätefreigabe** mit Vorschau bestätigt. Prüfe danach deine bisherigen Sperren.
+4. Eine frühere Einwilligung nur für Leuchten bleibt eng begrenzt. Zusätzliche Auswertungen brauchen eine bewusste Auswahl unter **Persönlichkeit & Lernen → Gewohnheiten**. Kontrolliere die eigenen Telefone und Tablets unter **Geräte & Zugriff → Personen & Geräte**. Weitere Schritte stehen in der [Bedienung](BEDIENUNG-v0.2.1.md).
+5. Die bisherigen Zeitgrenzen, Schlüssel und Skriptbindungen bleiben gespeichert. Die neue Wartung beginnt deaktiviert. Auch ein bestehendes Stoppskript darf erst nach gesonderter Zustimmung wieder automatisch laufen. Die lokale Datei `.storage/friday_local.maintenance.<Eintrags-ID>` hält die Wartungsfreigabe und den letzten Stand getrennt von persönlichen Daten. Das Zugangstoken wird dort nicht erneut gespeichert.
+6. Bei einem Rückweg die zwischenzeitlichen Änderungen und Aufträge prüfen, HA anhalten und den konsistenten alten Stand einschließlich Integration und Daten aus demselben Backup wiederherstellen. Prüfe vor dem Weiterbetrieb Berechtigungen, Fälligkeiten und mögliche zwischenzeitliche Zustellungen. Ein Backup kann auch neuere Änderungen außerhalb von FRIDAY zurücksetzen.
+
+Die folgenden Abschnitte dokumentieren ältere Versionswechsel mit den damals gültigen Menübezeichnungen.
 
 ## Von v0.1.4 auf v0.2.0
 

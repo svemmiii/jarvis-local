@@ -1,12 +1,12 @@
 """Real local HTTP responses and service dispatch during a simulated tablet cold start."""
 
 import asyncio
-from time import monotonic
+from time import monotonic, time
 
 import pytest
 from aiohttp import web
 from test_history import payload
-from test_household import create, say
+from test_household import create, grant, say
 from test_v012 import serve
 
 from custom_components.friday_local.bindings import pin
@@ -32,6 +32,22 @@ async def test_unloaded_warm_generation_beyond_twelve_and_idle_stop(loopback_ins
         wake_script=pin(rt, start, "script"),
         wake_base=url,
     )
+    # 0.2.1 requires explicit consent and a verified restart path even for an
+    # existing HA stop script. Keep the original concurrency and dispatch assertions.
+    from custom_components.friday_local.maintenance import DEFAULT
+
+    rt.settings.update(presence_enabled=True)
+    tracker = create(hass, "device_tracker", "vacant", "GPS 1", value="unknown")
+    await rt.catalog.rebuild()
+    await grant(rt, owner.id, [tracker])
+    await grant(rt, owner.id, [tracker], "role", role="gps")
+    rt.presence.bind()
+    hass.states.async_set(tracker, "not_home", {"gps_timestamp": time()})
+    rt.presence.update()
+    assert rt.presence.state == "away" and rt.presence.reason == "gps"
+    await rt.maintenance.configure(
+        owner, dict(DEFAULT, confirm=True, exclusive=True, automatic=True, restart=True, stop=True)
+    )
     paths, stop_calls = [], []
     generation = asyncio.Event()
     release_stop = asyncio.Event()
@@ -44,6 +60,7 @@ async def test_unloaded_warm_generation_beyond_twelve_and_idle_stop(loopback_ins
             {
                 "status": "idle" if unloaded else "ok",
                 "is_idle_unloaded": unloaded,
+                "model": "fixture",
                 "metrics": {"is_inferring": False},
             }
         )
@@ -238,6 +255,12 @@ async def test_idle_shutdown_skips_external_generation_or_unknown_health(loopbac
         stop_base=url,
         wake_script=pin(rt, start, "script"),
     )
+    rt.settings.update(wake_base=url)
+    from custom_components.friday_local.maintenance import DEFAULT
+
+    await rt.maintenance.configure(
+        owner, dict(DEFAULT, confirm=True, exclusive=True, automatic=True, restart=True, stop=True)
+    )
     called = []
     statuses = iter(
         [
@@ -248,7 +271,7 @@ async def test_idle_shutdown_skips_external_generation_or_unknown_health(loopbac
     )
 
     async def health(req):
-        return web.json_response(next(statuses))
+        return web.json_response(dict(next(statuses), model="fixture"))
 
     async def halt(call):
         called.append(call.service)
@@ -258,8 +281,9 @@ async def test_idle_shutdown_skips_external_generation_or_unknown_health(loopbac
     runner = await serve(unused_tcp_port, app)
     hass.services.async_register("script", stop.split(".")[1], halt)
     try:
-        for _ in range(3):
+        for reason in ("busy", "unknown", "unknown"):
             await rt.stop_server()
+            assert rt.maintenance.last["reason"] == reason
         assert not called and rt.provider.calls == 0
     finally:
         await runner.cleanup()

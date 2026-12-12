@@ -23,7 +23,7 @@ def confirmed(state, action, pct):
     return isinstance(brightness, (int, float)) and abs(brightness - round(255 * pct / 100)) <= 2
 
 
-async def switch(rt, actor, items, action, pct, *, guard=None):
+async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
     ids = {item.entity_id for item in items}
     if not ids or len(ids) != len(items) or len(ids) > MAX_GROUP:
         raise Rejected("too_many")
@@ -102,7 +102,7 @@ async def switch(rt, actor, items, action, pct, *, guard=None):
                     if loop.time() >= deadline:
                         raise TimeoutError
                     ready(item)
-                    if confirmed(rt.hass.states.get(item.entity_id), action, pct):
+                    if not repeat and confirmed(rt.hass.states.get(item.entity_id), action, pct):
                         already.add(item.entity_id)
                         continue
                     data = {"entity_id": item.entity_id}
@@ -135,7 +135,7 @@ async def switch(rt, actor, items, action, pct, *, guard=None):
         ok = matches() - errors
         trace_data.record(
             sent=len(sent),
-            confirmed=len(ok),
+            confirmed=len(ok & sent),
             unconfirmed=len(sent - errors - ok),
             failed=len(errors) + len(ids - sent - already),
             already=len(already),

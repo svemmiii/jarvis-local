@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from hashlib import sha256
+from time import monotonic
 from typing import TYPE_CHECKING
 from uuid import uuid4
 
@@ -65,6 +66,7 @@ class Mark:
     chain: str
     prefix: str = ""
     unresolved: bool = False
+    creative: bool = False
 
 
 @dataclass(slots=True)
@@ -97,12 +99,13 @@ class Turn:
         )
         return sha256(value.encode()).digest()
 
-    def previous(self, scope):
+    def previous(self, scope, *, across_topics=False):
         """Read at most six complete adjacent pairs, all stamped by our authenticated route."""
         content = self.log.content
         if self.user is None or self.position >= len(content) or content[self.position] is not self.user:
             return [], ""
         pairs = []
+        size = 0
         chain = ""
         for pos in range(self.position - 1, max(-1, self.position - 13), -2):
             if pos < 1:
@@ -115,7 +118,10 @@ class Turn:
                 or a.agent_id != self.agent_id
                 or not isinstance(mark, Mark)
                 or mark.scope != scope
+                or across_topics
+                and mark.creative
                 or chain
+                and not across_topics
                 and mark.chain != chain
                 or getattr(q, "attachments", None)
                 or getattr(a, "tool_calls", None)
@@ -123,6 +129,9 @@ class Turn:
                 or not isinstance(a.content, str)
                 or mark.pair != digest(q, a.content)
             ):
+                break
+            size += len(q.content.encode()) + len(a.content.encode())
+            if size > 12288:
                 break
             chain = mark.chain
             pairs.append((q.content, a.content.removeprefix(mark.prefix)))
@@ -218,35 +227,121 @@ def shared_answer(answer):
     return bool(tokens)
 
 
-def reported_difference(raw, pairs, msg):
-    """Compare two explicit, named elevations in signed, same-owner public answers."""
-    if msg.lang != "de" or not re.fullmatch(
-        r"(?:um )?wie ?viel (?:niedriger|hoeher|kleiner|groesser) ist (?:der|die|er|sie|dieser|diese)",
-        words(raw),
+COMPARE = re.compile(
+    r"\b(?:unterschied|differenz|unterscheiden|difference|lower|higher|smaller|bigger|taller|shorter|longer|heavier|niedriger|hoeher|kleiner|groesser|laenger|kuerzer|schwerer)\b"
+)
+MEASURE = re.compile(
+    r"(?<![\w.,+−-])(\d[\d.,]{0,15})\s*(kilometers?|kilometres?|kilometer[n]?|metres?|meters?|metern|kilogramm|kilograms?|kilowatt|watt|km|cm|mm|kg|kw|m|g|w|°c|°f|ppm|sekunden|seconds|jahre|years|%)(?!\w)",
+    re.I,
+)
+LABEL = re.compile(
+    r"^(?:(?:Die|Der|Das|The) )?([A-ZÄÖÜ][\w-]*(?: [A-ZÄÖÜ][\w-]*){0,3}) (?:ist|misst|erreicht|hat|wiegt|is|weighs|measures|has) "
+)
+DIMENSIONS = re.compile(r"\b(?:hoehe|laenge|gewicht|groesse|height|weight|length|size)\b")
+
+
+def comparison_request(text):
+    return bool(
+        COMPARE.search(text)
+        and re.search(
+            r"\b(?:wieviel|wie viel|um wie|wie gross|was ist|unterschied|differenz|wie unterscheiden|how much|how many|difference|by how much)\b",
+            text,
+        )
+    )
+
+
+def measured(answer, lang):
+    from decimal import Decimal
+
+    label = LABEL.match(answer)
+    matches = MEASURE.findall(answer)
+    if (
+        not label
+        or len(matches) != 1
+        or re.search(
+            r"\b(?:rund|ungefaehr|circa|etwa|zwischen|nicht|oder|ca|fast|about|approximately|roughly|between|not|or|around|estimated)\b",
+            words(answer),
+        )
     ):
+        return None
+    value, unit = matches[0]
+    group, point = (".", ",") if lang == "de" else (",", ".")
+    if not re.fullmatch(
+        r"(?:\d{1,3}(?:" + re.escape(group) + r"\d{3})+|\d{1,10})(?:" + re.escape(point) + r"\d{1,2})?",
+        value,
+    ):
+        return None
+    value = Decimal(value.replace(group, "").replace(point, "."))
+    unit = unit.lower()
+    for prefix, key in (
+        ("kilomet", "km"),
+        ("met", "m"),
+        ("kilogram", "kg"),
+        ("kilowatt", "kW"),
+        ("watt", "W"),
+        ("sekund", "s"),
+        ("second", "s"),
+        ("jahre", "Jahre"),
+        ("years", "years"),
+    ):
+        if unit.startswith(prefix):
+            unit = key
+            break
+    unit = {"kw": "kW", "w": "W", "°c": "°C", "°f": "°F"}.get(unit, unit)
+    return label[1], value, unit
+
+
+def reported_difference(raw, pairs, msg):
+    """Subtraction operates only on explicit, unambiguous reported measurements."""
+    text = words(raw)
+    if not comparison_request(text):
         return None
     facts = []
     for _, answer in pairs:
-        matches = re.findall(
-            r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d{1,6})(?:,(\d{1,2}))?\s*(?:m|meter)\b", answer, re.I
-        )
-        if not matches:
+        if MEASURE.search(answer):
+            if not (fact := measured(answer, msg.lang)):
+                return None
+            facts.append(fact)
+    if len(facts) != 2 or words(facts[0][0]) == words(facts[1][0]) or facts[0][2] != facts[1][2]:
+        return None
+    unit = facts[0][2]
+    if (
+        DIMENSIONS.search(text)
+        and re.search(r"hoehe|laenge|height|length", text)
+        and unit not in {"m", "km", "cm", "mm"}
+    ):
+        return None
+    return msg.say(
+        "reported_values",
+        left=facts[0][0],
+        right=facts[1][0],
+        value=msg.number(abs(facts[0][1] - facts[1][1])),
+        unit=unit,
+    )
+
+
+def approximate_difference(pairs, lang):
+    """Two related rounded quantities can support an approximate answer, never an exact claim."""
+    facts = []
+    for question, answer in pairs:
+        if not MEASURE.search(answer):
             continue
-        label = re.match(
-            r"^(?:(?:Die|Der|Das) )?([A-ZÄÖÜ][\w-]*(?: [A-ZÄÖÜ][\w-]*){0,3}) (?:ist|misst|erreicht) ",
-            answer,
-        )
-        if (
-            not label
-            or len(matches) != 1
-            or re.search(r"rund|ungefaehr|circa|etwa|zwischen|nicht|oder| ca ", words(answer))
+        if not re.search(
+            r"\b(?:rund|ungefaehr|ca|etwa|about|approximately|roughly|around)\b", words(answer)
         ):
             return None
-        a, b = matches[0]
-        facts.append((label[1], int(a.replace(".", "")) * 100 + int(b.ljust(2, "0"))))
-    if len(facts) != 2 or facts[0][0] == facts[1][0]:
+        stripped = re.sub(
+            r"\b(?:rund|ungefähr|ca\.?|etwa|about|approximately|roughly|around)\s+", "", answer, flags=re.I
+        )
+        # A standalone figure can use its own directly preceding question as the label.
+        if MEASURE.fullmatch(stripped.strip(" .")) and re.search(r"\b(?:wie|how)\b", words(question)):
+            stripped = "Quantity is " + stripped
+        if not (fact := measured(stripped, lang)):
+            return None
+        facts.append((question, fact[1], fact[2]))
+    if len(facts) != 2 or facts[0][0] == facts[1][0] or facts[0][2] != facts[1][2]:
         return None
-    return msg.say("reported_difference", value=msg.number(abs(facts[0][1] - facts[1][1]) / 100))
+    return abs(facts[0][1] - facts[1][1]), facts[0][2]
 
 
 async def local_general_answer(
@@ -261,6 +356,7 @@ async def local_general_answer(
     creative=False,
     detailed=False,
     continuation=False,
+    clarification=False,
 ):
     """Authenticate the actor, eligible subject and exact native HA conversation pair."""
     turn = CURRENT.get()
@@ -274,7 +370,26 @@ async def local_general_answer(
     if PERSONAL.search(raw):
         scope = None
     pairs, chain = turn.previous(scope) if turn and scope and previous_general else ([], "")
-    follow = not creative and (general_followup(raw) or actor.shared and shared_followup(raw))
+    compare = not creative and not actor.shared and comparison_request(words(raw))
+    follow = not creative and (
+        general_followup(raw)
+        or actor.shared
+        and shared_followup(raw)
+        or clarification
+        or compare
+        and bool(pairs)
+    )
+    approximate = None
+    if compare and turn and scope and previous_general:
+        facts, _ = turn.previous(scope, across_topics=True)
+        if facts and (computed := reported_difference(raw, facts, msg)):
+            sess.kind = "general"
+            turn.mark = Mark(scope, digest(turn.user, computed), chain or uuid4().hex)
+            trace_data.record(context="reported_values", calculation="difference")
+            return computed, False
+        approximate = approximate_difference(facts, msg.lang)
+        if approximate:
+            pairs = facts
     if follow and not pairs and peer_pair and actor.owner and scope:
         pairs = [peer_pair]
     if follow and not pairs:
@@ -301,28 +416,18 @@ async def local_general_answer(
         and getattr(getattr(turn.log.content[turn.position - 1], "native", None), "unresolved", False)
     )
     trace_data.record(context="conversation" if pairs else "new", open_question=unresolved)
-    if follow and pairs and not actor.shared and (computed := reported_difference(raw, pairs, msg)):
+    if compare and not approximate and pairs and (any(MEASURE.search(a) for _, a in pairs) or unresolved):
         sess.kind = "general"
-        if turn:
-            turn.mark = Mark(scope, digest(turn.user, computed), chain or uuid4().hex)
-        trace_data.record(context="reported_values", calculation="difference")
-        return computed, False
-    if (
-        follow
-        and pairs
-        and not actor.shared
-        and re.fullmatch(
-            r"(?:um )?wie ?viel (?:niedriger|hoeher) ist (?:der|die|er|sie|dieser|diese)", words(raw)
+        answer = msg.say(
+            "missing_elevation"
+            if re.search(r"hoeher|niedriger|hoehe|height", words(raw))
+            else "missing_values"
         )
-        and any(re.search(r"\b(?:berge?|mountain|gipfel)\b", words(q + " " + a)) for q, a in pairs)
-        and sum(bool(re.search(r"\d[\d.,]*\s*(?:meter|m)\b", a, re.I)) for _, a in pairs) < 2
-    ):
-        sess.kind = "general"
-        answer = msg.say("missing_elevation")
         if turn and scope:
             turn.mark = Mark(scope, digest(turn.user, answer), chain, unresolved=True)
-        trace_data.record(context="conversation", calculation="missing_height")
-        return answer, False
+            sess.pending = {"type": "model_question", "expires": monotonic() + 120, "compare": True}
+        trace_data.record(context="conversation", calculation="missing_values")
+        return answer, True
     settings = {**getattr(msg, "settings", rt.settings), "honorific": ""}
     if re.search(
         r"\b(?:alter|alt|geburtstag|heute|derzeit|heutzutage|age|old|today|currently)\b", words(raw)
@@ -342,12 +447,34 @@ async def local_general_answer(
     if not complexity and (creative or settings.get("length", 40) >= 70):
         complexity = 192 if actor.shared else 256
     answer, ask = await rt.provider.answer(settings, raw, msg.lang, history=pairs, complexity=complexity)
+    if approximate and not ask:
+        measurements = MEASURE.findall(answer)
+        result = (
+            measured("Difference is " + " ".join(measurements[0]), msg.lang)
+            if len(measurements) == 1
+            else None
+        )
+        if (
+            not result
+            or result[1:] != approximate
+            or not re.search(
+                r"\b(?:rund|ungefaehr|ca|etwa|about|approximately|roughly|around)\b", words(answer)
+            )
+        ):
+            answer = msg.say(
+                "approximate_difference", value=msg.number(approximate[0]), unit=approximate[1]
+            )
+        trace_data.record(calculation="approximate_difference")
     if creative and any(words(answer) == words(prior) for _, prior in pairs):
         raise Rejected("repeated_creative")
     trace_data.record(model_result="clarify" if ask else "answer")
     sess.kind = "general"
     if turn and scope and not PERSONAL.search(answer) and (not actor.shared or shared_answer(answer)):
-        turn.mark = Mark(scope, digest(turn.user, answer), chain or uuid4().hex, unresolved=ask)
+        turn.mark = Mark(
+            scope, digest(turn.user, answer), chain or uuid4().hex, unresolved=ask, creative=creative
+        )
+        if ask and not creative and not actor.shared:
+            sess.pending = {"type": "model_question", "expires": monotonic() + 120, "compare": compare}
         if (
             not ask
             and actor.owner

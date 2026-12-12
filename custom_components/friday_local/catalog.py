@@ -114,6 +114,9 @@ class Catalog:
         self._rebuild_lock = asyncio.Lock()
         self._unsubs = []
         self.after = None
+        self._dirty = set()
+        self._full = False
+        self.delta = None
 
     @property
     def selection_version(self):
@@ -141,6 +144,11 @@ class Catalog:
             or entity_id
         )
         aliases = tuple(a for a in er.async_get_entity_aliases(self.hass, entry) if a)
+        # HA may prepend the parent device or integration. Keep the current
+        # entity name, never a replaced factory name, as a second exact key.
+        short = entry.name or entry.original_name
+        if short and name.endswith(" " + short) and short not in aliases:
+            aliases = (*aliases, short)
         label_ids = (
             set(entry.labels) | (device.labels if device else set()) | (area.labels if area else set())
         )
@@ -193,6 +201,47 @@ class Catalog:
     @callback
     def changed(self, _event=None):
         self._epoch += 1
+        if _event is None or self.over_limit:
+            self._full = True
+        elif not self._full:
+            self._affected(_event)
+            if len(self._dirty) > 256:
+                self._dirty.clear()
+                self._full = True
+        self._schedule()
+
+    def _affected(self, event):
+        data = event.data
+        if event.event_type == er.EVENT_ENTITY_REGISTRY_UPDATED:
+            self._dirty.add(data["entity_id"])
+            if old := data.get("old_entity_id"):
+                self._dirty.add(old)
+            return
+        entities = er.async_get(self.hass)
+        devices = dr.async_get(self.hass)
+        areas = ar.async_get(self.hass)
+        area_ids = set()
+        device_ids = set()
+        if event.event_type == dr.EVENT_DEVICE_REGISTRY_UPDATED:
+            device_ids.add(data["device_id"])
+            if children := getattr(dr, "async_entries_for_parent_device", None):
+                device_ids.update(d.id for d in children(devices, data["device_id"]))
+        elif event.event_type == ar.EVENT_AREA_REGISTRY_UPDATED:
+            area_ids.add(data["area_id"])
+        elif event.event_type == fr.EVENT_FLOOR_REGISTRY_UPDATED:
+            area_ids.update(a.id for a in ar.async_entries_for_floor(areas, data["floor_id"]))
+        elif event.event_type == lr.EVENT_LABEL_REGISTRY_UPDATED:
+            key = data["label_id"]
+            self._dirty.update(e.entity_id for e in er.async_entries_for_label(entities, key))
+            area_ids.update(a.id for a in ar.async_entries_for_label(areas, key))
+            device_ids.update(d.id for d in dr.async_entries_for_label(devices, key))
+        for key in area_ids:
+            self._dirty.update(e.entity_id for e in er.async_entries_for_area(entities, key))
+            device_ids.update(d.id for d in dr.async_entries_for_area(devices, key))
+        for key in device_ids:
+            self._dirty.update(e.entity_id for e in er.async_entries_for_device(entities, key, True))
+
+    def _schedule(self):
         if not self.closed and not self._building and self._timer is None:
             self._timer = self.hass.loop.call_later(0.25, self._start)
 
@@ -200,16 +249,58 @@ class Catalog:
     def _start(self):
         self._timer = None
         if not self.closed:
-            self.spawn(self.rebuild(), "index")
+            self.spawn(self.rebuild(incremental=True), "index")
 
-    async def rebuild(self):
+    async def rebuild(self, *, incremental=False):
         async with self._rebuild_lock:
             if self.closed:
                 return
             if self._timer:
                 self._timer.cancel()
                 self._timer = None
+            dirty, self._dirty = self._dirty, set()
+            full, self._full = self._full, False
+            if incremental and not full and not self.over_limit:
+                if not dirty or self._patch(dirty):
+                    return
+            self.delta = None
             await self._refresh()
+
+    def _patch(self, ids):
+        """Publish atomically. Iterators over previous snapshots stay valid."""
+        updated = {}
+        for eid in ids:
+            old = self.items.get(eid)
+            new = self.live(eid)
+            if new != old or new and old and new.exposed != old.exposed:
+                updated[eid] = new
+        if not updated:
+            return True
+        result = self.items.copy()
+        for eid, item in updated.items():
+            if item:
+                result[eid] = item
+            else:
+                result.pop(eid, None)
+        if len(result) > MAX_INDEX:
+            return False
+        for eid, new in updated.items():
+            if old := self.items.get(eid):
+                for label in (old.name, old.entity_id, *old.aliases):
+                    key = words(label)
+                    if bucket := self.exact_names.get(key):
+                        bucket.discard(eid)
+                        if not bucket:
+                            del self.exact_names[key]
+            if new:
+                for label in (new.name, new.entity_id, *new.aliases):
+                    self.exact_names.setdefault(words(label), set()).add(eid)
+        self.items = result
+        self.delta = frozenset(updated)
+        self.revision += 1
+        if self.after:
+            self.after()
+        return True
 
     async def _refresh(self):
         self._building = True
@@ -248,7 +339,7 @@ class Catalog:
         finally:
             self._building = False
             if epoch != self._epoch and not self.closed:
-                self.changed()
+                self._schedule()
 
     async def start(self):
         for event in (

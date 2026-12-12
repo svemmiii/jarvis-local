@@ -1,5 +1,15 @@
 # Änderungen
 
+## v0.2.1 · Privater Testbuild vom 12. Dezember 2026
+
+- Die Oberfläche bündelt die Einstellungen in sechs Bereichen. Vorschau, Filter und Hinweise auf ungeklärte Geräte erleichtern die Bestandsübernahme. Persönliche Konten sehen die für sie verfügbaren Bereiche.
+- Die Gerätefunktion eines Schalters kann getrennt vom Steuerrecht gepflegt werden. Eine Gruppenaktion berücksichtigt die vorhandenen Fähigkeiten und Rechte. Bei unerwartetem Zustand lässt sich ein Ein- oder Aus-Befehl einmal bewusst wiederholen.
+- Companion-Zuordnungen unterscheiden fehlende Registrierungsdaten, widersprüchliche Konten, fehlende Leserechte und nicht verfügbare Sensoren. Persönliche Akkuanfragen bleiben lokal.
+- Eine historische Auswahl behält Zeitraum und Auswertung. Folgefragen nach Zeitstempel, Tagesmittel und anderem Tag prüfen die Quelle erneut. Die neuen Gewohnheitsbereiche für Geräte und eigene Ankunft erfordern eine eigene Freigabe.
+- Dialoge unterscheiden kreative Änderungen, persönliche Erinnerungen, Faktenvergleiche und offene Rückfragen. Die öffentliche Recherche zeigt den Suchbegriff vor der Übertragung und unterscheidet Netzwerk- und Ergebnisfehler.
+- Optionale lokale OlliteRT-Wartung mit manueller Bestätigung, täglicher Planung und begrenzter Fehlerbehandlung. Auch vorhandene Stoppskripte benötigen nach dem Update eine erneute Freigabe und einen getesteten Wiederanlauf.
+- [Bedienung und Migration](docs/BEDIENUNG-v0.2.1.md) und [Laborergebnisse mit offenen Punkten](docs/TESTBERICHT-v0.2.1.md).
+
 ## v0.2.0 · Vorabversion vom 11. Dezember 2026
 
 - Die Rechtevorschau erfasst auch ältere Entitäten. Eine bestätigte Bestandsübernahme kann einer geeigneten Leuchte Steuerrechte geben. Sperren, individuelle Lesebeschränkungen, die Registry-Identität und die HA-Rechte gelten bei jeder Verwendung.

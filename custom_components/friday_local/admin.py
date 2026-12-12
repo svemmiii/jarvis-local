@@ -32,6 +32,7 @@ MODES = (
     "share_read",
     "share_control",
     "role",
+    "classify",
 )
 
 
@@ -131,6 +132,7 @@ def rights_summary(rt, rows):
         "readable_devices": len(
             {r.get("device_id") for r in rows if r.get("device_id") and r["effective"] >= 1}
         ),
+        "unregistered_controls": sum(r["effective"] == 2 and not r.get("device_id") for r in rows),
         "controllable_devices": len(
             {r.get("device_id") for r in rows if r.get("device_id") and r["effective"] == 2}
         ),
@@ -155,7 +157,7 @@ def rights_summary(rt, rows):
     }
 
 
-async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=None):
+async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=None, identities=None):
     if rt.closed or rt.catalog.over_limit and scope != "revoke_all":
         raise Rejected("index_limit")
     rt.plans = {k: v for k, v in rt.plans.items() if v.expires > monotonic() and v.owner != uid}
@@ -172,8 +174,13 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
     elif scope in {"all", "assist"}:
         ids = [i.entity_id for i in items.values() if scope != "assist" or i.exposed]
     ids = list(dict.fromkeys(ids))
+    if identities is not None and (
+        len(identities) != len(ids)
+        or any(key not in items or identities.get(key) != items[key].identity for key in ids)
+    ):
+        raise Rejected("targets_changed")
     changes, snapshot = {}, {}
-    excluded = 0
+    excluded_ids = []
     for pos, key in enumerate(ids):
         if pos and pos % 64 == 0:
             await asyncio.sleep(0)
@@ -185,7 +192,7 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
             and mode != "revoke"
             and (old.block_bulk or item and old.identity != item.identity)
         ):
-            excluded += 1
+            excluded_ids.append(key)
             continue
         if mode == "inherit":
             if scope != "selected" or not item or len(ids) != 1:
@@ -205,14 +212,14 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
             changes[key] = None
             continue
         if not item or item.excluded or (not item.bulk and (scope != "selected" or len(ids) != 1)):
-            excluded += 1
+            excluded_ids.append(key)
             continue
         try:
             new = edited_grant(item, old, mode, role, minutes, purpose)
         except Rejected:
             if len(ids) == 1:
                 raise
-            excluded += 1
+            excluded_ids.append(key)
             continue
         if new != old:
             changes[key] = new
@@ -224,12 +231,16 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
     return {
         "token": key,
         "changed": len(changes),
-        "excluded": excluded,
-        "unchanged": len(ids) - excluded - len(changes),
+        "excluded": len(excluded_ids),
+        "unchanged": len(ids) - len(excluded_ids) - len(changes),
         "total": len(ids),
         "sample": list(changes)[:10],
         "mode": mode,
-        "purposes": sorted({g.purpose for g in changes.values() if g and g.purpose}),
+        "purposes": sorted(
+            {g.purpose or g.function for g in changes.values() if g and (g.purpose or g.function)}
+        ),
+        "included_ids": list(changes),
+        "excluded_ids": excluded_ids,
     }
 
 
@@ -274,6 +285,7 @@ async def apply(rt, uid, token):
         vol.Optional("ids", default=list): vol.All(
             [vol.All(str, vol.Length(max=255))], vol.Length(max=MAX_INDEX)
         ),
+        vol.Optional("identities"): vol.All({str: str}, vol.Length(max=MAX_INDEX)),
         vol.Optional("role"): vol.In(("", *ROLES)),
         vol.Optional("purpose"): vol.In({x for opts in PURPOSES.values() for x in opts}),
         vol.Optional("minutes"): vol.All(int, vol.Range(min=1, max=1440)),
@@ -292,6 +304,7 @@ async def ws_preview(hass, conn, msg):
             msg.get("role"),
             msg.get("minutes"),
             msg.get("purpose"),
+            msg.get("identities"),
         )
         conn.send_result(msg["id"], result)
     except Rejected as err:

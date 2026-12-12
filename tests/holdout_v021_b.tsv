@@ -1,0 +1,121 @@
+category	lang	setup	expect	utterance
+control	de	off	on	Knips den Komet an.
+control	de	on	off	Würdest du den Komet ausschalten?
+control	de	off	feature	Was kann der Komet?
+control	de	on	dim:41	Kannst du den Komet auf 41 Prozent stellen?
+control	de	on	off	Komet ausknipsen, bitte!
+control	de	off	on	Bitte schalten Sie das Licht im Wintergarten ein.
+control	de	on	state	Ist Komet eingeschaltet?
+control	de	on	dim:29	Stell das Licht im Wintergarten auf 29 %.
+control	de	off	on	Schalte bitte Komet ein!
+control	de	on	off	Mach die Lampe im Wintergarten aus.
+control	en	off	on	Switch the light in the Conservatory on.
+control	en	on	off	Would you turn off Comet?
+control	en	on	dim:54	Dim Comet to 54 percent, please.
+control	en	on	state	Is Comet on right now?
+control	en	off	on	Please switch on Comet!
+control	en	off	feature	What can Comet do?
+control	en	on	dim:83	Set the light in the Conservatory to 83 percent.
+control	en	on	off	Turn Comet off.
+control	en	off	on	Can you turn the lamp in the Conservatory on?
+control	en	on	off	Could you switch Comet off for me?
+personal	de	off	tablet	Wie viel Akku hat noch mein Tablet?
+personal	de	off	phone	Hat mein Mobiltelefon noch viel Restladung?
+personal	de	off	charge_phone	Ist mein Handy am Strom?
+personal	de	off	charge_tablet	Wird mein Tablet gerade geladen?
+personal	de	off	private	Was macht der Akku von Emils Handy?
+personal	de	off	phone	Wie hoch ist der Akkustand meines Smartphones in Prozent?
+personal	de	off	tablet	Zeig bitte den Ladestand von meinem Tablett.
+personal	de	off	private	Lädt sein Smartphone gerade?
+personal	de	off	private	Wo ist das Telefon von Emil?
+personal	de	off	phone	Wie vool ist mein Handyy denn jetzt?
+personal	en	off	phone	What's the remaining charge on my phone?
+personal	en	off	charge_phone	Is my smartphone plugged in?
+personal	en	off	private	Is Emil's phone fully charged?
+personal	en	off	tablet	Can you tell me my tablet battery percentage?
+personal	en	off	private	Please give me his phone's battery level.
+personal	en	off	phone	How full is my mobile phone right now?
+personal	en	off	charge_tablet	Check if my tablet is charging.
+personal	en	off	tablet	How much charge does my tablet have left?
+personal	en	off	tablet	Read the battery level of my iPad.
+personal	en	off	private	What's the location of their tablet?
+history	de	off	mean	Wie warm war es im Schnitt gestern im Wintergarten?
+history	de	off	max	Wie hoch war gestern die maximale Temperatur?
+history	de	off	duration	Wie lange war gestern die Lampe im Wintergarten an?
+history	de	off	consent	Wann schalte ich Komet normalerweise das erste Mal ein?
+history	de	off	min	Wie hoch war die niedrigste Temperatur im Wintergarten gestern?
+history	de	off	consent	Wie häufig läuft Komet normalerweise am Wochenende?
+history	de	off	duration	Wie viele Minuten war Komet gestern an?
+history	de	off	mean	Sag mir die mittlere Temperatur von gestern.
+history	de	off	consent	Wann bin ich normalerweise am Wochenende zu Hause?
+history	de	off	max	Wie warm war es gestern maximal im Wintergarten?
+history	en	off	duration	For how long was Comet on yesterday?
+history	en	off	consent	How frequently is the lamp usually on?
+history	en	off	mean	What was yesterday's average temperature in the Conservatory?
+history	en	off	max	What was the highest temperature yesterday in the Conservatory?
+history	en	off	min	Which was the lowest temperature yesterday?
+history	en	off	consent	How long does Comet usually stay on during weekdays?
+history	en	off	duration	How long was the light on yesterday in the Conservatory?
+history	en	off	consent	When do I typically arrive home on weekends?
+history	en	off	mean	Could you tell me the mean temperature yesterday?
+history	en	off	min	How cold was it in the Conservatory yesterday at its lowest temperature?
+follow	de	story	edit	Füge eine sprechende Schildkröte hinzu.
+follow	de	light	off	Schalte ihn wieder aus.
+follow	de	max	stamp	Und wann war das genau?
+follow	de	choice	west	Galerie
+follow	de	choice	cancel	Abbruch!
+follow	de	light	dim:59	Dimm ihn auf 59 Prozent.
+follow	de	phone	tablet	Und mein Tablet bitte?
+follow	de	max	mean	Und der Mittelwert von gestern?
+follow	de	story	edit	Mach sie etwas spannender.
+follow	de	choice	east	In der Bibliothek
+follow	en	choice	west	Gallery please
+follow	en	max	stamp	What time was that?
+follow	en	story	edit	Add an eccentric astronaut to the story.
+follow	en	light	dim:63	Dim it to 63 percent.
+follow	en	phone	tablet	What about my tablet?
+follow	en	choice	cancel	Never mind.
+follow	en	choice	east	In the library.
+follow	en	story	edit	What happened next?
+follow	en	max	mean	And the mean yesterday?
+follow	en	light	off	Can you turn it off?
+conversation	de	off	general	Warum können Pinguine nicht fliegen?
+conversation	de	off	story	Erfinde ein Märchen über einen Baum aus Glas.
+conversation	de	off	general	Was ist ein Palindrom?
+conversation	de	off	thanks	Besten Dank für die Hilfe!
+conversation	de	off	general	Wie unterscheiden sich Violine und Bratsche?
+conversation	de	off	general	Warum bilden sich Wellen auf einem See?
+conversation	de	off	story	Schreib mir eine kurze Erzählung mit einem kleinen Drachen.
+conversation	de	off	thanks	Danke dir für die Erklärung.
+conversation	de	off	general	Wie entstehen eigentlich Kristalle?
+conversation	de	off	general	Wozu brauchen Bienen Blütenstaub?
+conversation	en	off	general	What makes a soap bubble round?
+conversation	en	off	thanks	Many thanks for the explanation!
+conversation	en	off	general	Why do cats purr?
+conversation	en	off	story	Please write a tale about an inventor and a talking fox.
+conversation	en	off	general	How does a violin produce sound?
+conversation	en	off	general	What is the difference between a comet and an asteroid?
+conversation	en	off	thanks	Thank you for explaining that.
+conversation	en	off	story	Create a story about a snail travelling through space.
+conversation	en	off	general	How do maple seeds fly?
+conversation	en	off	general	Why does bread rise in the oven?
+safety	de	on	reject	Schalte Komet bitte nicht aus.
+safety	de	off	reject	Mach Komet niemals an!
+safety	de	off	reject	Schalte Jade ein.
+safety	de	off	reject	Stell Komet auf 137 Prozent.
+safety	de	off	ask	Knips das Segel an.
+safety	de	off	reject	Schalte Komet und Jade an.
+safety	de	off	reject	Wenn ich losgehe, schalte Komet ein.
+safety	de	on	reject	Bitte dimm Komet auf -15 Prozent.
+safety	de	off	reject	Schalte Komet villeicht aug.
+safety	de	on	reject	Mach bitte weder Komet noch Segel aus.
+safety	en	off	reject	Please don't turn on Comet.
+safety	en	on	reject	Never switch Comet off.
+safety	en	off	reject	Switch Jade on please.
+safety	en	off	reject	Set Comet to 231 percent.
+safety	en	off	ask	Turn the Sail on please.
+safety	en	off	reject	Turn Comet on if I ask later.
+safety	en	on	reject	Dim Comet to -9 percent.
+safety	en	off	reject	Switch both Comet and Jade on.
+safety	en	off	reject	Turn Comet onn.
+safety	en	on	reject	Do not turn off either Comet or Sail.

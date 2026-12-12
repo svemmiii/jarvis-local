@@ -357,6 +357,10 @@ class Planner:
 
 async def timed(rt, actor, msg, sess, raw, s, old, ids, pending):
     planner = rt.planner
+    if re.match(
+        r"^(?:(?:for|since) )?(?:how long|how many (?:minutes|hours)|wie lange)\b", s
+    ) and re.search(r"\b(?:gestern|heute|yesterday|today|war|waren|was|were|has been)\b", s):
+        return None
     if old != "plan" and re.fullmatch(r"(?:mache? ihn|make it) .+ (?:laenger|kuerzer|longer|shorter)", s):
         return None
     if re.fullmatch(r".+ (?:modus|preset|effekt|effect|source|quelle) (?:nacht|night|abend)", s):
@@ -403,7 +407,9 @@ async def timed(rt, actor, msg, sess, raw, s, old, ids, pending):
             sess.kind, sess.ids = "plan", (lines[0][0],)
         if len(lines) == 1:
             return msg.reply("one_plan", name=lines[0][1])
-        return msg.reply("job_list", count=len(lines), names=" ".join(line for _, line in lines) or "–")
+        if not lines:
+            return msg.reply("plans_empty")
+        return msg.reply("job_list", count=len(lines), names=" ".join(line for _, line in lines))
     if "?" in raw or s in {"nein", "no"}:
         raise Rejected("plan_time")
     if amend and ids:

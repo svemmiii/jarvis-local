@@ -9,6 +9,7 @@ from homeassistant.util import slugify
 
 from . import people
 from .catalog import sensitive_name
+from .equipment import default_control
 from .model import Grant, words
 
 UNTRUSTED = {
@@ -67,7 +68,7 @@ def eligible(item, wide=False, personal_devices=False, registry_row=None):
         return None
     if not item.exposed and not (wide and item.domain in {"sensor", "binary_sensor"}):
         return None
-    rule = {"light": "lighting", "media_player": "media"}.get(item.domain, "")
+    rule = default_control(item)
     if item.domain == "media_player" and not family(item):
         return None
     if not item.bulk and item.domain not in {"media_player", "fan", "switch", "light"}:
@@ -100,7 +101,29 @@ def all_grants(rt):
     return ChainMap(rt.db.grants, rt.automatic) if getattr(rt, "automatic", None) else rt.db.grants
 
 
-def rebuild(rt):
+def rebuild(rt, changed=None):
+    if changed is not None and rt.settings.get("everyday"):
+        registry = er.async_get(rt.hass)
+        patch = rt.automatic.copy()
+        cutoff = rt.settings.get("legacy_before", 0)
+        for key in changed:
+            patch.pop(key, None)
+            item = rt.catalog.items.get(key)
+            row = registry.async_get(key)
+            if (
+                not item
+                or not row
+                or cutoff
+                and key not in rt.db.grants
+                and row.created_at.timestamp() <= cutoff
+            ):
+                continue
+            if grant := eligible(
+                item, rt.settings.get("wide_read"), rt.settings.get("adopt_existing"), row
+            ):
+                patch[key] = grant
+        rt.automatic = patch
+        return
     rt.automatic = {}
     if not rt.settings.get("everyday"):
         return
@@ -142,7 +165,11 @@ def allows(rt, actor, item, level, g):
     if level == 2 and (item.domain in s.get("no_control", ()) or actor.key in s.get("read_only", ())):
         return False
     if item.platform == "mobile_app" and s.get("everyday") and s.get("adopt_existing"):
-        if actor.shared or not (actor.owner or actor.personal) or not people.owns(rt, actor.key, item):
+        if (
+            actor.shared
+            or not (actor.owner or actor.personal)
+            or not people.owns(rt, actor.key, item, user=actor.users[0])
+        ):
             return False
         if people.role(item, er.async_get(rt.hass).async_get(item.entity_id)):
             return level == 1 and g.level >= 1

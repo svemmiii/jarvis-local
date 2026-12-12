@@ -4,12 +4,12 @@
     "step": {
       "user": {
         "title": "Set up FRIDAY Local",
-        "description": "Signed in as {account}. Confirm to allow active personal accounts to use eligible Assist entities, safe lighting and media actions and their own timers. HA permissions, exclusions and protected devices apply. The model is optional. Select FRIDAY in Assist afterwards.",
+        "description": "Signed in as {account}. Review automatic access before granting it. You can also start with individual permissions. A language model is optional.",
         "data": {
           "name": "Display name",
           "language": "Reply language (auto = Assist language)",
           "use_model": "Configure a local language model",
-          "everyday": "Enable recommended everyday features for personal HA accounts"
+          "everyday": "Review automatic device access"
         }
       },
       "provider": {
@@ -42,6 +42,13 @@
         "data": {
           "local_token": "Optional API key"
         }
+      },
+      "access": {
+        "title": "Automatic device access",
+        "description": "Eligible now · {read} readable entities, including {control} safe light or media controls. {excluded} excluded. Applies to eligible existing and new devices. Each account is limited by Home Assistant and personal data stays private. Leave unchecked to start with individual permissions.",
+        "data": {
+          "approve": "Enable automatic device access"
+        }
       }
     },
     "error": {
@@ -56,7 +63,8 @@
       "model_request": "Request rejected.",
       "clock": "Enter a time using HH:MM.",
       "paid_disabled": "An API key, prices and budget are required.",
-      "test_required": "A single local test is required when the model list is unavailable."
+      "test_required": "A single local test is required when the model list is unavailable.",
+      "preview_changed": "The eligible devices changed. Check this new preview."
     },
     "abort": {
       "single_instance_allowed": "An entry already exists.",
@@ -89,14 +97,21 @@
           "length": "Response length",
           "formality": "Formality",
           "initiative": "Conversation initiative",
-          "context_ttl": "Follow-up validity in seconds",
           "profile_name": "Owner name (optional)",
-          "preview": "Preview style using sample data before saving",
-          "diagnostic_trace": "Keep the last 32 content-free request summaries in local diagnostics",
-          "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests",
-          "confirmation_seconds": "State confirmation in seconds (1–10)",
-          "trace_count": "Diagnostic entries (16–128)",
-          "history_days": "Maximum history in days (1–30)"
+          "preview": "Preview style using sample data before saving"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "context_ttl": "Follow-up validity in seconds",
+              "diagnostic_trace": "Keep a limited history of technical decisions without conversation content",
+              "resource_guard": "Check available RAM, CPU and configuration disk space before optional model requests",
+              "confirmation_seconds": "State confirmation in seconds (1–10)",
+              "trace_count": "Diagnostic entries (16–128)",
+              "history_days": "Maximum history in days (1–30)"
+            }
+          }
         }
       },
       "profiles": {
@@ -132,15 +147,22 @@
           "local_url": "Local base URL with a private IP address",
           "local_model": "Model ID",
           "local_token": "Optional API key",
-          "cold": "Manual mode – allow the cold-start budget",
           "test": "Check the model list when saving",
-          "cold_timeout": "Cold start total timeout in seconds (15–180)",
-          "cold_idle_minutes": "Idle interval before checking on demand, in minutes",
-          "complex_model": "Local model for explicitly complex questions (empty = default)",
-          "local_context_limit": "Available local model context window in tokens",
-          "warm_timeout": "Local total timeout in seconds (15–120)",
           "clear_token": "Clear stored key",
           "auto_model": "Automatically check model readiness (recommended)"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "cold": "Manual mode – allow the cold-start budget",
+              "cold_timeout": "Cold start total timeout in seconds (15–180)",
+              "cold_idle_minutes": "Idle interval before checking on demand, in minutes",
+              "complex_model": "Local model for explicitly complex questions (empty = default)",
+              "local_context_limit": "Available local model context window in tokens",
+              "warm_timeout": "Local total timeout in seconds (15–120)"
+            }
+          }
         }
       },
       "paid": {
@@ -169,15 +191,22 @@
           "extra_satellites": "Additional shared Assist satellites",
           "extra_players": "Associated media players for quiet timers",
           "voice_followup": "Allow natural follow-ups on bound devices with a verified listening window",
-          "followup_seconds": "Follow-up deadline after the agent reply (5–20 s). The device controls its microphone window.",
           "room_timers": "Manage new shared room timers on all devices in this group",
           "handoff": "Resume the owner’s unambiguous topic on their next personal device",
-          "reply_gain": "Quiet Piper signal level in percent (1–20)",
-          "source_tts": "Local Wyoming TTS entity for the dedicated Assist output",
-          "wake_devices": "Bound voice devices allowed to run the startup script on model requests",
-          "start_script": "Dedicated HA script to start the local model server",
-          "stop_script": "Script to stop the local model server",
-          "stop_idle_minutes": "Stop server after inactivity (minutes, 0 = off)"
+          "source_tts": "Local Wyoming TTS entity for the dedicated Assist output"
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "data": {
+              "followup_seconds": "Follow-up deadline after the agent reply (5–20 s). The device controls its microphone window.",
+              "reply_gain": "Quiet Piper signal level in percent (1–20)",
+              "wake_devices": "Bound voice devices allowed to run the startup script on model requests",
+              "start_script": "Dedicated HA script to start the local model server",
+              "stop_script": "Script to stop the local model server",
+              "stop_idle_minutes": "Idle delay before shutdown (minutes, 0 = off). Also enable under AI & speech."
+            }
+          }
         }
       },
       "weather": {

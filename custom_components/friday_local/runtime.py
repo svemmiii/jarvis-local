@@ -27,6 +27,7 @@ from .delivery import job_rights
 from .history import CURRENT, complex_question, general_followup
 from .intents import FOLLOW, STOP, clean
 from .journal import Journal
+from .maintenance import Maintenance
 from .messages import Messages, load_catalogs
 from .model import Rejected
 from .plans import Planner
@@ -78,6 +79,8 @@ class Runtime:
         self.stop_handle = None
         self.stop_task = None
         self.power_epoch = 0
+        self.maintenance = Maintenance(self)
+        self.provider.management = self.maintenance
         self.provider.on_idle = self.schedule_server_stop
         self.provider.before_slot = self.wait_server_stop
         self.provider.wake = self.wake_local
@@ -120,6 +123,7 @@ class Runtime:
         await self.planner.restore()
         await self.catalog.start()
         await self.presence.start()
+        await self.maintenance.start()
         self.scheduler.arm()
 
     def messages(self, language):
@@ -140,7 +144,7 @@ class Runtime:
                 listener()
 
     def catalog_changed(self):
-        policy.rebuild(self)
+        policy.rebuild(self, self.catalog.delta)
         if self.planner.tasks:
             self.spawn(self.planner.review(), "review device jobs")
         self.presence.bind()
@@ -219,8 +223,9 @@ class Runtime:
             and delay > 0
             and self.provider.last_activity is not None
             and self.provider.status == "ready"
-            and self.settings.get("stop_script")
-            and self.settings.get("stop_base") == self.settings["local_url"]
+            and self.maintenance.enabled
+            and self.maintenance.cfg["stop"]
+            and self.maintenance.start_path()
         ):
             self.stop_handle = self.hass.loop.call_later(
                 delay * 60, self.start_server_stop, context=TaskContext()
@@ -232,49 +237,25 @@ class Runtime:
             self.stop_task = self.spawn(self.stop_server(self.power_epoch), "server_stop")
 
     async def stop_server(self, epoch=None):
-        epoch = self.power_epoch if epoch is None else epoch
-        base = self.settings.get("stop_base", "")
-        if self.closed or not base or base != self.settings.get("local_url"):
-            return
-        # Probe once at the idle deadline. Other clients can also use this server.
-        try:
-            await self.provider.cold_state(base, self.settings["local_token"])
-        except Rejected:
-            return
-        owner = await self.hass.auth.async_get_user(self.entry.data["owner"])
-        script = bound(self, self.settings.get("stop_script"), "script")
         if (
-            epoch != self.power_epoch
-            or not self.provider.observed_idle
-            or self.closed
-            or self.provider.running
-            or self.provider.waiting
-            or not self.settings.get("cold")
-            or not self.settings.get("stop_idle_minutes")
-            or base != self.settings.get("stop_base")
-            or base != self.settings.get("local_url")
-            or not bound(self, self.settings.get("wake_script"), "script")
-            or not script
-            or not owner
-            or not owner.is_owner
-            or not owner.is_active
-            or not owner.permissions.check_entity(script.entity_id, POLICY_CONTROL)
+            (epoch is None or epoch == self.power_epoch)
+            and self.maintenance.enabled
+            and self.maintenance.cfg["stop"]
         ):
-            return
-        try:
-            async with asyncio.timeout(10):
-                await self.hass.services.async_call(
-                    "script",
-                    script.entity_id.split(".", 1)[1],
-                    {},
-                    blocking=True,
-                    context=Context(user_id=owner.id),
-                )
-        except HomeAssistantError, TimeoutError:
-            self.last_error = "stop_script_failed"
-        finally:
-            self.provider.last_activity = None
-            self.provider.set_status("untested")
+            await self.maintenance.run("stop")
+
+    async def run_stop_script(self, owner):
+        script = bound(self, self.settings["stop_script"], "script")
+        if not script or not owner.permissions.check_entity(script.entity_id, POLICY_CONTROL):
+            raise Rejected("revoked")
+        async with asyncio.timeout(10):
+            await self.hass.services.async_call(
+                "script",
+                script.entity_id.split(".", 1)[1],
+                {},
+                blocking=True,
+                context=Context(user_id=owner.id),
+            )
 
     def tracing(self):
         return (
@@ -285,6 +266,9 @@ class Runtime:
 
     def note(self, intent, role="", scope="", count=0):
         if (turn := _CURRENT_TURN.get()) and self.tracing():
+            if not turn.decision:
+                trace_data.record(original_intent=intent)
+            trace_data.record(resolved_intent=intent)
             turn.decision = (intent, role, scope, count)
 
     def mark_model_call(self):
@@ -422,6 +406,9 @@ class Runtime:
                 "warmup": "none",
                 "context": "none",
                 "slots": [],
+                "adoption_pending": bool(self.settings["everyday"] and not self.settings["adopt_existing"]),
+                "recorder_called": False,
+                "maintenance_phase": self.maintenance.phase,
                 "hardware_ms": 0,
                 "model_calls": 0,
                 "request_id": uuid4().hex,
@@ -721,6 +708,7 @@ class Runtime:
                 turn.reason = "unload"
         self.catalog.close()
         self.presence.close()
+        self.maintenance.close()
         self.scheduler.close()
         self.planner.close()
         if self.journal.unsub:

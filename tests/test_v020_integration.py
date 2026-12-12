@@ -102,7 +102,7 @@ async def test_interruption_during_dependency_wait(installed, intervention):
         assert len(calls) == 1 and calls[0][1] == supply
         start = time()
         result, _ = await say(h, entry, user.id, "Welche Version bist du?", "other-scope")
-        assert "0.2.0" in result and time() - start < 1
+        assert "0.2.1" in result and time() - start < 1
         if intervention == "manual":
             h.states.async_set(supply, "off")
         elif intervention == "revoke":

@@ -1,4 +1,4 @@
-"""Boot genuine 0.1.1 or 0.1.3 in an isolated home, update and verify two FRIDAY restarts."""
+"""Boot an older installation, upgrade in an isolated HA home and verify a further restart."""
 
 import argparse
 import asyncio
@@ -179,7 +179,7 @@ async def verify_upgrade(hass, home, phase, cold):
     from custom_components.friday_local import admin
     from custom_components.friday_local.const import VERSION
 
-    assert VERSION in ({"0.1.2", "0.1.3", "0.1.4"} if before else {"0.2.0"})
+    assert VERSION in ({"0.1.2", "0.1.3", "0.1.4", "0.2.0"} if before else {"0.2.1"})
     reg = er.async_get(hass)
     ids = []
     for n in range(412):
@@ -210,11 +210,36 @@ async def verify_upgrade(hass, home, phase, cold):
             await admin.apply(rt, user.id, plan["token"])
         assert "gespeichert" in await say(user.id, "Brot-Timer für 120 Minuten")
         assert "gespeichert" in await say(user.id, "Erinnere mich in 2 Stunden an Buch")
+        if VERSION == "0.2.0":
+            from custom_components.friday_local import console
+
+            for op, changes in (
+                ("habit_policy", {"categories": ["light"]}),
+                ("habit_options", {"opt_in": True, "excluded": ["2025-11-08"]}),
+            ):
+                await console.execute(
+                    rt,
+                    user,
+                    Context(user_id=user.id),
+                    {"op": op, "changes": changes, "revision": console.version(rt)},
+                )
+
+            async def answer(text):
+                return await conversation.async_converse(
+                    hass, text, "upgrade-memory", Context(user_id=user.id), "de", agent
+                )
+
+            await answer("Merk dir, dass ich kurze Antworten bevorzuge.")
+            await answer("Ja")
+            assert rt.journal.data["facts"]
         snapshot.write_text(
             json.dumps(
                 {
+                    "original_version": VERSION,
                     "entry": entry.entry_id,
                     "options": dict(entry.options),
+                    "facts": rt.journal.data["facts"] if VERSION == "0.2.0" else {},
+                    "prefs": rt.journal.data["prefs"] if VERSION == "0.2.0" else {},
                     "jobs": rt.db.jobs,
                     "grants": sorted(rt.db.grants),
                 }
@@ -226,6 +251,13 @@ async def verify_upgrade(hass, home, phase, cold):
         assert entry.entry_id == saved["entry"] and all(
             entry.options[k] == v for k, v in saved["options"].items()
         )
+        if saved["original_version"] == "0.2.0":
+            from custom_components.friday_local import habits
+
+            assert habits.legacy(rt, user.id, "light") and not habits.legacy(rt, user.id, "duration")
+            assert not habits.scopes(rt, user.id)
+            assert rt.journal.data["facts"] == saved["facts"]
+            assert rt.journal.data["prefs"][user.id] == saved["prefs"][user.id]
         assert sorted(rt.db.grants) == saved["grants"] and rt.db.grants[ids[-1]].block_bulk
         assert all(rt.db.jobs[k] == v for k, v in saved["jobs"].items())
         assert (
@@ -265,7 +297,7 @@ async def verify_upgrade(hass, home, phase, cold):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--legacy", type=Path)
-    parser.add_argument("--base", type=Path, help="Directory of an unmodified v0.1.4 source archive")
+    parser.add_argument("--base", type=Path, help="Unmodified v0.1.2 to v0.2.0 source directory")
     parser.add_argument("--phase", help=argparse.SUPPRESS)
     parser.add_argument("--cold", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--home", type=Path, help=argparse.SUPPRESS)
@@ -325,7 +357,7 @@ def main():
         launch(NEW)
         launch(NEW)
     print(
-        "0.1.1 -> 0.2.0 -> restart: same config entry, owner, options, model token, sensor grant and timer."
+        "0.1.1 -> 0.2.1 -> restart: same config entry, owner, options, model token, sensor grant and timer."
     )
 
 

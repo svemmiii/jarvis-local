@@ -1,6 +1,6 @@
 # Testbericht für FRIDAY Local v0.1.0
 
-[Aktuelle Prüfung und offene Praxisabnahme für v0.2.0](TESTBERICHT-v0.2.0.md)
+[Aktuelle Prüfung und offene Praxisabnahme für v0.2.1](TESTBERICHT-v0.2.1.md) · [Prüfung der Version 0.2.0](TESTBERICHT-v0.2.0.md)
 
 Historischer Prüfstand der Vorgängerversion. [Entwicklungs- und Testbericht v0.1.2](TESTBERICHT-v0.1.2.md)
 

@@ -70,6 +70,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     from .journal import journal_store
+    from .maintenance import maintenance_store
 
+    await maintenance_store(hass, entry.entry_id).async_remove()
     await journal_store(hass, entry.entry_id).async_remove()
     await Database(hass, entry.entry_id).store.async_remove()

@@ -128,6 +128,7 @@ class Grant:
     evidence: str = ""
     block_bulk: bool = False
     rule: str = ""
+    function: str = ""
 
 
 @dataclass(frozen=True, slots=True)
