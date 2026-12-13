@@ -1,0 +1,15 @@
+title = "FRIDAY Local · verified historical report checksums"
+
+[extend]
+useDefault = true
+
+# SHA-256 of custom_components/friday_local/access.py at 871e90afb99b40c220f317af8e3df83d23f4fa49.
+# Exact file set (08-32), full JSON line and this one digest must match together.
+[[allowlists]]
+description = "Verified access.py SHA-256 in FRIDAY 0.2.2 test reports 08-32"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''^docs/PRUEFLAEUFE-v0\.2\.2-(?:0[89]|[12][0-9]|3[0-2])\.json$''']
+# In 8.30.1 the detected line may include its preceding LF.
+regexTarget = "line"
+regexes = ['''^\n?[ \t]*"custom_components/friday_local/access\.py": "89b421b8e35d083356bc091af9252f2d7b3a416dac4393b9c4fa3a4007cfb34e",[ \t]*\r?$''']

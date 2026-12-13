@@ -36,7 +36,7 @@ Erwartet wird `aarch64`. Die Temperaturdatei liefert normalerweise Tausendstel G
 ~~~bash
 set -euo pipefail
 umask 077
-ZIP="$HOME/FRIDAY-Local_0.2.2_Arbeitsstand_32.zip"
+ZIP="$HOME/FRIDAY-Local_0.2.2_Arbeitsstand_32_CI-Fix.zip"
 sha256sum "$ZIP"
 SRC=$(mktemp -d "$HOME/friday-quelle-XXXXXX")
 python3 -m zipfile -t "$ZIP"

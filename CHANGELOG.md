@@ -1,5 +1,11 @@
 # Änderungen
 
+## Arbeitsstand 32 mit CI-Korrektur
+
+- Gitleaks behandelt nur die bestätigte Prüfsummenzeile von `access.py` in den 25 historischen Prüfberichten 08 bis 32 als Fehlalarm. Alle Standardregeln bleiben aktiv.
+- Die Paketprüfung nimmt die Konfiguration in künftige Quellarchive auf. Die Integration, alle bestehenden Prüfberichte, Testfälle und Grenzwerte bleiben unverändert.
+- [Ursache, Upload und Gegenproben](docs/CI-FIX-v0.2.2-32.md)
+
 ## Arbeitsstand 32
 
 - Unmittelbar nach Erstellung eines eigenen, eindeutigen und unbenannten Timers erkennt FRIDAY den ausdrücklich verlangten Abbruch nach einer verneinten Wunschaussage. Das Abbruchverb selbst darf nicht verneint sein. Berechtigung und unveränderter Timer werden unter der Auftragssperre geprüft.

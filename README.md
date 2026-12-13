@@ -2,6 +2,8 @@
 
 ## v0.2.2 · Arbeitsstand 32 vom 13. Dezember 2026
 
+[GitHub-Prüfung vom 13. Dezember 2026](docs/CI-FIX-v0.2.2-32.md) · Die Korrektur betrifft die Erkennung einer wiederkehrenden Dateiprüfsumme und ihre Berücksichtigung beim Packen. Der Code der Integration ist identisch mit Stand 32.
+
 **Testversion für eine getrennte Installation.** Die vollständige Hauptsuite besteht auf beiden stabilen HA-Versionen mit je 1.892 Tests. Darin sind alle 1.841 früheren Testkennungen enthalten. B0202 ist korrigiert. Bei den sechs Kelvinfragen bleibt eine unbestätigte Zahl gesperrt. Die ursprüngliche Wertung erreicht 992/998 einschließlich 66/66 englischer Einzelanfragen.
 
 **Einstieg** · [Raspberry Pi und Docker, Sicherung und Wiederherstellung](docs/PI-DOCKER-v0.2.2-32.md) · [Prüfbericht](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-32) · [Sprachfälle](docs/SPRACHTEST-v0.2.2-32.md) · [Zeitmessungen](docs/LEISTUNG-v0.2.2-32.md) · [Offene Abnahme](docs/FREIGABE-v0.2.2-32.md)

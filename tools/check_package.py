@@ -13,7 +13,15 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = Path("custom_components/friday_local")
-ROOT_FILES = (".gitignore", "CHANGELOG.md", "LICENSE", "README.md", "hacs.json", "pyproject.toml")
+ROOT_FILES = (
+    ".gitignore",
+    ".gitleaks.toml",
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "hacs.json",
+    "pyproject.toml",
+)
 TREES = (".github", "custom_components", "docs", "tests", "tools")
 REQUIRED_COMPONENT_FILES = (
     "__init__.py",
