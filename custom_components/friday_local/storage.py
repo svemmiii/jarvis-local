@@ -26,6 +26,9 @@ TERMINAL = {"submitted", "uncertain", "undelivered"}
 JOB_FIELDS = {"kind", "owner", "name", "due", "status", "language", "origin", "created"}
 JOB_EXTRAS = {
     "destination",
+    "destination_identity",
+    "delivery_via",
+    "delivery_reason",
     "local_only",
     "left",
     "ended",
@@ -151,6 +154,36 @@ def validate_job(key, j):
     valid(number(j.get("ended")) if status in TERMINAL else "ended" not in j)
     destination = j.get("destination", "")
     valid(destination == "" or text(destination, 255, PHONE))
+    if "destination_identity" in j:
+        valid(bool(destination) and text(j["destination_identity"], 64, DIGEST))
+    if "delivery_via" in j or "delivery_reason" in j:
+        via, reason = j.get("delivery_via"), j.get("delivery_reason")
+        valid(status in TERMINAL and type(via) is str and type(reason) is str)
+        valid(
+            (
+                status == "submitted"
+                and (via, reason) in {("private", ""), ("speaker", ""), ("private", "fallback")}
+            )
+            or (status == "uncertain" and via in {"private", "speaker"} and reason == "unconfirmed")
+            or (
+                status == "undelivered"
+                and via == "none"
+                and reason
+                in {
+                    "revoked",
+                    "local_only",
+                    "changed",
+                    "voice_unavailable",
+                    "verify_account",
+                    "no_destination",
+                    "notify_missing",
+                    "duplicate_target",
+                    "choose_target",
+                }
+            )
+        )
+        valid(via != "private" or bool(destination))
+        valid(via != "speaker" or j.get("voice") is True)
     scope = j.get("scope", "owner")
     valid(scope in ("owner", "satellite", "personal"))
     if "local_interaction" in j:
@@ -333,6 +366,9 @@ class Database:
         )
         self.lock = asyncio.Lock()
         self.grants: dict[str, Grant] = {}
+        self.granted_count = 0
+        self.presence_keys = ()
+        self.has_aliases = False
         self.jobs: dict[str, dict] = {}
         self.override: dict = {}
         self.presence_log: dict = {}
@@ -346,6 +382,15 @@ class Database:
         snapshot = await self.hass.async_add_executor_job(read_snapshot, self.store.path, self.store.key)
         if snapshot is not None:
             self.grants, self.jobs, self.override, self.presence_log, self.revision, self.bytes = snapshot
+            self.index_grants()
+
+    def index_grants(self):
+        """Only immutable summary data. Never retain actor permissions or live readings."""
+        self.granted_count = sum(g.level > 0 for g in self.grants.values())
+        self.has_aliases = any(g.alias for g in self.grants.values())
+        self.presence_keys = tuple(
+            k for k, g in self.grants.items() if g.role in {"gps", "router", "sleep", "dnd"}
+        )
 
     async def commit(self, *, grants=None, jobs=None, override=None, presence_log=None):
         """Caller holds lock. Publish state only after the on-disk revision changes."""
@@ -400,6 +445,8 @@ class Database:
                     new_override,
                     allowed_log,
                 )
+                if grants is not None:
+                    self.index_grants()
                 self.revision, self.bytes = revision, written
 
             transaction = self.hass.async_create_task(persist(), "friday_local durable commit")

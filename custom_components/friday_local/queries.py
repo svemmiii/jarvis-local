@@ -439,11 +439,17 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     location_term = location[1] if location and not (areas or floors or home or site or outdoor) else ""
     if location_term in {"ppm", "percent", "prozent"}:
         location_term = ""
-    if role in selection.CLIMATE:
-        equipment.guard_read(rt, actor, text)
+    requested_ids = equipment.guard_read(rt, actor, text) if role in selection.CLIMATE else set()
+    technical = TECHNICAL.search(text) if role == "temperature" else None
     pool, conflicts, known_areas = [], False, set(areas)
     unlocated = False
     async for item in search_items(items):
+        # A question about another battery must not fall through to a
+        # Companion phone just because it has the same measurement type.
+        if role == "battery" and item.platform == "mobile_app" and not own_power:
+            continue
+        if requested_ids and item.entity_id not in requested_ids:
+            continue
         if role == "availability":
             if item.domain in {"device_tracker", "person"}:
                 continue
@@ -468,6 +474,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         if areas and item.area and item.area not in areas and not grant.room:
             trace_data.exclude("area")
             continue
+        require(rt, actor, item)
         state = rt.hass.states.get(item.entity_id)
         src = equipment.source(item, grant, known, state)
         info = src.meaning
@@ -475,6 +482,8 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             trace_data.exclude("metric")
             continue
         area, names, source_site, all_names = src.area, src.names, src.site, src.labels
+        if technical and not contains(all_names, technical[0]):
+            continue
         requested_site = site or (source_site if contains(text, source_site) else "")
         if home and not (
             area
@@ -502,7 +511,7 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         if (
             role not in {"ventilation", "availability"}
             and info.form != "current"
-            and not (info.form == "equipment" and TECHNICAL.search(text))
+            and not (info.form == "equipment" and (technical or requested_ids))
             and not (info.form == "weather" and outdoor)
         ):
             trace_data.exclude("measurement_kind")
@@ -677,4 +686,4 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     prior = previous if follow and not compare and not THERE.search(text) else ()
     base = context([p.item for p in pool], role, focus, prior)
     sess.measurement = (*base, compare, tuple(sorted(areas))[:MAX_SPOKEN])
-    return Reply(line)
+    return Reply(line, completed_read="read" if not history else "")

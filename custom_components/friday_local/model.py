@@ -54,6 +54,7 @@ class Item:
 
     floor: str = ""
     device_id: str = ""
+    selection_only: bool = False
 
     @property
     def domain(self):
@@ -82,7 +83,8 @@ class Item:
     @property
     def bulk(self):
         return (
-            not self.restricted
+            not self.selection_only
+            and not self.restricted
             and not self.excluded
             and (
                 self.domain in CONTROL_DOMAINS | {"weather"}
@@ -136,9 +138,12 @@ class Reply:
     text: str
     ask: bool = False
     follow: bool = True
+    # Assigned by terminal read-only handlers, never by intent recognition.
+    completed_read: str = ""
 
 
 class Rejected(Exception):
-    def __init__(self, key):
+    def __init__(self, key, *, capacity=""):
         super().__init__(key)
+        self.capacity = capacity
         self.key = key

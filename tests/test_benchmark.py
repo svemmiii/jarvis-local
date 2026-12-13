@@ -76,10 +76,10 @@ async def test_local_latency(installed):
 async def test_independent_session_limit(installed):
     hass, entry, owner = installed
     runtime = entry.runtime_data
-    for _ in range(64):
-        reply, _cid = await say(hass, entry, owner.id, "Welche Lichtquelle?", None)
+    for _ in range(32):
+        reply, _cid = await say(hass, entry, owner.id, "Merke dir eine kurze Notiz", None)
         assert "ausgelastet" not in reply
-    assert len(runtime.dialogs.sessions) == 64
-    reply, _cid = await say(hass, entry, owner.id, "Welche Lichtquelle?", None)
+    assert len(runtime.dialogs.sessions) == 32
+    reply, _cid = await say(hass, entry, owner.id, "Merke dir eine kurze Notiz", None)
     assert "ausgelastet" in reply
-    assert len(runtime.dialogs.sessions) == 64
+    assert len(runtime.dialogs.sessions) == 32

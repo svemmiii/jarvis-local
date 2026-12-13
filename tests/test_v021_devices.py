@@ -49,16 +49,16 @@ async def test_switch_function_independent_of_label(installed):
     assert not rt.provider.calls
 
 
-async def test_already_and_one_retry(installed):
+async def test_confirmed_off_is_never_repeated(installed):
     rt, eid, log, ask = await lamp(installed)
     cmd = "Schalte das Fensterlicht aus"
     assert "bereits" in await ask(cmd) and not log
     await ask(cmd)
-    assert [r[:2] for r in log] == [("turn_off", eid)]
+    assert not log
     await ask(cmd)
     await ask("Schalte das Fensterlicht nicht aus")
     await ask(cmd)
-    assert len(log) == 1 and not rt.provider.calls
+    assert not log and not rt.provider.calls
 
 
 async def test_mobile_typo_and_rebinding(installed):

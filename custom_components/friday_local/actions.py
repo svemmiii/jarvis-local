@@ -23,7 +23,7 @@ def confirmed(state, action, pct):
     return isinstance(brightness, (int, float)) and abs(brightness - round(255 * pct / 100)) <= 2
 
 
-async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
+async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False, decrease_only=False):
     ids = {item.entity_id for item in items}
     if not ids or len(ids) != len(items) or len(ids) > MAX_GROUP:
         raise Rejected("too_many")
@@ -37,9 +37,10 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
         raise Rejected("unsupported")
 
     def ready(item):
-        if ("brightness" if action == "level" else action) in rt.settings.get("blocked_functions", ()) or (
-            action == "level" and ("on" if pct else "off") in rt.settings.get("blocked_functions", ())
-        ):
+        blocked = rt.settings.get("blocked_functions", ())
+        disabled = rt.settings.get("disabled_actions", {}).get(item.entity_id, ())
+        needed = ("brightness", "on" if pct else "off") if action == "level" else (action,)
+        if any(op in blocked or op in disabled for op in needed):
             raise Rejected("feature")
         if item.domain not in {"light", "fan", "switch"}:
             raise Rejected("unsupported")
@@ -49,6 +50,19 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
         state = rt.hass.states.get(item.entity_id)
         if not state or state.state not in ("on", "off") or "entity_id" in state.attributes:
             raise Rejected("unavailable")
+        if decrease_only:
+            # Recheck under the hardware slot as the brightness may have
+            # changed while waiting for permission or another device.
+            current = state.attributes.get("brightness")
+            if (
+                action != "level"
+                or state.state != "on"
+                or type(current) is not int
+                or not 1 <= current <= 255
+                or not 0 < pct <= 100
+                or round(255 * pct / 100) > current
+            ):
+                raise Rejected("unsupported")
         if action == "level":
             modes = state.attributes.get("supported_color_modes")
             if (
@@ -69,7 +83,9 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
     started = asyncio.get_running_loop().time()
     already = set()
     limit = rt.settings.get("confirmation_seconds", 3)
-    trace_data.record(stage="dispatch", target_count=len(items), confirmation_limit_s=limit)
+    trace_data.record(
+        stage="dispatch", operation=action, target_count=len(items), confirmation_limit_s=limit
+    )
     errors = set()
     sent = set()
 
@@ -114,19 +130,21 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False):
                         async with getattr(rt, "hardware_slots", nullcontext()):
                             await check_actor(rt, actor)
                             ready(item)
-                            await rt.hass.services.async_call(
-                                item.domain, service, data, blocking=True, context=actor.context
-                            )
+                            with trace_data.measure("service_ms"):
+                                await rt.hass.services.async_call(
+                                    item.domain, service, data, blocking=True, context=actor.context
+                                )
                     except HomeAssistantError:
                         errors.add(item.entity_id)
                 trace_data.record(stage="confirmation", sent=len(sent), already=len(already))
-                while (matches() | errors) != ids:
-                    if asyncio.current_task().cancelling():
-                        raise asyncio.CancelledError
-                    if loop.time() >= deadline:
-                        raise TimeoutError
-                    changed.clear()
-                    await changed.wait()
+                with trace_data.measure("confirmation_ms"):
+                    while (matches() | errors) != ids:
+                        if asyncio.current_task().cancelling():
+                            raise asyncio.CancelledError
+                        if loop.time() >= deadline:
+                            raise TimeoutError
+                        changed.clear()
+                        await changed.wait()
         except TimeoutError:
             pass
         for item in items:

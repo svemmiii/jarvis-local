@@ -8,11 +8,12 @@ from time import monotonic
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
+from .language import distance, frame_word, resolve
 from .model import Rejected, words
 
 
-def role(item, registry_row=None):
-    if item.platform != "mobile_app" or item.excluded:
+def role(item, registry_row=None, *, include_disabled=False):
+    if item.platform != "mobile_app" or item.excluded and not include_disabled:
         return ""
     if item.domain == "sensor" and item.kind == "battery" and item.unit == "%":
         return "battery"
@@ -84,7 +85,7 @@ def _can_prove(rt, user, proof):
     )
 
 
-def inspect_devices(rt, uid, user=None):
+def inspect_devices(rt, uid, user=None, *, accounts=None):
     """Return trusted registrations separately from non-sensitive actionable issues."""
     entries = rt.hass.config_entries.async_entries("mobile_app")
     registry = dr.async_get(rt.hass)
@@ -106,7 +107,8 @@ def inspect_devices(rt, uid, user=None):
             seen.add(device.id)
             webhook = data.get("webhook_id")
             if evidence - {uid} or account and account != uid:
-                issues.append({"reason": "owner_conflict"})
+                orphan = accounts is not None and any(x and x not in accounts for x in evidence)
+                issues.append({"reason": "person_orphan" if orphan else "owner_conflict"})
                 continue
             if (
                 device.disabled_by
@@ -119,7 +121,7 @@ def inspect_devices(rt, uid, user=None):
                 not webhook
                 or sum(e.data.get("webhook_id") == webhook for e in entries) != 1
                 or len(devices) != 1
-                or sum(e.entry_id in device.config_entries for e in entries) != 1
+                or device.config_entry_id != entry.entry_id
             ):
                 issues.append({"reason": "registration_unclear"})
                 continue
@@ -177,6 +179,9 @@ def inspect_devices(rt, uid, user=None):
                     "person": uid in evidence,
                 }
             )
+    for kind in ("phone", "tablet"):
+        if sum(d["primary"] and d["kind"] == kind for d in result) > 1:
+            issues.append({"reason": "primary_conflict"})
     return result, issues
 
 
@@ -259,18 +264,63 @@ def owns(rt, uid, item, devices=None, user=None):
     )
 
 
-def cards(rt, actor):
+def sensor_rows(rt, actor, device):
+    """Classify only this Companion registration. Recognition never creates a grant."""
     from .access import permitted
 
-    out = []
     registry = er.async_get(rt.hass)
-    for d in registrations(rt, actor.key, actor.users[0]):
+    for row in er.async_entries_for_device(registry, device["device"], True):
+        if (
+            row.config_entry_id != device["entry"].entry_id
+            or row.platform != "mobile_app"
+            or row.domain not in {"sensor", "binary_sensor"}
+        ):
+            continue
+        item = rt.catalog.live(row.entity_id)
+        if not item or item.device_id != device["device"]:
+            continue
+        saved = rt.db.grants.get(item.entity_id)
+        metric = role(item, row, include_disabled=True)
+        if not metric:
+            if (
+                saved
+                and saved.identity == item.identity
+                and saved.role == "dnd"
+                or str(row.unique_id).endswith(("_do_not_disturb_sensor", "_do_not_disturb", "_dnd"))
+            ):
+                metric = "dnd"
+            else:
+                metric = "other"
+        if item.excluded:
+            status = "disabled"
+        elif (
+            not permitted(rt, actor, item, 1)
+            or metric in {"other", "dnd"}
+            and (not saved or saved.identity != item.identity or saved.level < 1)
+        ):
+            status = "locked"
+        else:
+            status = "usable"
+        yield item, metric, status
+
+
+def cards(rt, actor, devices=None):
+    out = []
+    for d in registrations(rt, actor.key, actor.users[0]) if devices is None else devices:
         fields = {}
-        for row in er.async_entries_for_device(registry, d["device"]):
-            item = rt.catalog.live(row.entity_id)
-            if item and (kind := role(item, row)) and permitted(rt, actor, item, 1):
-                fields.setdefault(kind, []).append(item.name)
-        out.append({**{k: v for k, v in d.items() if k != "entry"}, "roles": fields})
+        issues = set()
+        for item, metric, status in sensor_rows(rt, actor, d):
+            if status == "usable":
+                fields.setdefault(metric, []).append(item.name)
+            elif metric in {"charging", "battery", "dnd"}:
+                issues.add(status)
+        out.append(
+            {
+                **{k: v for k, v in d.items() if k != "entry"},
+                "roles": fields,
+                "sensor_issues": sorted(issues),
+            }
+        )
     return out
 
 
@@ -318,11 +368,295 @@ CAPACITY = re.compile(
     r"\b(?:voll|full|fully charged|charged|wieviel|akku\w*|batterie\w*|battery|ladestand|ladezustand|ladelevel|power level|charge|prozent|percent(?:age)?|restladung|remaining)\b"
 )
 POWERED = re.compile(
-    r"\b(?:laedt|laden|(?:auf)?geladen|aufladen|auflaedt|angeschlossen|charging|am ladegeraet|eingesteckt|plugged in|am strom|am kabel|connected to power)\b"
+    r"\b(?:laedt|laden|ladestatus|ladevorgang|(?:auf)?geladen|aufladen|auflaedt|angeschlossen|charging|am ladegeraet|eingesteckt|plugged in|am strom|am kabel|connected to power)\b"
 )
 PRIVATE_STATUS = re.compile(
-    r"\b(?:dnd|nicht stoeren|do not disturb|ortung|standort|location|tracker|gps|schlaf\w*|sleep|entsperrt|locked|gesperrt)\b"
+    r"\b(?:dnd|nicht stoeren|do not disturb|ortung|standort|location|koordinaten?|coordinates?|tracker|gps|schlaf\w*|sleep|entsperrt|locked|gesperrt)\b"
 )
+
+
+DEVICE_TERMS = {
+    **dict.fromkeys(
+        ("handy", "smartphone", "telefon", "phone", "cellphone", "mobiltelefon", "iphone"), "phone"
+    ),
+    **dict.fromkeys(("tablet", "tablett", "ipad"), "tablet"),
+}
+CHARGE_TERMS = dict.fromkeys(
+    ("geladen", "aufgeladen", "ladevorgang", "ladekabel", "ladegeraet", "charging"), "charging"
+)
+LEVEL_TERMS = dict.fromkeys(
+    ("voll", "full", "akku", "batterie", "battery", "ladestand", "akkustand", "akkuladezustand"), "battery"
+)
+ABOUT = re.compile(
+    r"\b(?:ueber|erfahren|weist|weisst|informationen|infos|uebersicht|zugaenglich|einsehen|zugreifen|lesen|sensoren|abfragen|daten|details|about|know|sensors|overview|information|access|tell me)\b"
+)
+DND = re.compile(r"\b(?:dnd|nicht stoeren|ruhemodus|do not disturb)\b")
+REF = re.compile(r"\b(?:es|er|sie|das|it|that|this|dieses|dessen|sein|its|darauf|davon)\b")
+OTHER_OWNER = re.compile(
+    r"\b(?:dein\w*|ihr\w*|sein(?:e|em|en|er|es|s)?|his|hers?|theirs?|yours?|ours?|unser\w*|fremd\w*)\b"
+    r"|\b(?:mein(?:e|en|em|er|es)?|unser(?:e|en|em|er|es)?|eines|einer|des|der|dem|my|a|the) (?:nachbar\w*|freund\w*|partner\w*|kolleg\w*|bruder\w*|schwester\w*|mutter|vater\w*|kind\w*|sohn\w*|tochter|eltern|frau|mann\w*|mitbewohner\w*|andere\w*|neighbor\w*|neighbour\w*|friend\w*|brother\w*|sister\w*|wife|husband|roommate\w*|other person)\b"
+    r"|\b(?:von|of|for)\s+(?!(?:mein\w*|mir|my|the|der|dem|den|das)\b)\w+"
+    r"|\b(?!(?:phone|smartphone|tablet|mobile|iphone|ipad)\b)\w+ s (?:mobile |cell )?(?:phone|tablet|smartphone|battery)\b"
+)
+
+
+# The owner pronoun in "my neighbour's phone" modifies the neighbour. Only
+# direct references to a personal device or its metric can identify a class.
+POSSESSOR_SLOT = re.compile(
+    r"\b(?:(?:von|of|for|bei) (?:mein(?:e|em|er|es|en)?|my|der|dem|den|the)|vom) (?=(.+))"
+)
+GENITIVE = re.compile(r"\b([a-z]{2,36}s) (?=([a-z]{1,24}(?: [a-z]{1,24})?)\b)")
+NON_OWNERS = frozenset(
+    "das des es was dieses welches meines eigenes neues altes anderes zweites erstes als fuers aufs ans its is has this does".split()
+)
+DEVICE_INVENTORY = re.compile(
+    r"\b(?:welche\w*|was fuer|which|what)\b.*\b(?:werte|messwerte|daten|sensoren|values|readings|sensors|data)\b"
+    r".*\b(?:kannst|koennen|darfst|verfuegbar|zugaenglich|accessible|available|can|could)\b"
+)
+
+
+def direct_mobile_reference(text):
+    """Allow a device or metric in a possessor slot. An unknown person remains ambiguous."""
+    parts = text.split()
+    if not parts:
+        return False
+    first = parts[0]
+    if first in DEVICE_TERMS or first.removesuffix("s") in DEVICE_TERMS or HANDSET.fullmatch(first):
+        return True
+    if len(parts) > 1 and (first + parts[1]).removesuffix("s") in DEVICE_TERMS:
+        return True
+    if first not in {"hand", "table", "teller", "telefonat", "hallo"} and resolve(first, DEVICE_TERMS):
+        return True
+    if CAPACITY.fullmatch(first) or POWERED.fullmatch(first) or DND.match(text):
+        return True
+    return bool(
+        first in {"eigenen", "eigenem", "own", "mobile", "smart", "mobil", "cell"}
+        and len(parts) > 1
+        and (HANDSET.fullmatch(parts[1]) or parts[1] in DEVICE_TERMS)
+    )
+
+
+def other_person(text):
+    if OTHER_OWNER.search(text):
+        return True
+    if any(m[1] not in NON_OWNERS and direct_mobile_reference(m[2]) for m in GENITIVE.finditer(text)):
+        return True
+    # Look ahead at every possessor, including the second half of a contrast.
+    for prefix in POSSESSOR_SLOT.finditer(text):
+        if not direct_mobile_reference(prefix[1]):
+            return True
+    return False
+
+
+def companion_labels(rt):
+    """Live registration and registry labels. Only vetoes, never evidence of ownership."""
+    registry = dr.async_get(rt.hass)
+    for entry in rt.hass.config_entries.async_entries("mobile_app"):
+        labels = [entry.title, entry.data.get("device_name")]
+        if entry.entry_id:
+            for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+                labels.extend((device.id, device.name, device.name_by_user))
+        for label in labels:
+            if isinstance(label, str) and label.strip() and (name := words(label)):
+                yield name, entry.data.get("user_id"), entry.entry_id
+
+
+def companion_mentioned(rt, text, *, exclude_owner=None, user=None):
+    """A device name must not fall through to a generic source or public search."""
+    haystack = " " + words(text).replace(".", " ") + " "
+    for label, account, entry_id in companion_labels(rt):
+        if exclude_owner is not None:
+            if (
+                account == exclude_owner
+                or label in DEVICE_TERMS
+                or label in {"mobile", "mobile app", "smart phone"}
+            ):
+                continue
+        if " " + label.replace(".", " ") + " " in haystack:
+            # Missing Companion ownership can only be resolved from the
+            # approved, still provable HA person/tracker link, never a name.
+            if not account and exclude_owner and user and user.id == exclude_owner:
+                if any(
+                    dev["manual"] and dev["entry"].entry_id == entry_id
+                    for dev in registrations(rt, exclude_owner, user)
+                ):
+                    continue
+            return True
+    return False
+
+
+def device_words(text):
+    kinds = {"tablet" if m[0].startswith(("tablet", "ipad")) else "phone" for m in HANDSET.finditer(text)}
+    if len(text) > 240 or "." in text:
+        return kinds
+    parts = text.split()
+    if not (
+        OWNER.search(text)
+        or CAPACITY.search(text)
+        or POWERED.search(text)
+        or len(parts) <= 4
+        or OTHER_OWNER.search(text)
+    ):
+        return kinds
+    for i, word in enumerate(parts):
+        if i + 1 < len(parts):
+            together = (word + parts[i + 1]).removesuffix("s")
+            if together in DEVICE_TERMS:
+                kinds.add(DEVICE_TERMS[together])
+        if not word.isalpha() or word[0] not in "thmscip" or len(word) < 3:
+            continue
+        if word in {
+            "table",
+            "teller",
+            "telefonat",
+            "smart",
+            "mobile",
+            "schatten",
+            "teil",
+            "halten",
+            "hand",
+            "hallo",
+            "timers",
+            "phone",
+            "tablet",
+            "handy",
+            "smartphone",
+            "iphone",
+            "ipad",
+            "telefon",
+        }:
+            continue
+        if len(word) >= 4 and (kind := resolve(word, DEVICE_TERMS)):
+            kinds.add(kind)
+    return kinds
+
+
+# A pronoun alone ("das", "es", "it") is not a link to a personal device.
+# Consume the whole follow-up. Unrecognized nouns belong to the normal router.
+_FOLLOW_WORDS = frozenset(
+    """und auch dann jetzt gerade aktuell aktuellste aktuellsten momentan momentane momentanen
+    aktuelle aktuellen neueste neuesten noch derzeit inzwischen mittlerweile nun zurzeit eben moment augenblick schon mal bitte mir mich du kannst koenntest
+    wie wieviel weit viel viele hoch voll ist sind steht sieht aus hat es er sie das dieses dessen
+    der die den dem ein eine einen am im an bei auf von da dort darauf davon dazu hier mit
+    wird wurde haengt laeuft steckt befindet sich zeig zeige zeigen sag sage sagen nenne nennen lies lesen vor vorlesen gibt meldet welche welchen was alle denn nochmal
+    akku akkustand akkuladestand akkuladezustand batterie batteriestand ladestand ladezustand
+    ladelevel restladung prozent saft kapazitaet geladen aufgeladen laedt auflaedt aufladen laden ladestatus
+    ladevorgang ladekabel ladegeraet angeschlossen eingesteckt kabel strom energie nicht stoeren dnd ruhemodus
+    werte messwerte sensorwerte geraetestatus zustand status
+    and what how full much far many is are does do can could you tell me show list read all
+    the its it this that those there of for about have has again current currently at right now
+    still remaining left battery level percent percentage charge charged charging connected to power
+    plugged in fully values readings status latest disturb not""".split()
+)
+_LEVEL_QUESTION = re.compile(
+    r"\b(?:wie (?:voll|weit|viel(?:e)? prozent)|wieviel(?:e)? prozent|how (?:full|far|much charge|charged|many percent))\b"
+)
+_VALUE_NOUN = re.compile(
+    r"\b(?:werte|messwerte|sensorwerte|geraetestatus|zustand|status|values|readings)\b"
+)
+_POWER_NOUN = re.compile(
+    r"\b(?:akku|akkustand|akkuladestand|akkuladezustand|batterie|batteriestand|ladestand|ladezustand|ladelevel|restladung|prozent|saft|voll|battery|charge|charged|percent|percentage|full)\b"
+)
+
+
+def _charge_word(word):
+    return (
+        word.startswith(("ge", "aufg", "lade", "charg"))
+        and len(word) >= 6
+        and resolve(word, CHARGE_TERMS, max_edits=1)
+    )
+
+
+def unresolved_follow(text, metric):
+    """No personal sensor queries in a free-form answer, even after a typo.
+
+    A fuzzy signal may veto a model call. It may never grant a device read.
+    """
+    if metric or re.search(
+        r"\b(?:akku\w*|lade\w*|batter\w*|charg\w*|\w*werte|readings|connected|power)\b", text
+    ):
+        return True
+    power = {"strom": "power", "kabel": "power", "stecker": "power", "plugged": "power"}
+    return any(len(word) >= 5 and resolve(word, power, max_edits=1) for word in text.split())
+
+
+# Only full continuations of a verified personal device. A repaired
+# grammatical word may neither replace an owner nor select a new device.
+_METRIC_WORDS = frozenset("laeuft meldet messwerte sensorwerte ladevorgang strom geladen".split())
+_CHARGE_FOLLOW = re.compile(
+    r"(?:und )?(?:bekommt es (?:gerade )?strom(?: wird es geladen)?|"
+    r"ist es (?:gerade |zurzeit |momentan )?am strom|"
+    r"laeuft (?:dort |da )?(?:gerade )?der ladevorgang|"
+    r"(?:kannst|koenntest) du mir sagen ob es (?:noch |gerade )?laedt|"
+    r"(?:can you |could you )?tell me if it (?:s|is) charging)"
+)
+_VALUES_FOLLOW = re.compile(
+    r"(?:und )?(?:welchen stand haben die (?:messwerte|werte|sensorwerte)(?: gerade)?|"
+    r"dazu (?:will|moechte) ich die (?:aktuellen )?(?:werte|messwerte|sensorwerte) sehen|"
+    r"lies mir die (?:sensorwerte|werte|messwerte) (?:jetzt )?(?:einmal )?vor|"
+    r"welche (?:werte|messwerte|sensorwerte) meldet es(?: momentan| gerade)?|"
+    r"(?:sag|sage|nenne|zeig) mir dazu (?:alle )?(?:aktuellen )?(?:messwerte|werte|sensorwerte))"
+)
+_SAME_METRIC = re.compile(
+    r"(?:was sagt (?:derselbe|der gleiche) wert bei meinem \w+|"
+    r"das gleiche wuesste ich gerne? vom eigenen \w+|"
+    r"wie sieht (?:das|es) (?:denn )?bei meinem \w+ aus|"
+    r"(?:jetzt )?interessiert mich das auf meinem \w+|"
+    r"ziehe? (?:noch )?mein \w+ zum vergleich heran|same question for my \w+)"
+)
+
+
+def _follow_metric(text):
+    if len(text) > 120 or not text.startswith(
+        (
+            "und ",
+            "bekommt ",
+            "ist es ",
+            "lae",
+            "kannst du mir ",
+            "koenntest du mir ",
+            "can you tell ",
+            "could you tell ",
+            "tell me ",
+            "welchen stand ",
+            "dazu ",
+            "lies mir ",
+            "welche ",
+            "sag",
+            "nenne ",
+            "zeig ",
+        )
+    ):
+        return ""
+    frame = " ".join(frame_word(w, _METRIC_WORDS) for w in text.split())
+    if _CHARGE_FOLLOW.fullmatch(frame):
+        return "charging"
+    if _VALUES_FOLLOW.fullmatch(frame):
+        return "values"
+    return ""
+
+
+def _personal_follow(text, metric):
+    parts = text.split()
+    if not metric or len(parts) > 16:
+        return False
+    if metric == _follow_metric(text):
+        return True
+    # Use the same one-edit tolerance as the initial measurement parser.
+    # No correction of names, owners, negation, or other unknown nouns.
+    for word in parts:
+        if word in _FOLLOW_WORDS:
+            continue
+        if metric == "charging" and _charge_word(word):
+            continue
+        return False
+    if metric != "dnd" and ({"nicht", "not"} & set(parts)):
+        return False
+    if metric == "values":
+        return bool(_VALUE_NOUN.search(text))
+    if metric == "battery":
+        return bool(_POWER_NOUN.search(text))
+    return metric in {"charging", "dnd"}
 
 
 @dataclass(frozen=True, slots=True)
@@ -332,55 +666,231 @@ class MobileQuery:
     own: bool
     metric: str
     follow: bool
+    correction: bool = False
 
     @classmethod
     def parse(cls, text):
-        # Only normalize device-class and metric tokens. Never alter IDs or numbers.
-        text = re.sub(r"\bv+o+l+\b", "voll", text)
-        text = re.sub(r"\btab+l+e+t+s?\b", "tablet", text)
-        text = re.sub(r"\b(?:handys|handies|handyy+)\b", "handy", text)
         text = re.sub(r"\b(?:mobil|smart|mobile|cell) (?:phone|telefon)\b", "phone", text)
-        kinds = {
-            "tablet" if m[0].startswith(("tablet", "ipad")) else "phone" for m in HANDSET.finditer(text)
-        }
-        metric = "charging" if POWERED.search(text) else "battery" if CAPACITY.search(text) else ""
-        if len(kinds) > 1 and metric:
-            raise Rejected("one_mobile")
-        return cls(
+        text = re.sub(
+            r"\b(handy|telefon|smartphone|tablet|mobiltelefon)(akku|akkustand|batterie|ladestand)\b",
+            r"\1 \2",
             text,
-            next(iter(kinds), ""),
-            bool(OWNER.search(text)),
-            metric,
-            bool(re.match(r"^(?:und|and|was ist mit|what about|wie sieht es mit)\b", text)),
+        )
+        kinds = device_words(text)
+        # Exact alternatives only. The rejected class is not a second selection.
+        replacement = re.fullmatch(
+            r"(?:(?:korrektur|nein|ich meinte|no|i meant) )?(mein|my) (\w+) (?:statt|anstatt|instead of) (?:(?:dem|des|the|my) )?(\w+)",
+            text,
+        )
+        if replacement and replacement[2] in DEVICE_TERMS and replacement[3] in DEVICE_TERMS:
+            kinds = {DEVICE_TERMS[replacement[2]]}
+        if len(kinds) > 1 and (
+            OWNER.search(text) or CAPACITY.search(text) or POWERED.search(text) or OTHER_OWNER.search(text)
+        ):
+            raise Rejected("one_mobile")
+        term = next(iter(kinds), "")
+        parts = text.split()
+        own = bool(
+            OWNER.search(text)
+            or term
+            and re.search(r"\b(?:(?:vom|am|beim|auf dem|von dem) eigenen \w+|von mir)\b", text)
+        )
+        correction = bool(
+            term
+            and len(parts) <= 10
+            and parts
+            and (
+                parts[0] in {"no", "nein", "nee", "stattdessen", "korrektur", "actually", "meinte"}
+                or replacement
+                or re.search(r"\b(?:war gemeint|ich meinte|i meant|meinte ich)\b", text)
+                or parts[0].startswith("ne")
+                and distance(parts[0], "nein") <= 1
+            )
+        )
+        follow = bool(re.match(r"^(?:und|and|was ist mit|what about|wie sieht es mit)\b", text))
+        if term and re.search(r"\b(?:auch|dasselbe|denselben|dieselbe|the same|as well|too)\b", text):
+            follow = True
+        if term and own and not follow and len(text) <= 120:
+            wording = " ".join(frame_word(w, frozenset({"wuesste"})) for w in parts)
+            follow = bool(_SAME_METRIC.fullmatch(wording))
+        metric = ""
+        if DND.search(text):
+            metric = "dnd"
+        elif _LEVEL_QUESTION.search(text) and (CAPACITY.search(text) or POWERED.search(text)):
+            metric = "battery"
+        elif POWERED.search(text) or (
+            (term or REF.search(text) or follow or re.search(r"\b(?:dort|da)\b", text))
+            and any(_charge_word(w) for w in parts)
+        ):
+            metric = "charging"
+        elif (
+            CAPACITY.search(text)
+            or term
+            and re.search(r"\b(?:saft|kapazitaet|restkapazitaet|akkukapazitaet)\b", text)
+        ):
+            metric = "battery"
+        elif term and len(text) <= 180 and any(resolve(w, LEVEL_TERMS, max_edits=1) for w in parts):
+            metric = "battery"
+        elif (term or own) and DEVICE_INVENTORY.search(text):
+            metric = "overview"
+        elif _VALUE_NOUN.search(text):
+            metric = "values"
+        elif (
+            ABOUT.search(text)
+            or re.search(r"\b(?:available data|sensor data|messgroessen)\b", text)
+            or any(
+                resolve(w, {"sensoren": "overview", "sensors": "overview"}, max_edits=1)
+                for w in parts
+                if w.startswith("se") and len(w) >= 5
+            )
+        ) and (term or own):
+            metric = "overview"
+        if not term and not metric:
+            metric = _follow_metric(text)
+        if (
+            term
+            and own
+            and not metric
+            and any(
+                w.startswith("rest") and frame_word(w, frozenset({"restkapazitaet"})) == "restkapazitaet"
+                for w in parts
+            )
+        ):
+            metric = "battery"
+        return cls(text, term, own, metric, follow, correction)
+
+    def neutral_battery(self):
+        """Recognize only a generic device class, never names, IDs or a possessor."""
+        if self.metric != "battery" or not self.kind or len(self.text) > 140:
+            return False
+        # The device and battery noun can swap positions. Consume every word
+        # so a third party, a second device or a second metric cannot be lost.
+        metric = r"(?:akku|akkustand|ladestand|batterie|batteriestand)"
+        match = re.fullmatch(
+            r"wie (?:ist|steht|sieht|schaut|siehts|schauts) (?:es |s )?(?:jetzt |gerade )?"
+            r"(?:(?:mit |um )?(?:(?:der|die|dem|den) )?(?:aktuelle[rn]? )?(" + metric + r") )?"
+            r"(?:am|beim|vom|auf dem) ([a-z]{4,16})"
+            r"(?: mit (?:(?:dem|der) )?(" + metric + r"))?(?: aus)?",
+            self.text,
+        )
+        return bool(
+            match
+            and bool(match[1]) != bool(match[3])
+            and resolve(match[2], DEVICE_TERMS, max_edits=1) == self.kind
+        )
+
+    def continues(self, sess):
+        return bool(
+            sess.recall("personal_device", 120)
+            and (
+                self.kind
+                and (self.follow or self.correction or len(self.text.split()) == 1)
+                or not self.kind
+                and _personal_follow(self.text, self.metric)
+            )
         )
 
     def local_only(self):
         return bool(
             self.kind
             and (self.metric or self.own or self.foreign() or PRIVATE_STATUS.search(self.text))
-            or self.metric
+            or self.metric in {"battery", "charging", "dnd"}
             and self.foreign()
-            and re.search(r"\b(?:akku\w*|batterie\w*|battery|charging)\b", self.text)
+            and re.search(r"\b(?:akku\w*|batterie\w*|battery|charging|dnd)\b", self.text)
         )
 
     def foreign(self):
-        # Never use results from the preceding device for a newly named person.
-        return bool(
-            re.search(
-                r"\b(?:dein\w*|ihr\w*|his|her|their|your|our|unser\w*|fremd\w*)\b"
-                r"|\b(?:von|of|for)\s+(?!(?:mein\w*|my|the|der|dem|den|das)\b)\w+"
-                r"|\b\w+ s (?:mobile |cell )?(?:phone|tablet|smartphone|battery)\b",
-                self.text,
-            )
-        )
+        return other_person(self.text)
 
 
-async def answer(rt, actor, msg, sess, text, items, pending=None):
-    from . import equipment
+def _named(d, text):
+    return any(
+        label and re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text)
+        for label in (words(d["name"]), d["device"])
+    )
+
+
+def _label(msg, item, metric):
+    return item.name if metric == "other" else msg.say("mobile_" + metric)
+
+
+def display(rt, msg, item, metric):
+    """Render a permitted value without interpreting arbitrary sensor text as speech."""
+    from .readings import numeric
+
+    state = rt.hass.states.get(item.entity_id)
+    if not state or state.state in {"unknown", "unavailable"}:
+        return msg.say("mobile_unavailable")
+    value = words(state.state)
+    if metric == "charging":
+        if value in {"on", "charging", "laden", "wird geladen", "ac", "usb", "wireless"}:
+            return msg.say("mobile_yes")
+        if value in {"off", "not charging", "discharging", "full", "none", "entladen"}:
+            return msg.say("mobile_no")
+    elif metric == "dnd":
+        mode = {
+            "off": "off",
+            "on": "on",
+            "priority only": "priority",
+            "alarms only": "alarms",
+            "total silence": "silence",
+            "none": "silence",
+        }.get(value)
+        if mode:
+            return msg.say("mobile_dnd_" + mode)
+    elif metric == "other" and item.domain == "binary_sensor" and value in {"on", "off"}:
+        return msg.say("mobile_" + ("yes" if value == "on" else "no"))
+    elif (v := numeric(state.state)) is not None and (metric != "battery" or 0 <= v <= 100):
+        return (msg.number(v) + " " + item.unit[:24]).strip()
+    return msg.say("mobile_unavailable")
+
+
+def _overview(rt, actor, msg, d, rows, wanted):
     from .access import require
 
-    query = MobileQuery.parse(text)
-    text = query.text
+    usable = [(i, r) for i, r, state in rows if state == "usable"]
+    if not usable:
+        _unavailable(rows)
+    labels = []
+    for item, metric in usable:
+        require(rt, actor, item)
+        label = _label(msg, item, metric)
+        if wanted == "values":
+            label += " – " + display(rt, msg, item, metric)
+        if label not in labels:
+            labels.append(label)
+        if len(labels) >= 16:
+            break
+    text = ", ".join(labels)
+    if len(usable) > 16:
+        text += ". " + msg.say("mobile_limit")
+    return msg.reply(
+        "mobile_overview" if wanted == "overview" else "mobile_values", name=d["name"], fields=text
+    )
+
+
+def _unavailable(rows):
+    if any(state == "locked" for _, _, state in rows):
+        raise Rejected("personal_locked")
+    if any(state == "disabled" for _, _, state in rows):
+        raise Rejected("personal_disabled")
+    raise Rejected("personal_missing")
+
+
+def _sensor_named(item, text, device):
+    for name in (item.name, item.entity_id, *item.aliases):
+        label = words(name).removeprefix(words(device["name"]) + " ")
+        if len(label) > 2 and re.search(r"(?<!\w)" + re.escape(label) + r"(?!\w)", text):
+            return True
+    return False
+
+
+async def answer(rt, actor, msg, sess, text, items, pending=None, *, query=None):
+    """Use one registration and one set of sensor permissions for all personal answers."""
+    from . import equipment, trace_data
+    from .access import check_actor, require
+
+    query = query or MobileQuery.parse(text)
     prior = sess.recall("personal_device", 120)
     choosing = bool(
         pending
@@ -388,55 +898,75 @@ async def answer(rt, actor, msg, sess, text, items, pending=None):
         and monotonic() < pending["expires"]
         and equipment.fragment(text)
     )
-    follow = bool(query.follow and prior)
-    charging = query.metric == "charging"
+    continuation = query.continues(sess)
     term = query.kind
-    # Bare pronouns are allowed only while a previous authenticated device is in scope.
-    pronoun = bool(
-        prior
-        and not term
-        and query.metric
-        and re.search(r"\b(?:es|er|sie|das|it|that|this|dieses|dessen|sein|its)\b", text)
-    )
-    if not choosing and not (query.metric and (term or query.own or pronoun) or follow and term):
+    if not choosing and not (
+        continuation
+        or term
+        and (query.metric or query.own)
+        or query.own
+        and query.metric in {"battery", "charging", "dnd", "overview", "values"}
+    ):
         return None
     if not (actor.owner or actor.personal) or actor.shared:
-        if term or choosing or pronoun:
+        if term or choosing or continuation:
             raise Rejected("denied")
         return None
-    if not choosing and (term or pronoun) and (query.foreign() or term and not query.own):
+    if query.foreign():
+        raise Rejected("mobile_private")
+    neutral = term and not (query.own or continuation or choosing)
+    if neutral and not (
+        actor.channel == "assist:text" and rt.settings.get("everyday") and query.neutral_battery()
+    ):
         raise Rejected("mobile_private")
     if not rt.settings.get("everyday"):
-        if term and charging:
+        if term and query.metric == "charging":
             raise Rejected("device_binding")
         return None
+    await check_actor(rt, actor)
     devices, issues = inspect_devices(rt, actor.key, actor.users[0])
+    if neutral:
+        # No legacy mapping, label-based selection or ambiguous account fallback.
+        if (
+            not devices
+            or issues
+            or any(_named(d, text) for d in devices if words(d["name"]) not in DEVICE_TERMS)
+        ):
+            raise Rejected("mobile_private")
     if not devices:
-        if not term and not choosing and not prior:
+        if not term and not choosing and not continuation:
             return None
         if (
             not issues
             and not choosing
-            and any(rt.settings.get("owner_" + k) for k in ("phones", "tablets"))
             and actor.owner
+            and any(rt.settings.get("owner_" + k) for k in ("phones", "tablets"))
         ):
             return None
         raise Rejected("device_conflict" if issues else "device_binding")
-    named = [
-        d
-        for d in devices
-        if words(d["name"]) and re.search(r"(?<!\w)" + re.escape(words(d["name"])) + r"(?!\w)", text)
-    ]
+    named = [] if neutral else [d for d in devices if _named(d, text)]
+    if re.search(r"\b[a-f0-9]{32}\b", text) and not any(d["device"] in text.split() for d in named):
+        raise Rejected("device_binding")
+    wanted = pending["role"] if choosing else query.metric or (prior[1] if continuation else "")
     if choosing:
         group = {d["identity"]: d for d in devices}
         if not all(key in group for key in pending["choices"]):
             raise Rejected("targets_changed")
         offered = [group[k] for k in pending["choices"]]
-        matches = [d for d in named if d in offered]
         if pending["type"] == "battery_source":
             matches = offered
-        elif text.isdecimal() and len(text) == 1 and 1 <= int(text) <= len(offered):
-            matches = [offered[int(text) - 1]]
+        else:
+            label = re.sub(r"^(?:der|die|das|den|mein|my|the) ", "", text)
+            index = equipment.choice_number(text)
+            labels = equipment.choice_labels(text) if index is not None else {text, label}
+            matches = [d for d in offered if words(d["name"]) in labels or d["device"] == text]
+            if index is not None:
+                if index > len(offered) or any(d is not offered[index - 1] for d in matches):
+                    matches = []
+                else:
+                    matches = [offered[index - 1]]
+            elif not matches and label in DEVICE_TERMS:
+                matches = [d for d in offered if d["kind"] == DEVICE_TERMS[label]]
         if len(matches) != 1:
             sess.pending = pending
             return msg.reply(
@@ -445,14 +975,15 @@ async def answer(rt, actor, msg, sess, text, items, pending=None):
                 ask=True,
             )
     elif named:
+        if term and any(not d["kind"] for d in named):
+            raise Rejected("device_type")
         if term and any(d["kind"] and d["kind"] != term for d in named):
             raise Rejected("device_conflict")
         matches = named
     elif term:
-        kind = term
-        matches = [d for d in devices if d["kind"] == kind]
+        matches = [d for d in devices if d["kind"] == term]
         matches = [d for d in matches if d["primary"]] or matches
-    elif pronoun:
+    elif continuation:
         matches = [d for d in devices if d["identity"] == prior[0]]
     else:
         return None
@@ -460,91 +991,94 @@ async def answer(rt, actor, msg, sess, text, items, pending=None):
         if any(not d["kind"] for d in devices):
             raise Rejected("device_type")
         raise Rejected("device_conflict" if issues else "device_binding")
+    if not wanted and re.fullmatch(r"(?:(?:und|and) )?(?:mein\w*|my) \w+", text):
+        wanted = "overview"
+    trace_data.record(
+        operation="read_device",
+        source_type="companion",
+        measurement_role=wanted or "other",
+        device_candidates=len(matches),
+    )
     if len(matches) != 1:
+        if len(matches) > 8:
+            raise Rejected("too_many")
         sess.pending = {
             "type": "personal_device",
-            "names": [words(d["name"]) for d in matches[:8]],
-            "choices": [d["identity"] for d in matches[:8]],
-            "role": "charging" if charging else "battery",
+            "choices": [d["identity"] for d in matches],
+            "names": [words(d["name"]) for d in matches],
+            "role": wanted,
+            "sensor_query": text[:240] if not wanted else "",
             "expires": monotonic() + 120,
         }
         return msg.reply(
             "choose_personal",
-            names=", ".join(f"{n}. {d['name']}" for n, d in enumerate(matches[:8], 1)),
+            names=", ".join(f"{n}. {d['name']}" for n, d in enumerate(matches, 1)),
             ask=True,
         )
     d = matches[0]
-    wanted = (
-        pending["role"]
-        if choosing
-        else "charging"
-        if charging
-        else prior[1]
-        if follow and prior and not query.metric
-        else "battery"
-    )
-    registry = er.async_get(rt.hass)
-    possible = [
-        i
-        for i in items
-        if i.device_id == d["device"]
-        and owns(rt, actor.key, i, [d])
-        and role(i, registry.async_get(i.entity_id)) == wanted
-    ]
-    if not possible:
-        exists = any(
-            (item := rt.catalog.live(row.entity_id))
-            and role(item, row) == wanted
-            and row.config_entry_id == d["entry"].entry_id
-            for row in er.async_entries_for_device(registry, d["device"], True)
-        )
-        raise Rejected("personal_locked" if exists else "personal_missing")
-    for item in possible:
-        require(rt, actor, item)
-    if choosing and pending["type"] == "battery_source":
-        lookup = {(i.entity_id, i.identity): i for i in possible}
-        if not all(key in lookup for key in pending["sources"]):
-            raise Rejected("targets_changed")
-        pool = [lookup[k] for k in pending["sources"]]
-        selected = equipment.choose(pool, text)
-        if not selected:
-            sess.pending = pending
-            return msg.reply("choose", names=equipment.source_labels(pool), ask=True)
-        possible = [selected]
-    available = [
-        i
-        for i in possible
-        if (state := rt.hass.states.get(i.entity_id)) and state.state not in {"unavailable", "unknown"}
-    ]
-    if not available:
-        raise Rejected("unavailable")
-    if len(available) > 1:
-        if len(available) > 8:
-            raise Rejected("ambiguous_source")
-        sess.pending = {
-            "type": "battery_source",
-            "choices": [d["identity"]],
-            "role": wanted,
-            "sources": [(i.entity_id, i.identity) for i in available],
-            "expires": monotonic() + 120,
-        }
-        return msg.reply("choose", names=equipment.source_labels(available), ask=True)
-    item = available[0]
-    require(rt, actor, item)
-    if wanted == "battery":
-        from .readings import numeric
-
-        value = numeric(rt.hass.states.get(item.entity_id).state)
-        if value is None or not 0 <= value <= 100:
-            raise Rejected("unavailable")
-        result = msg.reply("own_battery", name=d["name"], value=msg.number(value))
+    rows = list(sensor_rows(rt, actor, d))
+    if wanted in {"overview", "values"}:
+        result = _overview(rt, actor, msg, d, rows, wanted)
     else:
-        state = words(rt.hass.states.get(item.entity_id).state)
-        if state in {"on", "charging", "laden", "wird geladen", "ac", "usb", "wireless"}:
-            result = msg.reply("own_charging", name=d["name"])
-        elif state in {"off", "not charging", "discharging", "full", "none", "entladen"}:
-            result = msg.reply("own_discharging", name=d["name"])
+        if not wanted:
+            target = pending.get("sensor_query", text) if choosing else text
+            wanted = "other"
+            rows = [row for row in rows if _sensor_named(row[0], target, d)]
+        relevant = [row for row in rows if row[1] == wanted]
+        possible = [i for i, _, state in relevant if state == "usable"]
+        trace_data.record(source_candidates=len(relevant), usable_sources=len(possible))
+        if not possible:
+            _unavailable(relevant)
+        for item in possible:
+            require(rt, actor, item)
+        if choosing and pending["type"] == "battery_source":
+            lookup = {(i.entity_id, i.identity): i for i in possible}
+            if not all(k in lookup for k in pending["sources"]):
+                raise Rejected("targets_changed")
+            pool = [lookup[k] for k in pending["sources"]]
+            selected = equipment.choose(pool, text)
+            if not selected:
+                sess.pending = pending
+                return msg.reply("choose", names=equipment.source_labels(pool), ask=True)
+            possible = [selected]
+        available = [
+            i
+            for i in possible
+            if (state := rt.hass.states.get(i.entity_id)) and state.state not in {"unavailable", "unknown"}
+        ]
+        if not available:
+            raise Rejected("unavailable")
+        if len(available) > 1:
+            if len(available) > 8:
+                raise Rejected("ambiguous_source")
+            sess.pending = {
+                "type": "battery_source",
+                "choices": [d["identity"]],
+                "role": wanted,
+                "sources": [(i.entity_id, i.identity) for i in available],
+                "expires": monotonic() + 120,
+            }
+            return msg.reply("choose", names=equipment.source_labels(available), ask=True)
+        item = available[0]
+        require(rt, actor, item)
+        value = display(rt, msg, item, wanted)
+        if wanted == "charging":
+            code = (
+                "own_charging"
+                if value == msg.say("mobile_yes")
+                else "own_discharging"
+                if value == msg.say("mobile_no")
+                else "own_charge_unknown"
+            )
+            result = msg.reply(code, name=d["name"])
+        elif value == msg.say("mobile_unavailable"):
+            raise Rejected("unavailable")
+        elif wanted == "battery":
+            result = msg.reply("own_battery", name=d["name"], value=value.removesuffix(" %"))
         else:
-            return msg.reply("own_charge_unknown", name=d["name"])
+            result = msg.reply(
+                "mobile_reading", name=d["name"], label=_label(msg, item, wanted), value=value
+            )
+    sess.kind = "mobile"
     sess.remember("personal_device", (d["identity"], wanted))
     return result

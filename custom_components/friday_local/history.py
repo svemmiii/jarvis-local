@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from hashlib import sha256
 from time import monotonic
 from typing import TYPE_CHECKING
@@ -67,6 +68,7 @@ class Mark:
     prefix: str = ""
     unresolved: bool = False
     creative: bool = False
+    omitted: bool = False
 
 
 @dataclass(slots=True)
@@ -83,6 +85,7 @@ class Turn:
     progress_handle: object = None
     progress: object = None
     progress_sent: bool = False
+    history_limit: int = 6
 
     def scope(self, actor, lang):
         value = "\0".join(
@@ -99,7 +102,7 @@ class Turn:
         )
         return sha256(value.encode()).digest()
 
-    def previous(self, scope, *, across_topics=False):
+    def previous(self, scope, *, across_topics=False, creative_only=False):
         """Read at most six complete adjacent pairs, all stamped by our authenticated route."""
         content = self.log.content
         if self.user is None or self.position >= len(content) or content[self.position] is not self.user:
@@ -107,7 +110,7 @@ class Turn:
         pairs = []
         size = 0
         chain = ""
-        for pos in range(self.position - 1, max(-1, self.position - 13), -2):
+        for pos in range(self.position - 1, max(-1, self.position - 2 * self.history_limit - 1), -2):
             if pos < 1:
                 break
             q, a = content[pos - 1], content[pos]
@@ -118,6 +121,10 @@ class Turn:
                 or a.agent_id != self.agent_id
                 or not isinstance(mark, Mark)
                 or mark.scope != scope
+                or creative_only
+                and not mark.creative
+                or mark.omitted
+                and not creative_only
                 or across_topics
                 and mark.creative
                 or chain
@@ -134,6 +141,8 @@ class Turn:
             if size > 12288:
                 break
             chain = mark.chain
+            if mark.omitted:
+                continue
             pairs.append((q.content, a.content.removeprefix(mark.prefix)))
         return list(reversed(pairs)), chain
 
@@ -228,7 +237,7 @@ def shared_answer(answer):
 
 
 COMPARE = re.compile(
-    r"\b(?:unterschied|differenz|unterscheiden|difference|lower|higher|smaller|bigger|taller|shorter|longer|heavier|niedriger|hoeher|kleiner|groesser|laenger|kuerzer|schwerer)\b"
+    r"\b(?:weniger|mehr|less|more|unterschied|differenz|unterscheiden|difference|lower|higher|smaller|bigger|taller|shorter|longer|heavier|niedriger|hoeher|kleiner|groesser|laenger|kuerzer|schwerer)\b"
 )
 MEASURE = re.compile(
     r"(?<![\w.,+−-])(\d[\d.,]{0,15})\s*(kilometers?|kilometres?|kilometer[n]?|metres?|meters?|metern|kilogramm|kilograms?|kilowatt|watt|km|cm|mm|kg|kw|m|g|w|°c|°f|ppm|sekunden|seconds|jahre|years|%)(?!\w)",
@@ -244,7 +253,7 @@ def comparison_request(text):
     return bool(
         COMPARE.search(text)
         and re.search(
-            r"\b(?:wieviel|wie viel|um wie|wie gross|was ist|unterschied|differenz|wie unterscheiden|how much|how many|difference|by how much)\b",
+            r"\b(?:wi?e? ?viel|um wie|wie gross|was ist|unterschied|differenz|wie unterscheiden|how much|how many|difference|by how much)\b",
             text,
         )
     )
@@ -291,57 +300,112 @@ def measured(answer, lang):
     return label[1], value, unit
 
 
-def reported_difference(raw, pairs, msg):
-    """Subtraction operates only on explicit, unambiguous reported measurements."""
+@dataclass(frozen=True, slots=True)
+class Reported:
+    subject: str
+    dimension: str
+    value: Decimal
+    unit: str
+    places: int
+    approximate: bool
+    source: str = "prior_answer"
+
+
+QUALIFY = re.compile(
+    r"\b(?:rund|ungefähr|circa|etwa|ca\.?|about|approximately|roughly|around|approx\.?)\s+", re.I
+)
+SCALES = {
+    "length": {"mm": 1, "cm": 10, "m": 1000, "km": 1000000},
+    "weight": {"g": 1, "kg": 1000},
+    "power": {"W": 1, "kW": 1000},
+}
+
+
+def quantity(question, answer, lang):
+    """Only parse an assertion with one quantity and an identifiable subject."""
+    plain = QUALIFY.sub("", answer)
+    if MEASURE.fullmatch(plain.strip(" .")):
+        m = re.fullmatch(
+            r"(?:wie \w+ ist|how \w+ is) (?:(?:der|die|das|the) )?([\w -]{2,54})[?!. ]*",
+            question.strip(),
+            re.I,
+        )
+        if not m:
+            return None
+        name = m[1].strip()
+        if words(name) in {"it", "er", "sie", "es", "das", "that", "this"}:
+            return None
+        plain = name[0].upper() + name[1:] + " is " + plain
+    fact = measured(plain, lang)
+    if not fact:
+        return None
+    name, value, unit = fact
+    if words(name) in {"it", "er", "sie", "es", "das", "that", "this"}:
+        return None
+    dimension = next((group for group, units in SCALES.items() if unit in units), unit)
+    if dimension == "length":
+        both = words(question + " " + answer)
+        if re.search(r"\b(?:hoch|hoehe|hoechst\w*|high|height|tall)\b", both):
+            dimension = "height"
+        elif re.search(r"\b(?:breit|breite|width|wide)\b", both):
+            dimension = "width"
+        elif re.search(r"\b(?:tief|tiefe|depth|deep)\b", both):
+            dimension = "depth"
+    return Reported(name, dimension, value, unit, max(0, -value.as_tuple().exponent), plain != answer)
+
+
+def reported_difference(raw, pairs, msg, *, stored=()):
+    """Subtract quantities from authenticated conversation pairs, with unit and precision checks."""
     text = words(raw)
     if not comparison_request(text):
         return None
     facts = []
-    for _, answer in pairs:
-        if MEASURE.search(answer):
-            if not (fact := measured(answer, msg.lang)):
-                return None
-            facts.append(fact)
-    if len(facts) != 2 or words(facts[0][0]) == words(facts[1][0]) or facts[0][2] != facts[1][2]:
-        return None
-    unit = facts[0][2]
-    if (
-        DIMENSIONS.search(text)
-        and re.search(r"hoehe|laenge|height|length", text)
-        and unit not in {"m", "km", "cm", "mm"}
-    ):
-        return None
-    return msg.say(
-        "reported_values",
-        left=facts[0][0],
-        right=facts[1][0],
-        value=msg.number(abs(facts[0][1] - facts[1][1])),
-        unit=unit,
-    )
-
-
-def approximate_difference(pairs, lang):
-    """Two related rounded quantities can support an approximate answer, never an exact claim."""
-    facts = []
-    for question, answer in pairs:
-        if not MEASURE.search(answer):
+    for q, a in pairs:
+        if not MEASURE.search(a):
             continue
-        if not re.search(
-            r"\b(?:rund|ungefaehr|ca|etwa|about|approximately|roughly|around)\b", words(answer)
-        ):
+        if not (fact := quantity(q, a, msg.lang)):
             return None
-        stripped = re.sub(
-            r"\b(?:rund|ungefähr|ca\.?|etwa|about|approximately|roughly|around)\s+", "", answer, flags=re.I
-        )
-        # A standalone figure can use its own directly preceding question as the label.
-        if MEASURE.fullmatch(stripped.strip(" .")) and re.search(r"\b(?:wie|how)\b", words(question)):
-            stripped = "Quantity is " + stripped
-        if not (fact := measured(stripped, lang)):
-            return None
-        facts.append((question, fact[1], fact[2]))
-    if len(facts) != 2 or facts[0][0] == facts[1][0] or facts[0][2] != facts[1][2]:
+        facts.append(fact)
+    if stored and any(fact not in stored for fact in facts):
         return None
-    return abs(facts[0][1] - facts[1][1]), facts[0][2]
+    if len(facts) != 2:
+        return None
+    left, right = facts
+    if words(left.subject) == words(right.subject) or left.dimension != right.dimension:
+        return None
+    if re.search(
+        r"\b(?:hoehe|hoeher|niedriger|height|taller|high|higher)\b", text
+    ) and left.dimension not in {"height", "length"}:
+        return None
+    if re.search(r"\b(?:gewicht|schwerer|weight|heavier)\b", text) and left.dimension != "weight":
+        return None
+    if re.search(r"\b(?:laenge|laenger|length|longer)\b", text) and left.dimension not in {"length", "s"}:
+        return None
+    scale = SCALES.get("length" if left.dimension in {"height", "width", "depth"} else left.dimension, {})
+    unit = left.unit
+    if unit != right.unit:
+        if unit not in scale or right.unit not in scale:
+            return None
+        unit = min([unit, right.unit], key=scale.get)
+
+    def common(f):
+        ratio = Decimal(scale.get(f.unit, 1)) / scale.get(unit, 1)
+        return f.value * ratio, Decimal(1).scaleb(-f.places) * ratio
+
+    x, p = common(left)
+    y, q = common(right)
+    diff = abs(x - y)
+    if unit == "%":
+        unit = msg.say("percentage_points")
+    rounded = diff.quantize(max(p, q).normalize(), rounding=ROUND_HALF_UP)
+    if left.approximate or right.approximate:
+        return msg.say("approximate_difference", value=msg.number(rounded), unit=unit)
+    answer = msg.say(
+        "reported_values", left=left.subject, right=right.subject, value=msg.number(diff), unit=unit
+    )
+    if p != q and rounded != diff:
+        answer += " " + msg.say("rounded_values", value=msg.number(rounded), unit=unit)
+    return answer
 
 
 async def local_general_answer(
@@ -369,7 +433,9 @@ async def local_general_answer(
     scope = turn.scope(actor, msg.lang) if turn and turn.user and allowed else None
     if PERSONAL.search(raw):
         scope = None
-    pairs, chain = turn.previous(scope) if turn and scope and previous_general else ([], "")
+    pairs, chain = (
+        turn.previous(scope, creative_only=creative) if turn and scope and previous_general else ([], "")
+    )
     compare = not creative and not actor.shared and comparison_request(words(raw))
     follow = not creative and (
         general_followup(raw)
@@ -379,16 +445,16 @@ async def local_general_answer(
         or compare
         and bool(pairs)
     )
-    approximate = None
     if compare and turn and scope and previous_general:
         facts, _ = turn.previous(scope, across_topics=True)
-        if facts and (computed := reported_difference(raw, facts, msg)):
+        if facts and (
+            computed := reported_difference(raw, facts, msg, stored=sess.recall("reported") or ())
+        ):
             sess.kind = "general"
             turn.mark = Mark(scope, digest(turn.user, computed), chain or uuid4().hex)
             trace_data.record(context="reported_values", calculation="difference")
             return computed, False
-        approximate = approximate_difference(facts, msg.lang)
-        if approximate:
+        if facts:
             pairs = facts
     if follow and not pairs and peer_pair and actor.owner and scope:
         pairs = [peer_pair]
@@ -416,7 +482,7 @@ async def local_general_answer(
         and getattr(getattr(turn.log.content[turn.position - 1], "native", None), "unresolved", False)
     )
     trace_data.record(context="conversation" if pairs else "new", open_question=unresolved)
-    if compare and not approximate and pairs and (any(MEASURE.search(a) for _, a in pairs) or unresolved):
+    if compare and pairs and (any(MEASURE.search(a) for _, a in pairs) or unresolved):
         sess.kind = "general"
         answer = msg.say(
             "missing_elevation"
@@ -447,24 +513,6 @@ async def local_general_answer(
     if not complexity and (creative or settings.get("length", 40) >= 70):
         complexity = 192 if actor.shared else 256
     answer, ask = await rt.provider.answer(settings, raw, msg.lang, history=pairs, complexity=complexity)
-    if approximate and not ask:
-        measurements = MEASURE.findall(answer)
-        result = (
-            measured("Difference is " + " ".join(measurements[0]), msg.lang)
-            if len(measurements) == 1
-            else None
-        )
-        if (
-            not result
-            or result[1:] != approximate
-            or not re.search(
-                r"\b(?:rund|ungefaehr|ca|etwa|about|approximately|roughly|around)\b", words(answer)
-            )
-        ):
-            answer = msg.say(
-                "approximate_difference", value=msg.number(approximate[0]), unit=approximate[1]
-            )
-        trace_data.record(calculation="approximate_difference")
     if creative and any(words(answer) == words(prior) for _, prior in pairs):
         raise Rejected("repeated_creative")
     trace_data.record(model_result="clarify" if ask else "answer")
@@ -473,6 +521,8 @@ async def local_general_answer(
         turn.mark = Mark(
             scope, digest(turn.user, answer), chain or uuid4().hex, unresolved=ask, creative=creative
         )
+        if not actor.shared and not ask and not creative and (fact := quantity(raw, answer, msg.lang)):
+            sess.remember("reported", (*(sess.recall("reported") or ()), fact)[-6:])
         if ask and not creative and not actor.shared:
             sess.pending = {"type": "model_question", "expires": monotonic() + 120, "compare": compare}
         if (

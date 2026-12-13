@@ -34,9 +34,12 @@ async def test_homecoming_person_and_tracker(installed):
         instant = (
             (today - timedelta(days=n)).replace(hour=18, minute=15, second=0, microsecond=0).timestamp()
         )
-        for key, data in [(person, attrs), (tracker, {})]:
-            h.states.async_set(key, "not_home", data, timestamp=instant - 4000)
-            h.states.async_set(key, "home", data, timestamp=instant)
+        # Person and GPS events refer to the same trip. Only GPS carries an observation time.
+        for value, stamp in (("not_home", instant - 4000), ("home", instant)):
+            h.states.async_set(person, value, attrs, timestamp=stamp)
+            h.states.async_set(
+                tracker, value, {"source_type": "gps", "gps_timestamp": stamp}, timestamp=stamp
+            )
     h.states.async_set(person, "home", attrs, force_update=True)
     h.states.async_set(tracker, "home", force_update=True)
     await db.async_block_till_done()

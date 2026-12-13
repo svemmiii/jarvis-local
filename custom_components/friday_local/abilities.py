@@ -18,7 +18,8 @@ from homeassistant.helpers.event import async_track_state_change_event
 
 from . import equipment, trace_data
 from .access import check_actor, permitted, require
-from .intents import BLOCK, QUESTION, guard_exact, target_matches
+from .intents import BLOCK, POLITE_COMMAND, QUESTION, clean, guard_exact, invalid_setting, target_matches
+from .levels import IDENTIFIER, Relative, adjust, adjustment
 from .model import Rejected, words
 from .policy import all_grants
 
@@ -127,6 +128,94 @@ def number(value):
     return value
 
 
+# A question can refer to an existing device. It cannot supply a new
+# target, a setting, or a command. Do not treat ambient heat as light CCT.
+LEVEL_QUESTIONS = {
+    "brightness": re.compile(
+        r"(?:wie hell (?:ist|leuchtet) (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"welche helligkeit hat (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"auf welche helligkeit ist (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"wie hoch ist (?:die|ihre|seine) helligkeit|"
+        r"how bright is (?:it|the lamp|the light)|what is (?:its|the) brightness)"
+        r"(?: jetzt| gerade| aktuell| im moment| now| right now)?(?: eingestellt)?"
+    ),
+    "kelvin": re.compile(
+        r"(?:wie (?:warm|kalt) leuchtet (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"welche farbtemperatur hat (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"auf welche farbtemperatur ist (?:sie|die|es|die lampe|die leuchte|das licht)|"
+        r"auf wie ?viel kelvin steht (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"what is (?:its|the) colou?r temperature|how many kelvin is it)"
+        r"(?: jetzt| gerade| aktuell| im moment| now| right now)?(?: eingestellt)?"
+    ),
+    "volume": re.compile(
+        r"(?:wie laut ist (?:er|sie|es|der fernseher)|wie hoch ist (?:die|ihre|seine) lautstaerke|"
+        r"how loud is (?:it|the tv)|what is (?:its|the) volume)"
+        r"(?: jetzt| gerade| aktuell| now| right now)?"
+    ),
+    "percentage": re.compile(
+        r"(?:wie ?viel prozent (?:sind das|hat (?:sie|es|er))|what percentage is (?:that|it))"
+        r"(?: jetzt| gerade| aktuell| now| right now)?"
+    ),
+}
+
+
+def level_question(s):
+    if not s.startswith(("wie", "welche ", "auf wie", "auf welche ", "how ", "what ", "und ", "and ")):
+        return None
+    phrase = s.removeprefix("und ").removeprefix("and ")
+    return next((op for op, pattern in LEVEL_QUESTIONS.items() if pattern.fullmatch(phrase)), None)
+
+
+def live_level(msg, item, state, op):
+    """Report only a current, representable HA reading, never a requested setpoint."""
+    if item.domain != ("media_player" if op == "volume" else "light"):
+        raise Rejected("which_target")
+    info = inspect_state(item, state)
+    if not info["available"]:
+        raise Rejected("unavailable")
+    if state.state == "off":
+        return msg.reply("level_off", name=item.name)
+    attrs = state.attributes
+    ops = info["abilities"]
+
+    def current(key):
+        value = attrs.get(key)
+        return value if type(value) in (float, int) and -1e6 < value < 1e6 else None
+
+    def missing():
+        return msg.reply("level_missing", name=item.name, metric=msg.say("feat_" + op))
+
+    if op == "volume":
+        value = current("volume_level")
+        if (
+            not ("step" in ops or "volume" in ops)
+            or value is None
+            or not 0 <= value <= 1
+            or state.state == "standby"
+        ):
+            return missing()
+        return msg.reply("live_volume", name=item.name, value=msg.number(value * 100))
+    if op not in ops:
+        raise Rejected("no_dimming" if op == "brightness" else "no_cct")
+    if state.state != "on":
+        return missing()
+    if op == "brightness":
+        value = current("brightness")
+        if value is None or not 1 <= value <= 255:
+            return missing()
+        return msg.reply("live_brightness", name=item.name, value=max(1, round(100 * value / 255)))
+    value = current("color_temp_kelvin")
+    low = current("min_color_temp_kelvin")
+    high = current("max_color_temp_kelvin")
+    if (
+        attrs.get("color_mode") != ColorMode.COLOR_TEMP
+        or None in (low, value, high)
+        or not 0 < low <= value <= high
+    ):
+        return missing()
+    return msg.reply("live_kelvin", name=item.name, value=msg.number(value))
+
+
 def select(values, term):
     matches = [v for v in choices(values) if words(v) == term]
     if len(matches) != 1:
@@ -166,13 +255,37 @@ def build(rt, actor, item, op, value):
         raise Rejected("feature")
     if op == "brightness" and d == "fan":
         op = "speed"
-    if op == "brightness" and value in ("up", "down") and ("on" in blocked or "off" in blocked):
+    disabled = rt.settings.get("disabled_actions", {}).get(item.entity_id, ())
+    if (
+        op in disabled
+        or op == "step"
+        and "volume" in disabled
+        or d == "light"
+        and op not in {"on", "off"}
+        and ("off" if op == "brightness" and value == 0 else "on") in disabled
+    ):
         raise Rejected("feature")
-    if op == "step" and "step" not in ops and "volume" in ops:
-        volume = number(a.get("volume_level"))
-        if not 0 <= volume <= 1:
-            raise Rejected("feature")
-        op, value = "volume", min(100, max(0, round(volume * 100) + value * 5))
+    if d == "media_player" and op in {"step", "volume"}:
+        if state.state in {"off", "standby"}:
+            raise Rejected("player_off")
+        if op == "step":
+            if value not in (-1, 1):
+                raise Rejected("feature")
+            current = a.get("volume_level")
+            if current is not None:
+                current = number(current)
+                if not 0 <= current <= 1:
+                    raise Rejected("volume_unknown")
+            if "step" not in ops and "volume" in ops:
+                if current is None:
+                    raise Rejected("volume_unknown")
+                op, value = "volume", max(0, min(100, round(current * 100 + value * 5, 8)))
+            elif "step" not in ops:
+                raise Rejected("volume_unsupported")
+        elif "volume" not in ops:
+            raise Rejected("volume_unsupported")
+    if op == "kelvin" and op not in ops:
+        raise Rejected("no_cct")
     if op == "brightness" and op not in ops:
         raise Rejected("no_dimming")
     if (
@@ -199,12 +312,15 @@ def build(rt, actor, item, op, value):
             ),
         )
     if op in {"brightness", "speed", "volume"}:
-        if value in ("up", "down"):
-            if state.state != "on" or op != "brightness":
+        if isinstance(value, Relative):
+            if op != "brightness":
                 raise Rejected("feature")
-            value = max(
-                0, min(100, round(number(a.get("brightness")) * 100 / 255) + (10 if value == "up" else -10))
-            )
+            if state.state != "on":
+                raise Rejected("light_off")
+            current = a.get("brightness")
+            if type(current) not in (int, float) or not 1 <= current <= 255:
+                raise Rejected("brightness_unknown")
+            value = adjust(max(1, current * 100 / 255), 1, 100, value)
         if not 0 <= value <= 100:
             raise Rejected("feature")
         if op == "volume":
@@ -235,12 +351,13 @@ def build(rt, actor, item, op, value):
         low, high = number(a.get("min_color_temp_kelvin")), number(a.get("max_color_temp_kelvin"))
         if not 0 < low <= high:
             raise Rejected("feature")
-        if value in ("warm", "cold"):
+        if isinstance(value, Relative):
             if state.state != "on":
-                raise Rejected("feature")
-            value = int(
-                min(high, max(low, number(a.get("color_temp_kelvin")) + (300 if value == "cold" else -300)))
-            )
+                raise Rejected("light_off")
+            current = a.get("color_temp_kelvin")
+            if type(current) not in (int, float) or not low <= current <= high:
+                raise Rejected("cct_unknown")
+            value = int(adjust(current, low, high, value))
         if not low <= value <= high:
             raise Rejected("kelvin_bounds")
         return (
@@ -305,12 +422,17 @@ def parse(s):
     if step := re.fullmatch(r"turn (?:(?:the )?volume (?:of |on )?)?(.+?) (up|down)", s):
         if not re.search(r"\b(?:and|or|on|off|up|down)\b", step[1]):
             return step[1], "step", 1 if step[2] == "up" else -1
-    if mix := re.fullmatch(r"(.+?) (?:und|and) (?:etwas |a little )?(waermer|kaelter|warmer|cooler)", s):
+    if mix := re.fullmatch(
+        r"(.+?) (?:und|and) ((?:etwas |ein wenig |a little )?)(waermer|kaelter|warmer|cooler)", s
+    ):
         if explicit and (first := parse(mix[1])) and first[1] == "brightness" and isinstance(first[2], int):
             return (
                 first[0],
                 "brightness_kelvin",
-                (first[2], "warm" if mix[2] in {"waermer", "warmer"} else "cold"),
+                (
+                    first[2],
+                    Relative((-1 if mix[3] in {"waermer", "warmer"} else 1) * (5 if mix[2] else 10)),
+                ),
             )
         return None
     s = re.sub(r"^(?:(?:schalte?|stelle?|setze?|mache?|dim(?:me?)?|set|make|turn|switch) )", "", s)
@@ -344,12 +466,12 @@ def parse(s):
     ):
         v = m[2]
         if v in {"heller", "brighter", "dunkler", "dimmer"}:
-            return m[1], "brightness", "up" if v in {"heller", "brighter"} else "down"
+            return m[1], "brightness", Relative(10 if v in {"heller", "brighter"} else -10)
         if v in {"lauter", "louder", "leiser", "quieter"}:
             return m[1], "step", 1 if v in {"lauter", "louder"} else -1
         if v in {"stumm", "lautlos"}:
             return m[1], "mute", True
-        return m[1], "kelvin", "warm" if v in {"waermer", "warmer"} else "cold"
+        return m[1], "kelvin", Relative(-10 if v in {"waermer", "warmer"} else 10)
     if m := re.fullmatch(r"(.+?) (?:auf|to) (\d{3,5}) (?:kelvin|k)", s):
         return m[1], "kelvin", int(m[2])
     if m := re.fullmatch(r"(.+?) (?:auf |to )?(\w+)", s):
@@ -390,6 +512,8 @@ def parse(s):
 
 async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
     await check_actor(rt, actor)
+    if guard:
+        guard()
     try:
         service, data, match = build(rt, actor, item, op, value)
     except Rejected as exc:
@@ -418,10 +542,10 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
         except TypeError, Rejected:
             return False
 
-    trace_data.record(stage="dispatch", ability=op, parameter_check="valid")
+    trace_data.record(stage="dispatch", operation=op, ability=op, parameter_check="valid")
     start = monotonic()
     stop = async_track_state_change_event(rt.hass, [item.entity_id], changed)
-    success = False
+    success = sent = False
     try:
         async with asyncio.timeout(rt.settings["confirmation_seconds"]):
             async with getattr(rt, "hardware_slots", nullcontext()):
@@ -429,18 +553,36 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
                 if guard:
                     guard()
                 service, data, match = build(rt, actor, item, op, value)
-                await rt.hass.services.async_call(
-                    item.domain,
-                    service,
-                    {"entity_id": item.entity_id, **data},
-                    blocking=True,
-                    context=actor.context,
-                )
+                rt.check_request()
+                if not rt.hass.services.has_service(item.domain, service):
+                    raise Rejected("feature")
+                if (
+                    item.domain == "light"
+                    and (op == "off" or op == "brightness" and value == 0)
+                    and confirmed()
+                ):
+                    sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), "off"
+                    return msg.reply("already_off", name=item.name)
+                if item.domain == "media_player" and op == "step":
+                    volume = rt.hass.states.get(item.entity_id).attributes.get("volume_level")
+                    if (value == 1 and volume == 1) or (value == -1 and volume == 0):
+                        sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), op
+                        return msg.reply("volume_limit", name=item.name)
+                sent = True
+                with trace_data.measure("service_ms"):
+                    await rt.hass.services.async_call(
+                        item.domain,
+                        service,
+                        {"entity_id": item.entity_id, **data},
+                        blocking=True,
+                        context=actor.context,
+                    )
             if service == "send_command":
                 return msg.reply("unconfirmed")
-            while not confirmed():
-                event.clear()
-                await event.wait()
+            with trace_data.measure("confirmation_ms"):
+                while not confirmed():
+                    event.clear()
+                    await event.wait()
             success = True
     except TimeoutError:
         pass
@@ -449,12 +591,14 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
     finally:
         stop()
         trace_data.record(
-            dispatch_ms=round((monotonic() - start) * 1000, 1), confirmed=int(success), sent=1
+            dispatch_ms=round((monotonic() - start) * 1000, 1), confirmed=int(success), sent=int(sent)
         )
     await check_actor(rt, actor)
     require(rt, actor, item, 2)
+    if not sent:
+        raise Rejected("busy")
     if not success:
-        return msg.reply("unconfirmed")
+        return msg.reply("volume_unconfirmed" if op in {"volume", "step"} else "unconfirmed")
     sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), op
     if item.domain == "light" and op == "brightness" and isinstance(value, int):
         if value == 0:
@@ -489,9 +633,59 @@ def media_targets(rt, actor, hits, items, op, value):
     return equipment.one_per_device(good)
 
 
-async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
+def missing_target(rt, actor, msg, sess, items, op, value):
+    """A missing explicit name never implies the only device available."""
+    from .const import MAX_GROUP
+
+    domains = {
+        "brightness": {"light"},
+        "kelvin": {"light"},
+        "brightness_kelvin": {"light"},
+        "step": {"media_player", "remote"},
+        "volume": {"media_player"},
+    }.get(op)
+    allowed = []
+    for item in items:
+        if domains and item.domain not in domains or not permitted(rt, actor, item, 2):
+            continue
+        if op not in inspect_state(item, rt.hass.states.get(item.entity_id))["abilities"] and not (
+            op == "step"
+            and item.domain == "media_player"
+            or op == "brightness_kelvin"
+            and item.domain == "light"
+        ):
+            continue
+        if len(allowed) >= MAX_GROUP:
+            raise Rejected("too_many")
+        allowed.append(item)
+    if allowed:
+        sess.pending = {
+            "type": "feature",
+            "items": allowed,
+            "op": op,
+            "value": value,
+            "expires": monotonic() + 30,
+            "needs_name": True,
+        }
+        return msg.reply("which_target", ask=True)
+    return msg.reply("no_target")
+
+
+async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending, *, form=None):
     ask = re.fullmatch(r"(?:was kann|welche funktionen hat|what can|show features of) (.+?)(?: do)?", s)
-    plan = parse(s)
+    with_units = clean(raw.replace("%", " prozent ")) if "%" in raw else s
+    with_units = form or with_units
+    graded = adjustment(with_units, raw)
+    # A polite infinitive names the same operation as an imperative. Preserve
+    # the original question check for every other form.
+    if not graded and (polite := POLITE_COMMAND.fullmatch(with_units)):
+        if m := re.fullmatch(
+            r"(.+?) auf (\d{1,3}) prozent (?:stellen|einstellen|dimmen|setzen)", polite[1]
+        ):
+            graded = (m[1], "brightness", int(m[2]))
+        elif m := re.fullmatch(r"stell (.+?) auf (\d{1,3}) prozent", polite[1]):
+            graded = (m[1], "brightness", int(m[2]))
+    plan = graded or parse(with_units)
     if plan and plan[1] in {"step", "volume", "mute"}:
         # Repair a malformed article only in an already classified media request.
         label = re.sub(r"^dern (?=(?:fernseher|tv|lautsprecher|television)\b)", "den ", plan[0])
@@ -509,39 +703,74 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending):
         pool = pending["items"]
         for item in pool:
             require(rt, actor, item, 2)
-        hit = equipment.choose(pool, s, write=True)
+        if pending.get("needs_name") and equipment.choice_number(s) is not None:
+            hit = None
+        else:
+            hit = equipment.choose(pool, s, write=True, raw=raw)
         if hit:
             return await send(rt, actor, msg, sess, hit, pending["op"], pending["value"])
         sess.pending = pending
         return msg.reply("choose", ask=True, names=equipment.source_labels(pool))
-    if plan and (
-        re.search(r"[-−+]\s*\d|\d[,.]\d", raw)
-        or plan[1] != "brightness_kelvin"
-        and re.search(r"\b(?:oder|or|und|and)\b", s)
-    ):
+    if plan and invalid_setting(raw):
+        raise Rejected("setting_format")
+    if plan and plan[1] != "brightness_kelvin" and re.search(r"\b(?:oder|or|und|and)\b", with_units):
         raise Rejected("feature")
-    if not ask and (not plan or "?" in raw):
+    if not ask and (not plan or "?" in raw and not graded):
         return None
     label = ask[1] if ask else plan[0]
     from .memory import matching
 
-    if plan:
-        guard_exact(rt, actor, label)
-    hits, _ = await target_matches(label, items, all_grants(rt))
-    hits = list(dict.fromkeys(hits + matching(rt, actor, label, items)))
-    if not hits and label in {"it", "es", "sie", "die", "ihn", "them"}:
-        if old == "control" or not old and (remembered := sess.recall("control")):
-            refs = ids if old == "control" else remembered[0]
-            hits = [i for i in items if (i.entity_id, i.identity) in refs]
+    explicit_ids = IDENTIFIER.findall(raw)
+    if explicit_ids and plan:
+        if len(explicit_ids) != 1 or re.sub(r"^(?:der|die|das|den|the) ", "", label) != words(
+            explicit_ids[0]
+        ):
+            raise Rejected("no_target")
+        explicit = rt.catalog.live(explicit_ids[0].lower())
+        if not explicit or not permitted(rt, actor, explicit, 2, fresh=True):
+            raise Rejected("no_target")
+        hits = [explicit]
+    elif plan and (
+        label in {"it", "es", "sie", "die", "ihn", "den", "them", "das"}
+        or label in {"das licht", "die lampe", "that light", "the light"}
+        and old == "control"
+        and len(ids) == 1
+        and ids[0][0].startswith("light.")
+        and plan[1] in {"brightness", "kelvin"}
+        and isinstance(plan[2], Relative)
+        and not rt.catalog.exact_names.get(label.split()[-1])
+    ):
+        hits = [i for i in items if (i.entity_id, i.identity) in ids] if old == "control" else []
+        if old == "control" and len(hits) != len(ids):
+            raise Rejected("targets_changed")
+    else:
+        if plan:
+            guard_exact(rt, actor, label)
+        hits, _ = await target_matches(label, items, all_grants(rt))
+        hits = list(dict.fromkeys(hits + matching(rt, actor, label, items)))
     if not hits:
-        return None if ask else msg.reply("which_target", ask=True)
-    if plan and plan[1] in {"step", "volume", "mute", "play", "pause", "next", "previous", "source"}:
+        if ask:
+            return None
+        return missing_target(rt, actor, msg, sess, items, plan[1], plan[2])
+    if (
+        plan
+        and plan[1] == "brightness"
+        and type(plan[2]) is int
+        and all(i.domain == "media_player" for i in hits)
+    ):
+        if not re.search(r"helligkeit|heller|dimm|bright", s):
+            plan = (label, "volume", plan[2])
+    if (
+        plan
+        and not explicit_ids
+        and plan[1] in {"step", "volume", "mute", "play", "pause", "next", "previous", "source"}
+    ):
         hits = media_targets(rt, actor, hits, items, plan[1], plan[2])
     if len(hits) > 8:
         raise Rejected("too_many")
     if len(hits) > 1:
         for i in hits[:8]:
-            require(rt, actor, i)
+            require(rt, actor, i, 1 if ask else 2)
         if not ask:
             sess.pending = {
                 "type": "feature",

@@ -14,7 +14,7 @@ from . import abilities, trace_data
 from .access import check_actor, require
 from .actions import switch
 from .context import Session
-from .intents import BLOCK, guard_exact, parse_command
+from .intents import BLOCK, guard_exact, invalid_setting, parse_command
 from .model import Rejected, words
 from .policy import effective
 
@@ -302,12 +302,12 @@ async def handle(rt, actor, msg, sess, raw, text):
     if not (actor.owner or actor.personal) or not (table := graph(rt)) or BLOCK.search(text) or "?" in raw:
         return None
     ordinary = parse_command(raw)
-    feature = abilities.parse(text)
+    feature = abilities.adjustment(text, raw) or abilities.parse(text)
     if ordinary:
         target = ordinary.target
         op = "brightness" if ordinary.action == "level" else ordinary.action
         value = ordinary.percent
-    elif feature and not re.search(r"[-−+]\s*\d|\d[,.]\d", raw):
+    elif feature and not invalid_setting(raw):
         target, op, value = feature
     else:
         return None
@@ -365,6 +365,12 @@ async def handle(rt, actor, msg, sess, raw, text):
     power = powers[0] if powers and op != "off" and not (op == "brightness" and value == 0) else None
     supply = live(rt, actor, power["supply"], "switch") if power else None
 
+    relative = (
+        isinstance(value, abilities.Relative)
+        or op == "brightness_kelvin"
+        and isinstance(value[1], abilities.Relative)
+    )
+
     def guard():
         if graph(rt) is not table:
             raise Rejected("targets_changed")
@@ -421,6 +427,8 @@ async def handle(rt, actor, msg, sess, raw, text):
 
     try:
         step()
+        if relative and (supply and state(supply) != "on" or any(state(i) != "on" for i in items)):
+            raise Rejected("light_off")
         for item in items:
             if state(item) not in {"unknown", "unavailable"}:
                 abilities.build(rt, actor, item, op, value)

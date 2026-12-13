@@ -1,6 +1,6 @@
 # Entwicklungstests und Messprotokoll
 
-[Aktueller Prüfbericht für v0.2.1 mit A01–A45, B01–B60 und C01–C48](TESTBERICHT-v0.2.1.md) · [Frühere Prüfung von v0.1.4](TESTBERICHT-v0.1.4.md)
+[Aktueller Prüfbericht 0.2.2](TESTBERICHT-v0.2.2.md#arbeitsstand-32) · [Getrenntes Docker-Labor](PI-DOCKER-v0.2.2-32.md) · [Prüfbericht für v0.2.1 mit A01–A45, B01–B60 und C01–C48](TESTBERICHT-v0.2.1.md) · [Frühere Prüfung von v0.1.4](TESTBERICHT-v0.1.4.md)
 
 ## Tests wiederholen
 
@@ -31,7 +31,7 @@ Der Test richtet 1.000 synthetische, ausdrücklich zum Lesen freigegebene Entit�
 
 ## Ressourcenabnahme auf dem Referenz-Pi
 
-Ein Testcontainer mit einer Kopie der Referenzkonfiguration schützt die produktive Wohnungssteuerung vor Testaktionen. HA-Version, externe Dienste, Zahl der Entitäten und Hardwareprofil für beide Durchläufe gleich halten. Pro Zustand drei Wiederholungen mit identischer Aufwärmphase messen. In jedem Durchlauf dieselbe laufende HA-Prozess-ID vom Host verwenden. Bei HA als Hauptprozess des Containers ermittelt `docker inspect --format '{{.State.Pid}}' <Containername>` die PID. Bei einem Init-Prozess im Container die PID des Python-HA-Prozesses per `docker top` ermitteln.
+Verwende einen separaten Testrechner mit synthetischen Registrierungen und isolierten Zielen. Die produktive Konfiguration bleibt auf dem Wohnungs-Pi. HA-Version, externe Dienste, Zahl der Entitäten und Hardwareprofil für beide Durchläufe gleich halten. Pro Zustand drei Wiederholungen mit identischer Aufwärmphase messen. In jedem Durchlauf dieselbe laufende HA-Prozess-ID vom Host verwenden. Bei HA als Hauptprozess des Containers ermittelt `docker inspect --format '{{.State.Pid}}' <Containername>` die PID. Bei einem Init-Prozess im Container die PID des Python-HA-Prozesses per `docker top` ermitteln.
 
 ```bash
 python3 tools/measure_process.py HA_PID --seconds 600 --interval 5
@@ -48,7 +48,7 @@ python3 tools/measure_process.py HA_PID --seconds 600 --interval 5
 | Voice und Modell | Dasselbe physische Voice PE, dieselbe STT-/TTS-Pipeline und dieselbe Modell-ID. Je 20 Sprachbeispiele und Warm-/Kaltzeiten getrennt messen. Gerät, Firmware, beobachtete Wirkung und nicht verfügbare Funktionen protokollieren. |
 | Releasevergleich | Unterschiede über 10 % bei einer P05-Kennzahl begründen. Das erste Release setzt die Referenz erst mit den bestandenen Hardwareläufen. |
 
-Der 72-Stunden-Verlauf kann mit konstantem Speicherbedarf in eine neue CSV geschrieben werden. Auf dem Docker-Host liefert `docker top homeassistant -eo pid,comm,args` die PID des Home-Assistant-Pythonprozesses. In den folgenden Befehl dessen PID einsetzen. Losgelöst davon einen Vergleichslauf mit demselben HA-Zustand und deaktivierter Integration erfassen.
+Der 72-Stunden-Verlauf kann mit konstantem Speicherbedarf in eine neue CSV geschrieben werden. Auf dem Docker-Host liefert `docker top friday-praxis -eo pid,comm,args` die PID des Home-Assistant-Pythonprozesses. In den folgenden Befehl dessen PID einsetzen. Losgelöst davon einen Vergleichslauf mit demselben HA-Zustand und deaktivierter Integration erfassen.
 
 ```bash
 python3 tools/measure_process.py HA_PID --seconds 259200 --interval 60 --series friday-72h.csv

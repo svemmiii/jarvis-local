@@ -99,6 +99,19 @@ def vector(text):
 
 
 TRAINED = [(intent, *vector(example)) for intent, examples in EXAMPLES.items() for example in examples]
+
+
+# An inverted index of the immutable training examples. Integer products,
+# floating point division, tie order, anchors and thresholds are unchanged.
+def _postings():
+    result = {}
+    for index, (_, example, _) in enumerate(TRAINED):
+        for feature, count in example.items():
+            result.setdefault(feature, []).append((index, count))
+    return {key: tuple(value) for key, value in result.items()}
+
+
+_POSTINGS = _postings()
 OBJECTS = re.compile(
     r"\b(?:licht\w*|light\w*|lampe\w*|schalt\w*|mach(?:e|en)?|turn|switch|timer|sensor\w*|co2|nicht|kein\w*|not|never|wenn|if|wetter|weather)\b"
 )
@@ -127,8 +140,11 @@ def social(text):
         return ""
     sample, length = vector(text)
     scores = {}
-    for intent, example, norm in TRAINED:
-        dot = sum(n * sample.get(k, 0) for k, n in example.items())
+    products = [0] * len(TRAINED)
+    for feature, count in sample.items():
+        for index, weight in _POSTINGS.get(feature, ()):
+            products[index] += count * weight
+    for dot, (intent, _, norm) in zip(products, TRAINED, strict=True):
         scores[intent] = max(scores.get(intent, 0), dot / (norm * length))
     best, second = sorted(scores, key=scores.get, reverse=True)[:2]
     trace_data.record(classifier_confidence=round(scores[best], 2))
@@ -162,7 +178,14 @@ def knowledge(text):
         r"\b(?:erfunden|funktionsweise|entsteh\w*|ursprung|definition|bedeutung|allgemein|prinzip|unterschied zwischen|wozu dient|wofuer braucht man|wie (?:misst|erkennt|berechnet) man|invented|what makes|difference between|how (?:to|can one) measure|chemisch\w*)\b",
         text,
     )
-    return bool((DEFINITION.search(text) or conceptual) and not anchored)
+    causal = re.search(
+        r"^(?:weshalb|wieso|warum|wodurch|wie kommt es dass|was passiert wenn|wie kann es sein dass|why|what causes|how come)\b",
+        text,
+    ) and not re.search(
+        r"\b(?:an|ein|aus|off|on|offen|geoeffnet|geschlossen|gestern|heute|yesterday|now|jetzt|sensor|status|unavailable|verfuegbar|erreichbar|schalt\w*|switch\w*)\b",
+        text,
+    )
+    return bool((DEFINITION.search(text) or conceptual or causal) and not anchored)
 
 
 def needs_live(text):

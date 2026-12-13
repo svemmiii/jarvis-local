@@ -1,4 +1,24 @@
-# Update auf FRIDAY Local v0.2.1
+# Update auf FRIDAY Local v0.2.2
+
+## Von v0.2.1 auf v0.2.2
+
+Arbeitsstand 32 ist eine Testversion. Für HA Container gilt die [Anleitung für den isolierten Raspberry Pi mit vollständiger Sicherung und Wiederherstellung](PI-DOCKER-v0.2.2-32.md). Lasttests nur auf dem getrennten Testsystem mit simulierten Geräten durchführen. Eine praktische Installation folgt anschließend auf einer eigenen Instanz.
+
+Gegenüber Stand 31 ändern sich weder Speicherformat noch Domain, Versionsnummer oder Rechtekonfiguration. Der kurze Timerbezug ist flüchtig. Nach dem Neuladen muss ein abgebrochenes Gespräch neu begonnen werden. Der strenge Wiederholungsschutz nutzt weiterhin 512 Einträge mit 120 Sekunden Gültigkeit. Reine Lesezugriffe werden seit der Kapazitätstrennung gesondert behandelt. [Überlastverhalten](BEDIENUNG-v0.2.2.md#bei-überlast)
+
+1. Sichere den vollständigen zusammengehörigen Stand mit Integration, Konfiguration, Registry, privatem Speicher und bei Bedarf Recorder. Bewahre das bisherige Archiv auf. Prüfe aktive Schaltpläne und Fälligkeiten vor dem Wechsel. Wähle einen Zeitpunkt ohne ausstehende Schaltungen.
+2. Halte HA an und ersetze ausschließlich den Ordner `custom_components/friday_local` vollständig. Starte HA. Behalte den vorhandenen Eintrag. Domain, Konfigurationseintrag und vorhandene Speicherschlüssel bleiben gleich. Für diesen Schritt gibt es kein Umbenennungsskript.
+3. Prüfe Rechte und Sperren, Gerätezuordnungen, offene Timer und Erinnerungen, bestätigte Angaben, Modelloptionen und Diagnose. Alte Aufträge erhalten rückwirkend keine erfundene Registrierung. Neue Aufträge speichern ergänzende Angaben zur Identität und zum Versand. Beim Neustart kann ein nicht mehr eindeutig belegter Schaltplan als blockiert enden. Prüfe den Verlauf vor einem neuen Auftrag.
+4. Eine bereits bewusst aktivierte Automatik bleibt bei unveränderter Verbindung und gültiger Bindung erhalten. Prüfe die exklusive Nutzung vor einem manuellen Modell-Reload. [Weitere Hinweise zur Wartung](BEDIENUNG-v0.2.2.md).
+5. Sichere für den Rückweg auch den neuen Stand. Stoppe HA und stelle die zusammengehörige alte Sicherung einschließlich Code und Daten wieder her. Version 0.2.1 akzeptiert die erweiterten Daten neuer Aufträge nicht durchgehend. Ein isolierter Austausch der Python-Dateien ist deshalb ungeeignet. Berücksichtige bereits ausgeführte Aktionen und Fälligkeiten seit der Sicherung, damit sie nicht doppelt ausgelöst werden.
+
+Bei Leuchten, die nur wegen der Wortendung „-glocke“ oder „-glocken“ als geschützt galten, ändert sich die für Freigaben verwendete Kennung. Alte Rechte gelten nicht für die neue Einordnung. Falls du eine solche Leuchte verwenden möchtest, prüfe Ziel und Funktion und bestätige die Auswahl neu. Einträge mit anderen Risikomerkmalen bleiben geschützt.
+
+Noch offene Gesprächsrückfragen gehen beim Neuladen verloren. Kontrolliere nach dem Start zunächst die Liste der bereits gespeicherten Timer und Erinnerungen. Wiederhole eine offene Anweisung nur, wenn der gewünschte Eintrag fehlt.
+
+Die [Laborprüfung](TESTBERICHT-v0.2.2.md) verwendet synthetische Daten. Sie ersetzt keinen Wiederherstellungsversuch deiner eigenen Sicherung.
+
+## Historische Updates auf v0.2.1
 
 ## Von v0.2.0 oder v0.1.4 auf v0.2.1
 

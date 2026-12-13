@@ -1,0 +1,796 @@
+{
+  "project": "FRIDAY Local 0.2.2",
+  "stand": "07",
+  "date": "2026-12-12",
+  "python": "3.14.10",
+  "platform": "Linux x86_64",
+  "home_assistant": "2026.12.2",
+  "notes": "Lokal, synthetische Daten. Die Testmengen überschneiden sich. Die Hauptprüfung und die erste Versionsauswahl liefen vor der letzten Änderung an language.py. Die zweite Auswahl enthält die neuen Fälle und acht zusätzliche Haushalte.",
+  "before": {
+    "main": {
+      "http": "13 passed, 18 warnings in 197.70s (0:03:17)",
+      "waits": "8 passed, 13 warnings in 77.68s (0:01:17)",
+      "core": "825 passed, 386 warnings in 169.58s (0:02:49)"
+    },
+    "coverage": [
+      "Name                                                 Stmts   Miss Branch BrPart   Cover",
+      "---------------------------------------------------------------------------------------",
+      "custom_components/friday_local/__init__.py              57      1      4      1  96.72%",
+      "custom_components/friday_local/abilities.py            421     40    274     35  88.35%",
+      "custom_components/friday_local/access.py               168      0    102      0 100.00%",
+      "custom_components/friday_local/actions.py              107      4     52      5  94.34%",
+      "custom_components/friday_local/activity_stats.py       123      0     56      2  98.88%",
+      "custom_components/friday_local/admin.py                182      0     72      0 100.00%",
+      "custom_components/friday_local/arrival.py               91      9     52      7  87.41%",
+      "custom_components/friday_local/binary_sensor.py         22      0     12      0 100.00%",
+      "custom_components/friday_local/bindings.py              96      7     46      8  89.44%",
+      "custom_components/friday_local/catalog.py              213      9     94     12  92.51%",
+      "custom_components/friday_local/config_flow.py          347      0    130      0 100.00%",
+      "custom_components/friday_local/console.py              255     23    128     18  88.25%",
+      "custom_components/friday_local/const.py                 14      0      0      0 100.00%",
+      "custom_components/friday_local/context.py              206     12     88      9  92.86%",
+      "custom_components/friday_local/control_proposal.py      89      7     44      4  90.23%",
+      "custom_components/friday_local/conversation.py          80      1     10      2  96.67%",
+      "custom_components/friday_local/corrections.py           94     16     48     11  78.17%",
+      "custom_components/friday_local/correlation.py           92     13     32      5  85.48%",
+      "custom_components/friday_local/creative.py             124      7     64     10  90.96%",
+      "custom_components/friday_local/delivery.py             214     14     88     10  91.39%",
+      "custom_components/friday_local/diagnostics.py            6      0      2      0 100.00%",
+      "custom_components/friday_local/durations.py            117      2     64      1  98.34%",
+      "custom_components/friday_local/encyclopedia.py         334     24    174     24  90.16%",
+      "custom_components/friday_local/equipment.py            156     12     78      8  89.74%",
+      "custom_components/friday_local/habits.py               429     38    198     32  88.52%",
+      "custom_components/friday_local/history.py              285     15    124     16  92.42%",
+      "custom_components/friday_local/intents.py              126      6     64      4  93.68%",
+      "custom_components/friday_local/interpreter.py          190     10    114      8  93.42%",
+      "custom_components/friday_local/journal.py               77      9     26      8  83.50%",
+      "custom_components/friday_local/language.py             106      3     72      4  96.07%",
+      "custom_components/friday_local/levels.py                81      7     40      6  87.60%",
+      "custom_components/friday_local/local_facts.py          116     11     56      9  87.21%",
+      "custom_components/friday_local/maintenance.py          426     31    172     17  91.97%",
+      "custom_components/friday_local/memory.py               154     14     92     15  88.21%",
+      "custom_components/friday_local/messages.py              23      0      0      0 100.00%",
+      "custom_components/friday_local/metadata.py             152     10     78     11  90.87%",
+      "custom_components/friday_local/model.py                 65      1      8      1  97.26%",
+      "custom_components/friday_local/notification.py          55      2     28      2  95.18%",
+      "custom_components/friday_local/panel_tools.py           94      3     22      2  95.69%",
+      "custom_components/friday_local/people.py               505     58    306     45  85.82%",
+      "custom_components/friday_local/personality.py           42      0     22      0 100.00%",
+      "custom_components/friday_local/plans.py                447     52    220     45  84.26%",
+      "custom_components/friday_local/policy.py               120      4     58      5  94.94%",
+      "custom_components/friday_local/presence.py             306     12    152     15  94.10%",
+      "custom_components/friday_local/presence_sources.py      89      0     54      0 100.00%",
+      "custom_components/friday_local/profiles.py              44      2     20      2  93.75%",
+      "custom_components/friday_local/provider.py             460     26    192     15  92.79%",
+      "custom_components/friday_local/public_questions.py      14      0      4      0 100.00%",
+      "custom_components/friday_local/queries.py              423     52    222     38  85.43%",
+      "custom_components/friday_local/readings.py             282     42    142     14  82.55%",
+      "custom_components/friday_local/recorder_rows.py         15      0      4      0 100.00%",
+      "custom_components/friday_local/relations.py            352     45    190     40  83.21%",
+      "custom_components/friday_local/resources.py            120     29     54      5  77.01%",
+      "custom_components/friday_local/retrospect.py           363     35    186     31  87.61%",
+      "custom_components/friday_local/router.py               664     59    444     64  88.36%",
+      "custom_components/friday_local/runtime.py              497     33    172     25  91.03%",
+      "custom_components/friday_local/schedule.py             493     18    272     23  94.64%",
+      "custom_components/friday_local/selection.py            124      4     68      5  95.31%",
+      "custom_components/friday_local/semantic.py              72      0     30      0 100.00%",
+      "custom_components/friday_local/sensor.py                50      0      2      0 100.00%",
+      "custom_components/friday_local/spoken.py               231     18    144     20  88.80%",
+      "custom_components/friday_local/storage.py              244      0     62      0 100.00%",
+      "custom_components/friday_local/trace_data.py            71      2     50      4  95.04%",
+      "custom_components/friday_local/tts.py                  126     10     34      9  88.12%",
+      "custom_components/friday_local/understanding.py        101      4     56      4  94.90%",
+      "---------------------------------------------------------------------------------------",
+      "TOTAL                                                12242    866   5968    716  90.70%",
+      "Name                                            Stmts   Miss Branch BrPart    Cover",
+      "-----------------------------------------------------------------------------------",
+      "custom_components/friday_local/access.py          168      0    102      0  100.00%",
+      "custom_components/friday_local/admin.py           182      0     72      0  100.00%",
+      "custom_components/friday_local/config_flow.py     347      0    130      0  100.00%",
+      "-----------------------------------------------------------------------------------",
+      "TOTAL                                             697      0    304      0  100.00%"
+    ],
+    "versions": {
+      "2026.11.0": {
+        "tests": 313,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 40.614,
+        "pytest": "313 passed, 172 warnings in 40.61s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 37,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.11.3": {
+        "tests": 313,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 42.984,
+        "pytest": "313 passed, 172 warnings in 42.98s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 37,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.12.0b7": {
+        "tests": 313,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 42.089,
+        "pytest": "313 passed, 172 warnings in 42.09s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 37,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.12.2": {
+        "tests": 313,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 43.181,
+        "pytest": "313 passed, 172 warnings in 43.18s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 37,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      }
+    },
+    "language_sha256": "dfcb8c97ef84490b293aa27f114c2c98e07d8eb497bbbadaf172df47046df2a2"
+  },
+  "after": {
+    "versions": {
+      "2026.11.0": {
+        "tests": 331,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 47.327,
+        "pytest": "331 passed, 190 warnings in 47.32s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.scenarios_022": 8,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 47,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.11.3": {
+        "tests": 331,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 44.066,
+        "pytest": "331 passed, 190 warnings in 44.20s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.scenarios_022": 8,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 47,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.12.0b7": {
+        "tests": 331,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 47.093,
+        "pytest": "331 passed, 190 warnings in 47.09s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.scenarios_022": 8,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 47,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      },
+      "2026.12.2": {
+        "tests": 331,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "seconds": 49.551,
+        "pytest": "331 passed, 190 warnings in 49.68s",
+        "modules": {
+          "tests.probe_022": 12,
+          "tests.scenarios_022": 8,
+          "tests.test_natural_controls": 42,
+          "tests.test_revision_timers": 36,
+          "tests.test_v022_arrival": 4,
+          "tests.test_v022_context": 7,
+          "tests.test_v022_delivery": 4,
+          "tests.test_v022_interpreter": 21,
+          "tests.test_v022_knowledge": 12,
+          "tests.test_v022_levels": 12,
+          "tests.test_v022_numbers": 17,
+          "tests.test_v022_orders": 47,
+          "tests.test_v022_ownership": 18,
+          "tests.test_v022_personal": 6,
+          "tests.test_v022_plans": 10,
+          "tests.test_v022_privacy": 5,
+          "tests.test_v022_public": 18,
+          "tests.test_v022_sources": 3,
+          "tests.test_v022_spoken": 17,
+          "tests.test_v022_statistics": 8,
+          "tests.test_v022_trace": 16,
+          "tests.test_v022_writing": 8
+        }
+      }
+    },
+    "selection": [
+      "tests/test_v022_arrival.py",
+      "tests/test_v022_context.py",
+      "tests/test_v022_delivery.py",
+      "tests/test_v022_interpreter.py",
+      "tests/test_v022_knowledge.py",
+      "tests/test_v022_levels.py",
+      "tests/test_v022_numbers.py",
+      "tests/test_v022_orders.py",
+      "tests/test_v022_ownership.py",
+      "tests/test_v022_personal.py",
+      "tests/test_v022_plans.py",
+      "tests/test_v022_privacy.py",
+      "tests/test_v022_public.py",
+      "tests/test_v022_sources.py",
+      "tests/test_v022_spoken.py",
+      "tests/test_v022_statistics.py",
+      "tests/test_v022_trace.py",
+      "tests/test_v022_writing.py",
+      "tests/test_revision_timers.py",
+      "tests/test_natural_controls.py",
+      "tests/probe_022.py",
+      "tests/scenarios_022.py"
+    ],
+    "journeys": [
+      {
+        "index": 0,
+        "language": "de",
+        "platform": "mqtt",
+        "color": true,
+        "percent": 26,
+        "turns": 12,
+        "dispatch": 4,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 1,
+        "language": "de",
+        "platform": "shelly",
+        "color": false,
+        "percent": 37,
+        "turns": 12,
+        "dispatch": 3,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 2,
+        "language": "de",
+        "platform": "matter",
+        "color": true,
+        "percent": 54,
+        "turns": 12,
+        "dispatch": 4,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 3,
+        "language": "de",
+        "platform": "knx",
+        "color": true,
+        "percent": 63,
+        "turns": 12,
+        "dispatch": 4,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 4,
+        "language": "de",
+        "platform": "zha",
+        "color": false,
+        "percent": 78,
+        "turns": 12,
+        "dispatch": 3,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 5,
+        "language": "de",
+        "platform": "esphome",
+        "color": true,
+        "percent": 81,
+        "turns": 12,
+        "dispatch": 4,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 6,
+        "language": "en",
+        "platform": "zwave_js",
+        "color": true,
+        "percent": 48,
+        "turns": 12,
+        "dispatch": 4,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      },
+      {
+        "index": 7,
+        "language": "en",
+        "platform": "deconz",
+        "color": false,
+        "percent": 57,
+        "turns": 12,
+        "dispatch": 3,
+        "model": 0,
+        "web": 0,
+        "status": "passed"
+      }
+    ],
+    "responsiveness": {
+      "concurrent": {
+        "pytest": "1 failed, 2 passed, 8 warnings in 10.12s",
+        "measurements": [
+          {
+            "core": "2026.12.2",
+            "machine": "x86_64",
+            "comparison": "friday",
+            "p07": {
+              "heartbeat": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 1.175,
+                "friday_p95_ms": 144.384,
+                "delta_ms": 143.209
+              },
+              "state_listener": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 1.151,
+                "friday_p95_ms": 144.143,
+                "delta_ms": 142.992
+              },
+              "automation": {
+                "n_per_mode": 48,
+                "baseline_p95_ms": 1.959,
+                "friday_p95_ms": 153.956,
+                "delta_ms": 151.997
+              }
+            },
+            "phase_trace": []
+          },
+          {
+            "large_targets": 8000,
+            "case": "light",
+            "measured_turns": 8,
+            "turn_p95_ms": 65.473,
+            "longest_wall_ms": 1.54,
+            "longest_thread_cpu_ms": 1.54
+          },
+          {
+            "large_targets": 8000,
+            "case": "model",
+            "measured_turns": 8,
+            "turn_p95_ms": 35.455,
+            "longest_wall_ms": 3.634,
+            "longest_thread_cpu_ms": 3.635
+          }
+        ],
+        "scaling": [
+          "AUTO_SCALE 1000 1000 22.12 8.18",
+          "AUTO_SCALE 3000 3000 85.65 22.12",
+          "AUTO_SCALE 8000 8000 219.05 52.75",
+          "AUTO_SCALE 10000 10000 265.6 115.85"
+        ]
+      },
+      "isolated_1": {
+        "pytest": "1 failed, 2 passed, 8 warnings in 10.16s",
+        "measurements": [
+          {
+            "core": "2026.12.2",
+            "machine": "x86_64",
+            "comparison": "friday",
+            "p07": {
+              "heartbeat": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 1.12,
+                "friday_p95_ms": 226.844,
+                "delta_ms": 225.724
+              },
+              "state_listener": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 1.112,
+                "friday_p95_ms": 221.884,
+                "delta_ms": 220.771
+              },
+              "automation": {
+                "n_per_mode": 48,
+                "baseline_p95_ms": 1.828,
+                "friday_p95_ms": 218.515,
+                "delta_ms": 216.688
+              }
+            },
+            "phase_trace": []
+          },
+          {
+            "large_targets": 8000,
+            "case": "light",
+            "measured_turns": 8,
+            "turn_p95_ms": 67.48,
+            "longest_wall_ms": 1.998,
+            "longest_thread_cpu_ms": 1.999
+          },
+          {
+            "large_targets": 8000,
+            "case": "model",
+            "measured_turns": 8,
+            "turn_p95_ms": 22.689,
+            "longest_wall_ms": 1.727,
+            "longest_thread_cpu_ms": 1.728
+          }
+        ],
+        "scaling": [
+          "AUTO_SCALE 1000 1000 19.94 9.2",
+          "AUTO_SCALE 3000 3000 74.85 14.77",
+          "AUTO_SCALE 8000 8000 181.59 37.78",
+          "AUTO_SCALE 10000 10000 220.96 229.31"
+        ]
+      },
+      "isolated_2": {
+        "pytest": "1 failed, 2 passed, 8 warnings in 9.10s",
+        "measurements": [
+          {
+            "core": "2026.12.2",
+            "machine": "x86_64",
+            "comparison": "friday",
+            "p07": {
+              "heartbeat": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 168.611,
+                "friday_p95_ms": 12.431,
+                "delta_ms": -156.179
+              },
+              "state_listener": {
+                "n_per_mode": 240,
+                "baseline_p95_ms": 163.608,
+                "friday_p95_ms": 12.4,
+                "delta_ms": -151.209
+              },
+              "automation": {
+                "n_per_mode": 48,
+                "baseline_p95_ms": 178.427,
+                "friday_p95_ms": 27.241,
+                "delta_ms": -151.186
+              }
+            },
+            "phase_trace": []
+          },
+          {
+            "large_targets": 8000,
+            "case": "light",
+            "measured_turns": 8,
+            "turn_p95_ms": 63.997,
+            "longest_wall_ms": 1.664,
+            "longest_thread_cpu_ms": 1.666
+          },
+          {
+            "large_targets": 8000,
+            "case": "model",
+            "measured_turns": 8,
+            "turn_p95_ms": 192.66,
+            "longest_wall_ms": 96.597,
+            "longest_thread_cpu_ms": 96.517
+          }
+        ],
+        "scaling": [
+          "AUTO_SCALE 3000 3000 73.84 13.36",
+          "AUTO_SCALE 8000 8000 177.63 38.78",
+          "AUTO_SCALE 10000 10000 302.23 45.41"
+        ]
+      }
+    },
+    "source_upgrade_before_docs": [
+      "PASS seed 0.2.1 jobs 2 unexpected sends 0",
+      "PASS upgrade 0.2.2 jobs 3 unexpected sends 0",
+      "PASS restart 0.2.2 jobs 3 unexpected sends 0",
+      "PASS rollback 0.2.1 jobs 2 unexpected sends 0",
+      "PASS fresh 0.2.2",
+      "PASS source ZIPs, fresh install, upgrade, restart and full backup rollback"
+    ],
+    "diagnostics": "6 failed, 6 passed, 17 warnings in 6.90s",
+    "receipts": [
+      {
+        "home": 0,
+        "checked": 5
+      },
+      {
+        "home": 1,
+        "checked": 7
+      },
+      {
+        "home": 2,
+        "checked": 7
+      },
+      {
+        "home": 3,
+        "checked": 5
+      },
+      {
+        "home": 4,
+        "checked": 1
+      },
+      {
+        "home": 5,
+        "checked": 0
+      }
+    ],
+    "ruff": "All checks passed!",
+    "mypy_model": "Success: no issues found in 1 source file",
+    "language_sha256": "7fec0dec1bc7c54fdc20f001992c885abc204f39218d8bde6246cc811deb5537",
+    "latency_AA_detail": {
+      "pytest": "1 failed, 1 passed, 7 warnings in 7.14s",
+      "phases": [
+        {
+          "core": "2026.12.2",
+          "machine": "x86_64",
+          "comparison": "friday",
+          "p07": {
+            "heartbeat": {
+              "n_per_mode": 240,
+              "baseline_p95_ms": 36.946,
+              "friday_p95_ms": 2.708,
+              "delta_ms": -34.238
+            },
+            "state_listener": {
+              "n_per_mode": 240,
+              "baseline_p95_ms": 32.304,
+              "friday_p95_ms": 1.255,
+              "delta_ms": -31.049
+            },
+            "automation": {
+              "n_per_mode": 48,
+              "baseline_p95_ms": 32.238,
+              "friday_p95_ms": 5.548,
+              "delta_ms": -26.689
+            }
+          },
+          "phase_trace": [
+            {
+              "mode": "baseline",
+              "max_gc_ms": 0.488,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 2.029,
+              "max_after_emit_ms": 2.684
+            },
+            {
+              "mode": "friday",
+              "max_gc_ms": 0.608,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 20.608,
+              "max_after_emit_ms": 4.378
+            },
+            {
+              "mode": "friday",
+              "max_gc_ms": 0.787,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 5.456,
+              "max_after_emit_ms": 4.654
+            },
+            {
+              "mode": "baseline",
+              "max_gc_ms": 0,
+              "automation_over_50ms": 2,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 44.092,
+              "max_after_emit_ms": 25.673
+            }
+          ]
+        },
+        {
+          "core": "2026.12.2",
+          "machine": "x86_64",
+          "comparison": "control",
+          "p07": {
+            "heartbeat": {
+              "n_per_mode": 240,
+              "baseline_p95_ms": 1.128,
+              "control_p95_ms": 59.3,
+              "delta_ms": 58.172
+            },
+            "state_listener": {
+              "n_per_mode": 240,
+              "baseline_p95_ms": 1.106,
+              "control_p95_ms": 64.296,
+              "delta_ms": 63.19
+            },
+            "automation": {
+              "n_per_mode": 48,
+              "baseline_p95_ms": 1.73,
+              "control_p95_ms": 79.176,
+              "delta_ms": 77.445
+            }
+          },
+          "phase_trace": [
+            {
+              "mode": "baseline",
+              "max_gc_ms": 0,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 1.147,
+              "max_after_emit_ms": 0.819
+            },
+            {
+              "mode": "control",
+              "max_gc_ms": 0.611,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 1.172,
+              "max_after_emit_ms": 0.919
+            },
+            {
+              "mode": "control",
+              "max_gc_ms": 2.263,
+              "automation_over_50ms": 4,
+              "max_overlapping_gc_ms": 2.263,
+              "max_before_emit_ms": 98.167,
+              "max_after_emit_ms": 74.259
+            },
+            {
+              "mode": "baseline",
+              "max_gc_ms": 0,
+              "automation_over_50ms": 0,
+              "max_overlapping_gc_ms": 0,
+              "max_before_emit_ms": 1.13,
+              "max_after_emit_ms": 0.855
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

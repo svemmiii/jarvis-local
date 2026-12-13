@@ -1,11 +1,11 @@
 """Shared automatic rules. Derived grants never become bulk or saved exceptions."""
 
+import asyncio
 from collections import ChainMap
 from dataclasses import replace
 
 from homeassistant.components.homeassistant.const import DATA_EXPOSED_ENTITIES
 from homeassistant.helpers import entity_registry as er
-from homeassistant.util import slugify
 
 from . import people
 from .catalog import sensitive_name
@@ -58,6 +58,8 @@ def family(item):
 
 
 def eligible(item, wide=False, personal_devices=False, registry_row=None):
+    if item.selection_only:
+        return None
     if personal_devices and people.role(item, registry_row) and not item.excluded:
         return Grant(item.identity, 1)
     if item.excluded or item.restricted or item.platform in UNTRUSTED:
@@ -101,6 +103,38 @@ def all_grants(rt):
     return ChainMap(rt.db.grants, rt.automatic) if getattr(rt, "automatic", None) else rt.db.grants
 
 
+def _derived(rt, registry, key, item):
+    cutoff = rt.settings.get("legacy_before", 0)
+    if cutoff and key not in rt.db.grants:
+        row = registry.async_get(key)
+        if not row or row.created_at.timestamp() <= cutoff:
+            return None
+    return eligible(
+        item,
+        rt.settings.get("wide_read"),
+        rt.settings.get("adopt_existing"),
+        registry.async_get(key) if item.platform == "mobile_app" else None,
+    )
+
+
+async def prepare_catalog(rt, items):
+    """Build privately. Nothing becomes visible before the last validation."""
+    if not rt.settings.get("everyday"):
+        return {}
+    registry = er.async_get(rt.hass)
+    grants = rt.db.grants
+    revision = rt.rights_revision
+    result = {}
+    for index, (key, item) in enumerate(items.items()):
+        if index and index % 64 == 0:
+            await asyncio.sleep(0)
+            if rt.closed or grants is not rt.db.grants or revision != rt.rights_revision:
+                return None
+        if grant := _derived(rt, registry, key, item):
+            result[key] = grant
+    return result
+
+
 def rebuild(rt, changed=None):
     if changed is not None and rt.settings.get("everyday"):
         registry = er.async_get(rt.hass)
@@ -127,26 +161,9 @@ def rebuild(rt, changed=None):
     rt.automatic = {}
     if not rt.settings.get("everyday"):
         return
-    wide = rt.settings.get("wide_read")
-    cutoff = rt.settings.get("legacy_before", 0)
     registry = er.async_get(rt.hass)
     rt.automatic = {
-        e: g
-        for e, i in rt.catalog.items.items()
-        if (
-            g := eligible(
-                i,
-                wide,
-                rt.settings.get("adopt_existing"),
-                registry.async_get(e) if i.platform == "mobile_app" else None,
-            )
-        )
-        and (
-            e in rt.db.grants
-            or not cutoff
-            or (row := registry.async_get(e))
-            and row.created_at.timestamp() > cutoff
-        )
+        key: g for key, item in rt.catalog.items.items() if (g := _derived(rt, registry, key, item))
     }
 
 
@@ -221,30 +238,9 @@ def companion(rt, uid):
 
 
 def own_notify(rt, uid):
-    if rt.settings.get("adopt_existing"):
-        devices = people.registrations(rt, uid)
-        selected = (
-            [d for d in devices if d["notify"]]
-            or [d for d in devices if d["kind"] == "phone" and d["primary"]]
-            or devices
-        )
-        regs = [d["entry"] for d in selected]
-    else:
-        regs = companion(rt, uid)
-    if len(regs) != 1:
-        return None
-    key = slugify(regs[0].data.get("device_name") or "")
-    if (
-        not key
-        or sum(
-            slugify(x.data.get("device_name") or "") == key
-            for x in rt.hass.config_entries.async_entries("mobile_app")
-        )
-        != 1
-    ):
-        return None
-    name = "mobile_app_" + key
-    return name if rt.hass.services.has_service("notify", name) else None
+    from .notification import resolve
+
+    return resolve(rt, uid).service or None
 
 
 def personal_power(rt, uid, items, kind):

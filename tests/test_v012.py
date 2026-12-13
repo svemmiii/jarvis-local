@@ -46,7 +46,7 @@ async def test_real_service_multiturn_payload_and_privacy(loopback_install, unus
         "Rund 8849 Meter.",
         "Auf der Grenze zwischen Nepal und China.",
         "Der K2 ist rund 8611 Meter hoch.",
-        "Der Höhenunterschied beträgt rund 238 Meter.",
+        "Aus den gerundeten Angaben ergibt sich ein Unterschied von etwa 238 m.",
         "Die Differenz ergibt sich aus den beiden Höhen.",
     ]
     received = []
@@ -55,7 +55,10 @@ async def test_real_service_multiturn_payload_and_privacy(loopback_install, unus
         body = await req.json()
         received.append(body)
         return web.json_response(
-            payload(replies[min(len(received) - 1, 4)], {"prompt_tokens": 103, "completion_tokens": 21})
+            payload(
+                replies[(0, 1, 2, 4, 4)[min(len(received) - 1, 4)]],
+                {"prompt_tokens": 103, "completion_tokens": 21},
+            )
         )
 
     app = web.Application()
@@ -83,6 +86,11 @@ async def test_real_service_multiturn_payload_and_privacy(loopback_install, unus
             result = await service(owner.id, question)
             cid = result["conversation_id"]
             assert replies[i] in result["response"]["speech"]["plain"]["speech"]
+            if i == 3:
+                # The arithmetic turn is deterministic. Its provenance still belongs
+                # in the following explanation, without another model round trip.
+                assert len(received) == 3 and rt.traces[-1][1]["model_calls"] == 0
+                continue
             body = received[-1]
             pairs = [part["content"] for part in body["messages"][1:]]
             expected = [v for pair in zip(inputs[:i], replies[:i]) for v in pair] + [question]

@@ -164,7 +164,7 @@ async def test_capability_dialog_and_counts(installed):
     )
     for q, field, want in (
         ("Mach sie heller", "brightness_pct", 49),
-        ("Mach sie kälter", "color_temp_kelvin", 3800),
+        ("Mach sie kälter", "color_temp_kelvin", 3830),
         ("Dimm das Fensterlicht auf 100 %", "brightness_pct", 100),
         ("Mach sie auf hundert Prozent", "brightness_pct", 100),
         ("Stelle das Fensterlicht auf 30 % und wärmer", "color_temp_kelvin", 3500),

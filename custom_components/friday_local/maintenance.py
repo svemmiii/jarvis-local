@@ -27,6 +27,7 @@ from . import trace_data
 from .bindings import bound
 from .model import Rejected
 from .provider import local_base
+from .storage import unique_object
 
 DEFAULT = dict(
     confirm=False, automatic=False, exclusive=False, force=False, stop=False, restart=False, clock="00:00"
@@ -109,6 +110,13 @@ def validate(values):
 
 def health(data, model):
     """Require positive non-inference evidence. Silence or an unknown value is not proof."""
+    if not isinstance(data, dict):
+        return "unknown"
+    if "version" in data and (
+        not isinstance(data["version"], str)
+        or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,62}", data["version"])
+    ):
+        return "unknown"
     status = data.get("status")
     idle = data.get("is_idle_unloaded")
     metrics = data.get("metrics")
@@ -120,12 +128,15 @@ def health(data, model):
         return "unknown"
     if data.get("model") != model:
         return "different_model"
-    if metrics.get("is_inferring") is True or any(
-        part.get(k, 0) != 0
-        for part in (metrics, data)
-        for k in ("queue_size", "queue_depth", "pending_requests", "queued_requests")
-    ):
+    if metrics.get("is_inferring") is True:
         return "busy"
+    for part in (metrics, data):
+        for key in ("queue_size", "queue_depth", "pending_requests", "queued_requests", "active_requests"):
+            count = part.get(key, 0)
+            if type(count) is not int or count < 0:
+                return "unknown"
+            if count:
+                return "busy"
     if metrics.get("is_inferring") is not False:
         return "unknown"
     if idle and status in {"idle", "ok"}:
@@ -165,7 +176,7 @@ async def control_http(rt, verb):
                 content.extend(chunk)
                 if len(content) > 65536:
                     raise Rejected("invalid_response")
-            obj = json.loads(content)
+            obj = json.loads(content, object_pairs_hook=unique_object)
     except TimeoutError as exc:
         raise Rejected("timeout") from exc
     except (aiohttp.ClientError, OSError) as exc:
@@ -202,6 +213,7 @@ class Maintenance:
         self.waiters = 0
         self.epoch = 0
         self.probe_required = False
+        self.observed_version = None
 
     @property
     def enabled(self):
@@ -388,6 +400,7 @@ class Maintenance:
         elif (
             op == "maintenance_reload"
             and self.enabled
+            and self.cfg["exclusive"]
             and values == {"confirm": True}
             and values["confirm"] is True
         ):
@@ -444,7 +457,7 @@ class Maintenance:
             raise Rejected("revoked")
         if not self.enabled or epoch != self.epoch:
             raise Rejected("changed")
-        if kind != "manual" and not (self.cfg["automatic"] and self.cfg["exclusive"]):
+        if not self.cfg["exclusive"] or kind != "manual" and not self.cfg["automatic"]:
             raise Rejected("revoked")
         return user
 
@@ -479,7 +492,15 @@ class Maintenance:
 
     async def probe(self):
         data = await control_http(self.rt, "health")
-        return health(data, self.rt.settings["local_model"]), data.get("uptime_seconds")
+        state = health(data, self.rt.settings["local_model"])
+        # Older servers may omit version. Validate their fields on every probe too.
+        if state in {"ready", "standby"}:
+            version = data.get("version")
+            if self.phase == "checking":
+                self.observed_version = version
+            elif self.observed_version is not None and version != self.observed_version:
+                raise Rejected("changed")
+        return state, data.get("uptime_seconds")
 
     async def verify(self, prior, actor, epoch, kind):
         changed = False
@@ -535,6 +556,8 @@ class Maintenance:
         if kind == "stop":
             owner = await self.authorize(self.uid, epoch, kind)
             await self.stop_allowed(owner)
+        if actor != self.uid:
+            await self.authorize(self.uid, epoch, kind)
         await self.authorize(actor, epoch, kind)
         self.idle()
         self.phase = "dispatch"

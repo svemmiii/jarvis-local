@@ -126,7 +126,7 @@ class HostResources:
                 self.observe(snapshot, monotonic())
                 if snapshot.memory is not None and snapshot.memory < 512 * MIB:
                     while len(self.rt.traces) > 4:
-                        self.rt.traces.popleft()
+                        self.rt.drop_trace()
                     for session in self.rt.dialogs.sessions.values():
                         if not session.lock.locked():
                             session.pair = ()
@@ -143,7 +143,7 @@ class HostResources:
             await asyncio.shield(self.pending)
         self.rt.check_request()
         if self.blocked_by:
-            raise Rejected("resources_low")
+            raise Rejected("resources_low", capacity="host_resources")
 
     def report(self):
         if not self.rt.settings["resource_guard"]:

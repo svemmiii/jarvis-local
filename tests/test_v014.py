@@ -148,10 +148,10 @@ async def test_lamp_capabilities(installed):
     rt, eid, log, ask = await lamp(installed)
     for text, key, target in [
         ("Stelle das Fensterlicht auf 40 Prozent", "brightness", 102),
-        ("Mach das Fensterlicht etwas heller", "brightness_pct", 50),
-        ("Mach das Fensterlicht dunkler", "brightness_pct", 40),
+        ("Mach das Fensterlicht etwas heller", "brightness_pct", 45),
+        ("Mach das Fensterlicht dunkler", "brightness_pct", 35),
         ("Stelle Fensterlicht auf 3300 Kelvin", "color_temp_kelvin", 3300),
-        ("Mach Fensterlicht wärmer", "color_temp_kelvin", 3000),
+        ("Mach Fensterlicht wärmer", "color_temp_kelvin", 2970),
         ("Mach das Fensterlicht blau", "rgb_color", [0, 0, 255]),
         ("Stell Fensterlicht auf Effekt Nordlicht", "effect", "Nordlicht"),
     ]:

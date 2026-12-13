@@ -7,22 +7,21 @@ from decimal import Decimal, DecimalException
 
 from homeassistant.util import dt as dt_util
 
+from .arithmetic_phrases import spoken_expression
+from .durations import SMALL
+from .language import distance
 from .model import words
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
-NUMBERS = dict(
-    zip("null eins zwei drei vier fuenf sechs sieben acht neun zehn elf zwoelf".split(), range(13))
-)
-NUMBERS.update(
-    zip("zero one two three four five six seven eight nine ten eleven twelve".split(), range(13))
-)
-NUMBERS.update({"ein": 1, "eine": 1, "einen": 1})
+NUMBERS = {w: n for w, n in SMALL.items() if w not in {"a", "an"}}
+DOUBLE_WORD = re.compile(r"\b(?:" + "|".join(w for w in NUMBERS if " " in w) + r")\b")
 UNITS = {}
 for group, factor, de, en, aliases in (
     ("time", 1, "Sekunden", "seconds", "sekunde sekunden second seconds s"),
     ("time", 60, "Minuten", "minutes", "minute minuten minutes min"),
     ("time", 3600, "Stunden", "hours", "stunde stunden hour hours h"),
     ("time", 86400, "Tage", "days", "tag tage tagen day days"),
+    ("time", 604800, "Wochen", "weeks", "woche wochen week weeks"),
     ("power", 1, "Watt", "watts", "w watt watts"),
     ("power", 1000, "Kilowatt", "kilowatts", "kw kilowatt kilowatts"),
     ("energy", 1, "Wattstunden", "watt-hours", "wh wattstunde wattstunden"),
@@ -63,6 +62,7 @@ def arithmetic(expression):
 
 
 def normalize_numbers(text, lang):
+    text = DOUBLE_WORD.sub(lambda m: str(NUMBERS[m[0]]), text)
     text = re.sub(r"\b[a-z]+\b", lambda m: str(NUMBERS.get(m[0], m[0])), text)
     if lang == "de":
         text = re.sub(r"(?<=\d)\.(?=\d{3}(?:\D|$))", "", text)
@@ -70,7 +70,115 @@ def normalize_numbers(text, lang):
     return re.sub(r"(?<=\d),(?=\d{3}(?:\D|$))", "", text)
 
 
-def local_answer(raw, msg):
+INTEGER_OR_DECIMAL = r"\d{1,14}(?:\.\d{1,8})?"
+UNIT_WORDS = frozenset(k for k in UNITS if len(k) >= 4)
+QUANTITY = re.compile(r"(" + INTEGER_OR_DECIMAL + r"|a|an) ([a-z]+)")
+
+
+def unit_word(token):
+    # This never enters a scheduling or device-control path. Accept edits only
+    # when all nearest ordinary unit spellings agree on a single dimension and scale.
+    if token in UNITS or not 4 <= len(token) <= 14:
+        return token
+    choices = sorted(w for w in UNIT_WORDS if w[0] == token[0] and distance(w, token) == 1)
+    if choices and len({UNITS[w] for w in choices}) == 1:
+        return choices[0]
+    return token
+
+
+def arithmetic_form(expr):
+    """Remove only complete conversational prefixes/suffixes, preserving operand signs."""
+    if spoken := spoken_expression(expr):
+        return spoken
+    expr = re.sub(
+        r"^(?:(?:bitte|please|sag mal|sag mir|tell me|kannst du|koenntest du|could you|can you) )+",
+        "",
+        expr,
+    )
+    expr = re.sub(r"(?:,?\s+(?:bitte|please|danke|thanks))$", "", expr)
+    expr = re.sub(
+        r"^(?:was kommt bei|was ergibt|wie ?viel(?:e)? ergeben|wie ?viel(?:e)? ergibt|what do you get for) ",
+        "",
+        expr,
+    )
+    expr = re.sub(r"^(?:wie ?viel(?:e)?|was|how much|how many|what) (?:(?:sind|ist|is|are) )?", "", expr)
+    first, _, tail = expr.partition(" ")
+    if (
+        first in {"calculate", "berechne", "rechne"}
+        or first.startswith("re")
+        and distance(first, "rechne") == 1
+    ):
+        expr = re.sub(r"^(?:fuer mich|for me) ", "", tail)
+    if m := re.fullmatch(r"(?:addiere|add) (.+?) (?:und|and) (.+)", expr):
+        expr = m[1] + " + " + m[2]
+    if m := re.fullmatch(r"(?:multipliziere|multiply) (.+?) (?:mit|by) (.+)", expr):
+        expr = m[1] + " * " + m[2]
+    expr = re.sub(r"^(?:teile|dividiere|divide|wandle|rechne|convert) ", "", expr)
+    expr = re.sub(
+        r" (?:aus|heraus|raus|teilen|dividieren|umrechnen|um|zusammen|insgesamt|in total)$", "", expr
+    )
+    return expr
+
+
+def conversion(expr, prior):
+    # Rejoin only known multi-letter unit spellings, keeping numeric grouping intact.
+    parts = expr.split()
+    if len(parts) > 14:
+        return None
+    joined = []
+    for part in parts:
+        if joined and joined[-1] + part in UNIT_WORDS and joined[-1] not in UNITS:
+            joined[-1] += part
+        else:
+            joined.append(part)
+    expr = " ".join(joined)
+    direct = re.fullmatch(r"(" + INTEGER_OR_DECIMAL + r") ([a-z]+) (?:in|into|in to|to) ([a-z]+)", expr)
+    if direct:
+        return direct[1], unit_word(direct[2]), unit_word(direct[3])
+    reverse = re.fullmatch(
+        r"([a-z]+) (?:sind|hat|haben|ergeben|stecken in|passen in|in|are in|are there in) ("
+        + QUANTITY.pattern
+        + r")",
+        expr,
+    )
+    if reverse:
+        return (
+            "1" if reverse[3] in {"a", "an"} else reverse[3],
+            unit_word(reverse[4]),
+            unit_word(reverse[1]),
+        )
+    if not prior:
+        return None
+    repeated = re.fullmatch(
+        r"(?:(?:und|and) )?(?:(?:wie ?viele |wie sieht es |wie saehe es |was ist |what )?(?:mit |bei |in |for |about |fuer |im fall von )|wenn es |(?:mach das auch|dasselbe|das gleiche|do the same) (?:fuer|for) )?"
+        + QUANTITY.pattern
+        + r"(?: gerechnet| sind| ist| aus)?",
+        expr,
+    )
+    if repeated and (
+        expr.startswith(
+            (
+                "und ",
+                "and ",
+                "wie ",
+                "was ",
+                "what ",
+                "mach ",
+                "das ",
+                "dasselbe ",
+                "do ",
+                "bei ",
+                "fuer ",
+                "for ",
+            )
+        )
+        or QUANTITY.fullmatch(expr)
+    ):
+        return "1" if repeated[1] in {"a", "an"} else repeated[1], unit_word(repeated[2]), prior
+    return None
+
+
+def local_answer(raw, msg, sess=None):
     text = words(raw)
     if re.fullmatch(
         r"(?:wie spaet ist es|wie viel uhr ist es|wieviel uhr ist es|what time is it)(?: jetzt| now)?", text
@@ -91,23 +199,22 @@ def local_answer(raw, msg):
     expr = (
         raw.casefold()
         .replace("ü", "ue")
+        .replace("ä", "ae")
+        .replace("ö", "oe")
         .replace("×", "*")
         .replace("÷", "/")
         .replace("−", "-")
         .strip(" ?!.")
     )
-    expr = re.sub(
-        r"^(?:(?:wie ?viel(?:e)?|was|how much|how many|what) (?:sind |ist |is |are )?|berechne |rechne |calculate )",
-        "",
-        expr,
-    )
-    expr = normalize_numbers(expr, msg.lang).strip()
-    match = re.fullmatch(r"([0-9]{1,14}(?:\.\d{1,8})?) ([a-z]+) (?:in|in to|to) ([a-z]+)", expr)
-    reverse = re.fullmatch(r"([a-z]+) (?:sind|hat|haben|in|are in) (\d{1,14}(?:\.\d{1,8})?) ([a-z]+)", expr)
-    if match or reverse:
-        number, source, target = match.groups() if match else (reverse[2], reverse[3], reverse[1])
+    expr = normalize_numbers(arithmetic_form(" ".join(expr.split())), msg.lang).strip()
+    prior = sess.recall("conversion_target", 120) if sess else None
+    if converted := conversion(expr, prior):
+        number, source, target = converted
         a, b = UNITS.get(source), UNITS.get(target)
         if a and b and a[0] == b[0]:
+            if sess:
+                sess.kind = "conversion"
+                sess.remember("conversion_target", target)
             return msg.reply(
                 "local_conversion",
                 value=msg.number(Decimal(number) * a[1] / b[1]),
@@ -115,10 +222,10 @@ def local_answer(raw, msg):
             )
         return None
     for pattern, symbol in (
-        (r"geteilt durch|divided by", "/"),
+        (r"geteilt durch|dividiert durch|durch|divided by", "/"),
         (r"mal|times", "*"),
         ("plus", "+"),
-        ("minus", "-"),
+        ("minus|abzueglich", "-"),
     ):
         expr = re.sub(r"\b(?:" + pattern + r")\b", symbol, expr)
     value = arithmetic(expr)

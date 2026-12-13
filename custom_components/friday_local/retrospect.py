@@ -14,7 +14,7 @@ from . import equipment, selection, trace_data
 from .access import check_actor, require
 from .durations import integer
 from .intents import search_items
-from .metadata import OUTDOOR, alternate_site, contains, known_rooms, subject
+from .metadata import OUTDOOR, TECHNICAL, alternate_site, contains, known_rooms, subject
 from .model import Rejected, words
 from .plans import civil
 from .policy import effective
@@ -101,10 +101,11 @@ class Result:
     unit: str
     count: int
     suspect: bool = False
+    transition: bool = False
 
 
 def aggregate(rows, start, end, op, unit, wanted, role=""):
-    suspect = False
+    suspect = transition = False
     covered = total = 0.0
     best = at = None
     for ix, (t, v, u) in enumerate(rows):
@@ -122,6 +123,9 @@ def aggregate(rows, start, end, op, unit, wanted, role=""):
                 total += span
                 if t >= start:
                     at = t
+                    transition = bool(
+                        ix and rows[ix - 1][1] in (("off", "closed") if wanted else ("on", "open"))
+                    )
             continue
         x = numeric(v)
         if x is None or role in {"humidity", "battery"} and not 0 <= x <= 100:
@@ -136,40 +140,25 @@ def aggregate(rows, start, end, op, unit, wanted, role=""):
     if covered <= 0 or op == "last" and at is None:
         raise Rejected("history_empty")
     answer = total / covered if op == "mean" else total if op in {"duration", "last"} else best
-    return Result(answer, at if op != "mean" else None, covered / (end - start), unit, len(rows), suspect)
+    return Result(
+        answer, at if op != "mean" else None, covered / (end - start), unit, len(rows), suspect, transition
+    )
 
 
 def fetch(hass, eid, created, ranges, op, unit, wanted, role="", budget=10000):
-    # All LazyState fields, including attributes, are materialized on the Recorder executor.
-    from homeassistant.components.recorder.history import state_changes_during_period
+    from .recorder_rows import transitions
 
     limit = budget // len(ranges)
     results = []
     for start, end in ranges:
-        if created <= 0 or created >= end:
-            raise Rejected("history_empty")
-        begin = max(created, start)
-
-        def read(a, b, cap, back=False):
-            states = state_changes_during_period(
-                hass,
-                datetime.fromtimestamp(a, UTC),
-                datetime.fromtimestamp(b, UTC),
-                entity_id=eid,
-                descending=back,
-                limit=cap,
-                include_start_time_state=False,
+        rows = [
+            (
+                row.last_updated.timestamp(),
+                "unknown" if row.attributes.get("restored") else row.state,
+                row.attributes.get("unit_of_measurement", ""),
             )
-            return [
-                (row.last_updated.timestamp(), row.state, row.attributes.get("unit_of_measurement", ""))
-                for row in states.get(eid, [])
-            ]
-
-        prior = read(max(created, start - 86400 * 30), start + 0.000001, 1, True) if created < start else []
-        samples = read(begin, end, limit - 1)
-        if len(samples) >= limit - 1:
-            raise Rejected("history_limit")
-        rows = prior + samples
+            for row in transitions(hass, eid, created, start, end, limit)
+        ]
         if eid.startswith("media_player.") and op in {"duration", "last"}:
             rows = [(t, equipment.activity("media_player", v), u) for t, v, u in rows]
         results.append(aggregate(rows, start, end, op, unit, wanted, role))
@@ -197,7 +186,13 @@ class RecorderQueries:
         if db.entity_filter is not None and not db.entity_filter(item.entity_id):
             raise Rejected("history_empty")
         if len(self.jobs) >= 2:
-            raise Rejected("busy")
+            # A completed Future may still be waiting for its done callback.
+            # Only free finished work, never a shielded query whose caller left.
+            for job in tuple(self.jobs):
+                if job.done():
+                    self.jobs.discard(job)
+            if len(self.jobs) >= 2:
+                raise Rejected("busy", capacity="recorder")
         reg = er.async_get(rt.hass).async_get(item.entity_id)
         if not reg:
             raise Rejected("denied")
@@ -220,7 +215,7 @@ class RecorderQueries:
             )
             self.jobs.add(task)
             task.add_done_callback(self.finished)
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(2):
                 results = await asyncio.shield(task)
         except TimeoutError as exc:
             trace_data.record(timeout_kind="recorder")
@@ -264,12 +259,17 @@ def parse_request(rt, raw, text, prev):
             text,
         )
     )
-    role = subject(text)
-    function = equipment.requested(text, known_rooms(rt.hass))
     operation = next((k for k, pattern in OP.items() if re.search(pattern, text)), None)
     if POINT.search(raw) and not operation:
         operation = "point"
     dated = bool(DAY.search(text) or DATE.search(raw) or HOURS.search(raw))
+    # Reject non-history requests before consulting rooms or spelling.
+    if not follow and not (dated or operation == "last"):
+        return None, None
+    if not follow and not HISTORY.search(text) and not (dated and operation):
+        return None, None
+    role = subject(text)
+    function = equipment.requested(text, known_rooms(rt.hass))
     # Inherit a source only for a complete reference or a target-free elliptical
     # question. Unknown names, areas and attributes must never inherit a sensor.
     unbound = re.sub(
@@ -289,10 +289,6 @@ def parse_request(rt, raw, text, prev):
             operation or re.search(r"\b(?:er|es|sie|dieser|davon|der wert|it|that|its|this value)\b", text)
         )
     )
-    if not follow and not (dated or operation == "last"):
-        return None, None
-    if not follow and not HISTORY.search(text) and not (dated and operation):
-        return None, None
     ref = None
     wanted = not re.search(r"\b(?:aus|ausgeschaltet|abgeschaltet|off|closed|geschlossen|zu)\b", text)
     if follow or pronoun:
@@ -332,7 +328,8 @@ async def sources(rt, actor, items, request):
     scores = {}
     by_name = []
     pool = []
-    equipment.guard_read(rt, actor, text)
+    requested_ids = equipment.guard_read(rt, actor, text)
+    technical = TECHNICAL.search(text) if request.role == "temperature" else None
     location = equipment.rooms(text, known)
     for_area = re.sub(r"\b(?:im durchschnitt|in den letzten|in the last|in der vergangenheit)\b", "", text)
     unspecified = re.search(
@@ -340,6 +337,8 @@ async def sources(rt, actor, items, request):
         for_area.strip(),
     )
     async for item in search_items(items):
+        if requested_ids and item.entity_id not in requested_ids:
+            continue
         if (
             binary
             and item.domain
@@ -349,7 +348,10 @@ async def sources(rt, actor, items, request):
         ):
             continue
         grant = effective(rt, item)
+        require(rt, actor, item)
         src = equipment.source(item, grant, known, rt.hass.states.get(item.entity_id))
+        if technical and not contains(src.labels, technical[0]):
+            continue
         info = src.meaning
         if not selection.suitable(
             item, info, src.site, site or (src.site if contains(text, src.site) else "")
@@ -378,13 +380,17 @@ async def sources(rt, actor, items, request):
                 continue
             if not (named or request.function or request.role and info.role == request.role):
                 continue
-        elif info.role != request.role or info.form != "current":
+        elif info.role != request.role or (
+            info.form != "current" and not (info.form == "equipment" and (technical or requested_ids))
+        ):
             trace_data.exclude("measurement_kind")
             continue
         if named:
             by_name.append(item)
         pool.append(item)
         scores[item.entity_id] = selection.rank(item, grant, info.role, src.area, src.names, info)
+    if binary:
+        return equipment.operating_sources(rt, actor, by_name or pool, text, requested_ids)
     if by_name:
         return by_name
     if not pool:
@@ -394,10 +400,23 @@ async def sources(rt, actor, items, request):
 
 
 async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None):
-    prev = sess.recall("history")
-    if prev and re.fullmatch(
-        r"(?:(?:und|and) )?(?:(?:wann|zu welcher uhrzeit) (?:genau )?(?:war|passierte) (?:das|es)(?: genau)?|wann genau|zu welcher uhrzeit|when (?:exactly )?was (?:that|it)|(?:at )?what time(?: (?:was|did) (?:that|it)(?: happen)?)?)",
-        s,
+    # The latest successful measurement owns a bare date. Never reach through
+    # a topic switch (including a failed read) for an earlier sensor.
+    prev = sess.recall("history") if old == "history" else None
+    if (
+        old == "read"
+        and (latest := sess.recall("read"))
+        and len(latest[0]) == 1
+        and latest[2] in selection.CLIMATE
+    ):
+        prev = ((*latest[0][0], True), "mean", latest[2])
+    if (
+        old == "history"
+        and prev
+        and re.fullmatch(
+            r"(?:(?:und|and) )?(?:(?:wann|zu welcher uhrzeit) (?:genau )?(?:war|passierte) (?:das|es)(?: genau)?|wann genau|zu welcher uhrzeit|when (?:exactly )?was (?:that|it)|(?:at )?what time(?: (?:was|did) (?:that|it)(?: happen)?)?)",
+            s,
+        )
     ):
         eid, identity, _ = prev[0]
         item = rt.catalog.live(eid)
@@ -414,6 +433,11 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
             return msg.reply("no_pending")
         pool = equipment.restore(rt, actor, pending["choices"])
         selected = equipment.choose(pool, s)
+        if not selected and subject(s) == pending["request"].role:
+            named_areas = equipment.rooms(s, known_rooms(rt.hass))
+            candidates = [i for i in pool if i.area in named_areas]
+            if len(candidates) == 1:
+                selected = candidates[0]
         if not selected:
             sess.pending = pending
             return msg.reply("history_choose", names=equipment.source_labels(pool), ask=True)
@@ -427,6 +451,21 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
             raise Rejected("denied")
         if ref:
             pool = equipment.restore(rt, actor, [ref])
+            current = pool[0]
+            if request.role in selection.CLIMATE:
+                src = equipment.source(
+                    current,
+                    effective(rt, current),
+                    known_rooms(rt.hass),
+                    rt.hass.states.get(current.entity_id),
+                )
+                if (
+                    src.meaning.conflict
+                    or src.meaning.role != request.role
+                    or src.meaning.form not in {"current", "equipment"}
+                    or current.domain != "sensor"
+                ):
+                    raise Rejected("targets_changed")
         else:
             pool = await sources(rt, actor, items, request)
     op, role, wanted, ranges = request.operation, request.role, request.wanted, request.periods
@@ -434,11 +473,22 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
     trace_data.record(recorder_called=False, history_rows=0, history_sources=len(pool))
     if not pool:
         raise Rejected("no_sensor")
+    if op in {"duration", "last"} and 1 < len(pool) <= 8:
+        for source in pool:
+            require(rt, actor, source)
+        sess.pending = {
+            "type": "history_source",
+            "choices": [(i.entity_id, i.identity) for i in pool],
+            "request": request,
+            "expires": monotonic() + 120,
+        }
+        trace_data.record(selection="history_source")
+        return msg.reply("history_choose", names=equipment.source_labels(pool), ask=True)
     if len(pool) > 4:
         raise Rejected("ambiguous_source")
     found = []
     try:
-        async with asyncio.timeout(5):
+        async with asyncio.timeout(2):
             for source in pool:
                 try:
                     result = await rt.recorder.read(
@@ -481,7 +531,7 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         lines.append(
             msg.say(
                 "history_line",
-                op=msg.say("history_" + op),
+                op=msg.say("history_observed" if op == "last" and not r.transition else "history_" + op),
                 start=clock(a),
                 end=clock(b),
                 value=value,
@@ -505,10 +555,17 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         role,
     )
     sess.remember(
-        "extreme_time", results[0].stamp if len(results) == 1 and op in {"min", "max", "last"} else None
+        "extreme_time",
+        results[0].stamp
+        if len(results) == 1 and (op in {"min", "max"} or op == "last" and results[0].transition)
+        else None,
     )
     if len(pool) > 1:
         lines.append(msg.say("history_alternative"))
     if any(r.suspect for r in results):
         lines.append(msg.say("history_suspect"))
+    if op == "duration" and item.domain == "switch":
+        lines.append(msg.say("routine_switch"))
+    if op == "duration" and equipment.running_sensor(item):
+        lines.append(msg.say("routine_operation"))
     return msg.reply("history_result", name=item.name, text=" ".join(lines))

@@ -105,6 +105,9 @@ MATCHERS = {
     k: re.compile(r"(?<!\w)(?:" + "|".join(re.escape(v) for v in terms.split("|")) + r")\w*")
     for k, terms in TERMS.items()
 }
+# "ph" is an entire measurement symbol. As an unrestricted prefix it also
+# matches everyday terms like "phone", "Phase" and "Photosynthese".
+MATCHERS["ph"] = re.compile(r"\bph(?:wert(?:e|en|s)?|level[s]?)?\b")
 VARIANTS = {
     "forecast": r"vorhersage|forecast|prognose|prediction",
     "trend": r"ableitung|derivative|trend|aenderungsrate|differenz|delta|difference|taupunkt|dew point|dewpoint|gefuehlt|feels like|heat index",
@@ -114,7 +117,7 @@ VARIANTS = {
 }
 VARIANT = {k: re.compile(v) for k, v in VARIANTS.items()}
 TECHNICAL = re.compile(
-    r"\b(?:cpu|gpu|gehaeuse|gehaeusetemperatur|chassis|prozessor|processor|thermal|chip|geraetetemperatur|device temperature|akku|batterie|battery|vorlauf|kessel|heizung|heater)\b"
+    r"\b(?:nas|nand|ssd|hdd|nvme|motherboard|mainboard|controller|controllerboard|festplatte|speicherchip|disk|hard drive|server|cpu|gpu|gehaeuse|gehaeusetemperatur|chassis|prozessor|processor|thermal|chip|geraetetemperatur|device temperature|akku|batterie|battery|vorlauf|kessel|heizung|heater)\b"
 )
 OUTDOOR = re.compile(
     r"\b(?:aussen|draussen|outside|outdoor|balkon|balcony|(?:vor|hinter|dach|klein)?garten|garden)|(?:aussen|draussen|outdoor|balkon)\b"
@@ -139,7 +142,7 @@ READ_OPENER = re.compile(
 
 def subject(text):
     if re.search(
-        r"\b(?:heiss|heisser|kalt|kuehl|(?:durchschnitts?|mittel|hoechst|tiefst|maximal|minimal|spitzen)temperatur)\b",
+        r"\b(?:heiss|heisser|kalt|kuehl|raumtemperatur|lufttemperatur|(?:durchschnitts?|mittel|hoechst|tiefst|maximal|minimal|spitzen)temperatur)\b",
         text,
     ):
         return "temperature"
@@ -168,9 +171,10 @@ def subject(text):
             return "power"
     if re.search(r"wie voll|how full", text) and re.search(r"handy|phone|tablet|akku|batterie", text):
         return "battery"
-    hits = term_roles(text)
-    if hits:
-        return hits[0]
+    # Only the first match is used here. Inventory inference still needs all roles.
+    for role, matcher in MATCHERS.items():
+        if matcher.search(text):
+            return role
     if READ_OPENER.match(text) and len(text) <= 160:
         return misspelled_metric(text)
     return ""
@@ -192,7 +196,11 @@ def misspelled_metric(text):
         scores = []
         for term, metric in SPELLING.get(token[0], ()):
             if abs(len(term) - len(token)) <= 2:
-                score = SequenceMatcher(None, token, term, autojunk=False).ratio()
+                matcher = SequenceMatcher(None, token, term, autojunk=False)
+                # quick_ratio is an upper bound, never a positive match.
+                if matcher.quick_ratio() < 0.87:
+                    continue
+                score = matcher.ratio()
                 if score >= 0.87:
                     scores.append((score, metric))
         if scores:
@@ -270,6 +278,7 @@ def infer(domain, name, declared, unit, platform, state_class="", manual=""):
         conflict = True
     if (
         role == "temperature"
+        and form == "current"
         and TECHNICAL.search(name)
         and not re.search(r"thermostat|isttemperatur", name)
     ):

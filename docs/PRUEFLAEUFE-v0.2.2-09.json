@@ -1,0 +1,3487 @@
+{
+  "stand": "FRIDAY Local 0.2.2 · 09",
+  "date": "2026-12-12",
+  "python": "3.14.10",
+  "platform": "Linux x86_64",
+  "scope": "Lokale HA-Prozesse mit Testregistrierungen. Zusammengefasste JUnit-Daten nach Modul und Testfunktion. Werte je Funktion zählen Parameterfälle. Keine externe CI-Ausführung. Die sechs Versuche aus probe_units_022.py wurden im Anschluss separat ausgeführt.",
+  "files_sha256": {
+    "custom_components/friday_local/sensor.py": "5774e2cb9580e044fc1baab658c4c2011569d9ef951346ad2439dc29b25a90a7",
+    "custom_components/friday_local/model.py": "4bfd5dfd76e9100e6939f13c6a747531df9bc58c7a571ce1258174bc1256662f",
+    "custom_components/friday_local/retrospect.py": "7ad35491b27ceb88efd93dcad87e13f2fdbadf6ab9411532d8463327e8a7c1d9",
+    "custom_components/friday_local/selection.py": "0db1a371a4ef9fb21024689a68636405007d9cb2707132fa9b837ebd97f61d88",
+    "custom_components/friday_local/__init__.py": "70c322b2731c30d03e72f98bac302edc5486646abf0dfdc6bb8c36e78ca7f8af",
+    "custom_components/friday_local/admin.py": "a78d728bba48ce5f56cd35fe7264f9887be1a0a8b22feb7be4eafadd4a076b19",
+    "custom_components/friday_local/conversation.py": "41c9edd42ec4ce25bbef858fb1c9fb65aa21149b4f8801ce604d65daf4b9e63b",
+    "custom_components/friday_local/language.py": "7fec0dec1bc7c54fdc20f001992c885abc204f39218d8bde6246cc811deb5537",
+    "custom_components/friday_local/binary_sensor.py": "15e54e2e71f677ea62fd145d3598a7a7c84b4f28325aacb9342c5e6e038dcd59",
+    "custom_components/friday_local/equipment.py": "f5c9ede2fb31652f4184a815f385bae7f985767f142c6b31f35e397c4382a09e",
+    "custom_components/friday_local/memory.py": "15487ca799bdf034b5d00d13568d79f98b1dc77ea6ad5082df7a91624461b5f4",
+    "custom_components/friday_local/local_facts.py": "cacbead1aec7b109bd56203222ace70c7eefccd656d88b7ffc2a016ec9e16cfa",
+    "custom_components/friday_local/semantic.py": "e6bb3017d6fa3b55aae3c2f2f5750f5d86a4ffac3565856b63375a787a1cfddc",
+    "custom_components/friday_local/manifest.json": "8c31be288a94f84b2793915f93d273b295f1650f1c07262060a477de60648db7",
+    "custom_components/friday_local/notification.py": "ed270645e9a73097c92d0ad9b1b12215c2872a4aaa0de07e1a1b89bf70595420",
+    "custom_components/friday_local/panel_tools.py": "84974471fa649bb9793c850613266e803fc01cdbb72a8d31ae3562a3df79070a",
+    "custom_components/friday_local/profiles.py": "f0378b4093e69801968815a3513144c9cce00a44c73e80fd10d371e21d03732b",
+    "custom_components/friday_local/access.py": "89b421b8e35d083356bc091af9252f2d7b3a416dac4393b9c4fa3a4007cfb34e",
+    "custom_components/friday_local/runtime.py": "07f42db703589e47e8f3ced266c4efea74252ed2e7227afc186de5c84b396666",
+    "custom_components/friday_local/encyclopedia.py": "6c25962127b9503014c564629573d04a699f5c940b75daf8b7de3662043008c7",
+    "custom_components/friday_local/recorder_rows.py": "cc5de55857ea44b7dd7d54f1ee968389b9adf432b972878ae4af22988f8e743e",
+    "custom_components/friday_local/personality.py": "11809347bc81c1146e3a659f0aa7182a18bb29c9cb4b7ca9cfaa39e969d6c693",
+    "custom_components/friday_local/actions.py": "25d1434da91d93c6c1fe2ae29fd21f3b6f83286a676ff41c8fcfddc3b92358ac",
+    "custom_components/friday_local/unit_dialog.py": "ffa08babb05d0554961c8c7a7dab6b974d22ce91ea56fbe8ffa6416d0eb9b711",
+    "custom_components/friday_local/spoken.py": "5233672ff233a2f38a1a9635ecb024318869e293fd592247e3e12243429de928",
+    "custom_components/friday_local/interpreter.py": "4f18518ee3a03035dd19eb1d6d56ea09f5f7e60366c7ad759438ed75a23e94fb",
+    "custom_components/friday_local/router.py": "a18f3a6d7664781fa6c55a0bac6845db5063265d0ec7864f6a7c9b7a61409ef1",
+    "custom_components/friday_local/resources.py": "0e595f08058eb501293de937ce894a7657d04836a7dc94f4678613feb3fceb49",
+    "custom_components/friday_local/public_questions.py": "425a0ebe71b8b007731ec8bd0069844a2bcf88ea48b91f4b8411f53c844b4dfc",
+    "custom_components/friday_local/plans.py": "adeaa988bd6060ac9c9789b354c91fc433c401819edd4c654e6ceab129d30da6",
+    "custom_components/friday_local/maintenance.py": "9c1bf0f52877b11ed706ba21f0c7162908a141a82cf885ac52dcd1a7bed82d7e",
+    "custom_components/friday_local/intents.py": "e4b2d7d47917456556d1936fcbf8523e65cb8a285a8763a92026ee07e254b739",
+    "custom_components/friday_local/catalog.py": "1dc275c0400e934f65589850175e87a5e62b577a8bdbac9a3a887fd31c820ed5",
+    "custom_components/friday_local/levels.py": "3a6c0adb669b59926bdf3bac2f03ce0825964e4e88385486668711f11d7370bd",
+    "custom_components/friday_local/diagnostics.py": "44f2431337d8891117001b9edde69dcd7ca41233a5f2c4c36e576e03fd7cfc74",
+    "custom_components/friday_local/config_flow.py": "77feb50ac27fec33646641805a3ff3a6fa7d2fae9fb4a7ae5e6753dcb57939ff",
+    "custom_components/friday_local/durations.py": "a89821e3249f3c371e416f132e640ccf0a30f47d843c0f2c1f7129717cee88eb",
+    "custom_components/friday_local/activity_stats.py": "816ae6677dc6a5395d838e447204e1dbdb598c99c2b51da6c92a6b1969794b99",
+    "custom_components/friday_local/arrival.py": "01bf59a7db58d180eae3d3dc5d73adcbed2bdcc16b00f984635da968e5330e69",
+    "custom_components/friday_local/correlation.py": "5fa3005d05c9d16f4befbf5f3ac13dd22a25e041d5aebf764250d1a9a7f5afc6",
+    "custom_components/friday_local/policy.py": "9c06d0d79daa9038767321057a4f3ac2fa5c4ef8d6d7df39e7889f619ef02e1e",
+    "custom_components/friday_local/relations.py": "ed8640da9788918c69b480c03da074b61d5dfe1a68e1f85824f0aa0a392f2f36",
+    "custom_components/friday_local/provider.py": "306393e17df629b874273313d767e9ca7c983fa12c419a0ffc5718b9e385eb3c",
+    "custom_components/friday_local/readings.py": "e23854685bb2aae770b1dafd45d76edd0b6b863d05b8f5dc0305cf5b66c6eeae",
+    "custom_components/friday_local/queries.py": "e22677910905d61f4500c8f6e3a3a078b37d3f9c2476feff8c7efa45e266c05e",
+    "custom_components/friday_local/abilities.py": "93474c022da7c4627f005ffc2445df56f36e2f0fd53cf839fd63bf552e786af6",
+    "custom_components/friday_local/journal.py": "3e847e9e72a34e0055ab22833029825ab0e576c23cde059a4c80902ae3551a0a",
+    "custom_components/friday_local/trace_data.py": "0dc60946668c123d572466c85cde165fdfee53a1afa5b02817706bdc9e0f7409",
+    "custom_components/friday_local/control_proposal.py": "bc9f61dfc2e9aac6c75555c35543014fcc57e41281bbb71948d2f123fec2ff3d",
+    "custom_components/friday_local/understanding.py": "4a67e1db6f748c8cf5d16b1e7b932666007ed5577a3dad66bcfa3b3391b6b77c",
+    "custom_components/friday_local/metadata.py": "a4fdee4e88783549650e06e163f0c70afe856a03c518164fca890689f4310de3",
+    "custom_components/friday_local/people.py": "ff91ecb3b522ba65fb77cf710dab83508928ab5e8c31f8fca63113e9b6161e48",
+    "custom_components/friday_local/presence.py": "19d4ac5386ae89669c89747a49befcf12a4b2e7e19822114c0d370784f88e5fe",
+    "custom_components/friday_local/habits.py": "f997cafbae3fbeb3863bc0763c0885abac0f4e68c8459fcaedff4a2bfbf06c6a",
+    "custom_components/friday_local/tts.py": "ad4e85d54818eec2ca8fc119bdff8fc7b5da6b0e2305b78884aa6e7a83f22632",
+    "custom_components/friday_local/schedule.py": "fbe4f8098254873eaf84b92275414d7d42538d17f075d5ac3280f08b97b6c040",
+    "custom_components/friday_local/storage.py": "70469af7d47eb77192c1ed7d2e602a606d1716bc043070b1d78ff80edddef122",
+    "custom_components/friday_local/bindings.py": "a1db3d49530a3add989698891a4779fff9a4e4c8f6def45438806465e23f1089",
+    "custom_components/friday_local/history.py": "a2c14dc474450371d117fe504a232db7d129f191c1ac9aa5b66479b283f70b2d",
+    "custom_components/friday_local/NOTICE": "2f5358378b9c0d9d1651271253692b645bf7aaa3c53798e25bd5e3470bbf0773",
+    "custom_components/friday_local/delivery.py": "7989dc26976fc82e57f52f726b593b98912725e8e0059310675577bd91fef040",
+    "custom_components/friday_local/context.py": "ce7e50c3733b1321cbf4749cbbc2b0192af161d8ba30bdccf1387a6871ef99ac",
+    "custom_components/friday_local/const.py": "38218dde7b6cd9d403713673e2c79f1ee24af9216eb9b37fd8c53a9a1d0638ea",
+    "custom_components/friday_local/LICENSE": "ffcca38841adb694b6f380647e15f17c446a4d1656fed51a1e2041d064c94cc8",
+    "custom_components/friday_local/creative.py": "85d21cb55c7287527c092104f8478e2b9acf8b8a7b8aee1533fd78add7382d80",
+    "custom_components/friday_local/corrections.py": "c21c8d5ae46e287beafab083d2574be617f4b52c3e4b43abe2a97524b9c407bb",
+    "custom_components/friday_local/messages.py": "a02950610b7ce90bef49f586ca4d02b7053ecc891a40a02a4d35cc46d7dd8475",
+    "custom_components/friday_local/presence_sources.py": "8ead555cbb4c6ea6a1676d63eea230519971bdda0ce0630a4535f20c5ca7e35c",
+    "custom_components/friday_local/console.py": "3efa751028956d5e05b78ddfc335f1ca19767eeb9cf66b4506834a4ff3c52111",
+    "custom_components/friday_local/speech/de.json": "b88ceade35ee6cabc0be4cb0bf6b7c1bcef088e460b0e50a39a68146ee24a07e",
+    "custom_components/friday_local/speech/en.json": "bd7b3fda86fe7a893289d1a98bc3c2a4343634fcd26a5c2c9560b64ff0c2bfb5",
+    "custom_components/friday_local/www/de.json": "315ef55f1f75634ebaff956e060c85ebbe4cdd541e7339bc5fee31c84567501d",
+    "custom_components/friday_local/www/rights.js": "9e703577f501d346f11a4e12181a1ef5f140e85d49833279d41e5f3417f3cf36",
+    "custom_components/friday_local/www/en.json": "68958201021d73d485ae7fed1b69bd0c85d4950d3ca892a079053cb91c420f73",
+    "custom_components/friday_local/translations/de.json": "ee25dcd83d44cf49f752b739528f6a67cf0ff99005693a8ad3169fe6d33303d0",
+    "custom_components/friday_local/translations/en.json": "e6d57c6dabdf504ae41710c6e9fecc6066981a8a0b4137e56ce5338b36a62316",
+    "custom_components/friday_local/brand/icon@2x.png": "8e26cca8523d1bbecef83f1e13e715298a47424cd187bfaec47f50a59f461adb",
+    "custom_components/friday_local/brand/icon.png": "4dc222b73007a77982d90ef765b35e307711d53579b9a74edeb04f4cefe8a787",
+    "custom_components/friday_local/www/timers/en-15.wav": "dcb516a18b216a96d6df1698617c5e95b141b10e967f4825672236caba23a5bf",
+    "custom_components/friday_local/www/timers/en-20.wav": "869ae648ba69d4fa8cfdc35e1574c43d8e1249299f517ea43a6b0e4e9556d52c",
+    "custom_components/friday_local/www/timers/en-5.wav": "41ccbbdf3be9dd449420a00820e61535ba0daafe471224625af6a985d8d6aeec",
+    "custom_components/friday_local/www/timers/en-10.wav": "d4dbc16983a97007084729757e8a3ca7269c137c537ad797b1b8cdb667400b61",
+    "custom_components/friday_local/www/timers/de-5.wav": "c74be554465cf6a780f3408ff2bb0b960a9329478d515e589887e942c4e8e3cf",
+    "custom_components/friday_local/www/timers/de-10.wav": "0d4872ff37aa9299d5a3267e223d03209457555fd8cc3049a49b01bbcbb44194",
+    "custom_components/friday_local/www/timers/de-20.wav": "c05800a0f6123ca5f55729cb84b2a7156f5792be87efb3af956f030b537c9ed0",
+    "custom_components/friday_local/www/timers/de-15.wav": "88035cf851b961432e669d41fc5dea2b7b1078dabdefbe158791d2a14db10626",
+    "tests/test_v022_spoken.py": "8ed68b756638080328aaf380f6a3d2fa96186eadfa482ebd968559040269a751",
+    "tests/test_dispatch_storage_edges.py": "19888f28889fc17a29fec385641b67d3b74200ba5bfe67338c73bfe3343fdcab",
+    "tests/test_v021_permissions.py": "2dde36d7d9fd494ce2f9d05a301e42eecb9196d65dadb1a36deaaa570d3082e3",
+    "tests/probe_022.py": "ccee590b069dceb13ba5b486f9f17ec7a450208a430a95efd69003afe2fe6690",
+    "tests/test_v022_orders.py": "4fd4fb3451e7a34b033c1c6def981b27cd7c796530a8e4b61f1daca16324c80f",
+    "tests/holdout_v021_c.tsv": "2ac038735e8c773b62971cd0123d3a7760a3ace31ba3a12f556d0cee6da02588",
+    "tests/test_v022_timing.py": "e5d014918e25482bb76ffa9bd80e8b99e3477c3fa2e9dd17cb3491647a1156ad",
+    "tests/test_v021_homes.py": "7e94a30c92a7deb9d2b7209c6d3139dd368911937fbce5b57e2355fcfb8c81ce",
+    "tests/test_v013_measurements.py": "0133a932d1ea5a186088a503700052bc4ef0782e5a8e817ad6531bef66ac1e89",
+    "tests/test_v022_arrival.py": "84bb86db8c80bd2e091cd0ed1a4743a6b18976b26c58773cb4892a86f7a7eabf",
+    "tests/test_v022_trace.py": "078f409efd1637f2ac8182ef5ee015d3e33b5390c237793f4603e7a5adbb0b32",
+    "tests/test_context.py": "280da74bee5afee966cf3a9bcc8ec8746ccc2875463f4f4974a9e6b1ff0b5958",
+    "tests/test_install.py": "cab6eb80c7fe38f34d892121d0485841a3f69c9298b71a520082c11c418a7bcd",
+    "tests/scenarios_022.py": "5381af39628c910acc38b93b4681e49bcbb7139cbff8144409fad05727e44fb5",
+    "tests/test_model_status.py": "4a96fc9f79ecdb98056c81a1732459a92ae81f0d003d8ad0b43a0bd8fa558079",
+    "tests/test_v022_interpreter.py": "64d5a14ac4f18e6d4979c9df15d9a8b5addce69246d2c3a6ae9707b71f41dcc4",
+    "tests/test_review_release.py": "4c192d2462a396573dae5128d8d85c081d2f66712d718b1f8f5c49ec11fc58dd",
+    "tests/test_v021_dialog.py": "da8ffcf93a07a9c4fde95cad596cbfa8608057752db8f3c18d59a969fd5b0592",
+    "tests/corpus_022.py": "6bc13778c2a43f12d3f8f5990086cd4aa7d4ffcd224d013013fa300d2d811db4",
+    "tests/test_websocket.py": "15cc1ddab591a12273aa66e1ff59bd1f5c32d8ea6294f743d63e33b0ceb901ad",
+    "tests/diagnose_022.py": "1e0a4b48c5ccfa3d1e8e5f667d8b7cf1e2614dc378cf38b30bdfa311a12fa11b",
+    "tests/test_household.py": "f03ff4db9ad56ff73a0c5d265069c9fa9df1bab950d1ad8e587a175c92c8758e",
+    "tests/conftest.py": "744dc2bd3657ade5e77f84a5ecf08f7b1129c731508f712902fee737a9bab7d2",
+    "tests/test_presence_sources.py": "8c19cb37b55666b5e2787cbde0b9d8d205cd3cb59b70f9c01b2b7dd7886ee78a",
+    "tests/audit_022.py": "9aac961eecd1b1298f99a89e0b58041cb4bc774687f47776d46f4d7f49a957a8",
+    "tests/test_v022_scope.py": "8c9dcae76d5b1c2e0b29b6ac1503c14b81ea49d629d32fcda0c351e1958b037a",
+    "tests/test_policy_lifecycle.py": "771a4699a898776a3172b9f154eb382b94b7557f0eb9a5212e7fc0549aa5f01e",
+    "tests/test_v022_sources.py": "a64cb7e266d774e4f374a6ef53a486ff9f92bdad3ce5c4537ad92468fddcdc16",
+    "tests/test_v013_conversation.py": "ea059f693d559f73b03e7608b636b2db4f1c94c0005db19b7a50bec72172bdc3",
+    "tests/test_v014_recorder.py": "d14b6abf9f98f9cbab0d013b7e59fa04449ed2f32d1477d380db62584ead1301",
+    "tests/test_grants.py": "5a9239ca1c2af7fc9be61c39cfe1bb592ce6eb0294562ce71fc06b370639cb04",
+    "tests/test_v020.py": "0d9f223b820afec0c4aa39e09021236ba8759488779be9d07780484a610d4b7f",
+    "tests/test_v021_setup.py": "6f940711a3b989cbcf57447b07c97c9428dc1278794aaf3274fd17031f299d47",
+    "tests/bench_v022.py": "b4989edcd2a023ddc9aa2670d220651f207818ce55de6b59e995c8c08b45088d",
+    "tests/test_v020_analysis.py": "f3681b261201babef6a4cce7ab41121e9acc5fa030c8feaed6995c0993344713",
+    "tests/test_v021_maintenance.py": "a783ef52873b8c24a797b94774ad29e4ac23da2680841cfed912dbc89e7fbddc",
+    "tests/test_v022_personal.py": "2c017bc824ed006b3d3fa0718561510fd3261bc65471f20c51fd2f66f9590358",
+    "tests/holdout_v021_b.tsv": "37180e5d91f1574ef3ad7c7a6350e7e65065f8c334b5e208f66273269282ae2b",
+    "tests/test_source_checks.py": "5126bf0c5140892e32c9ba61215ac23e33b9aee3825610b5493cdec12c52d21a",
+    "tests/test_v022_unit_dialog.py": "8660234d45de565ffc869ee89314343878ddbab095733f2ff1180b45c0259455",
+    "tests/test_v014_console.py": "0c68481185594f016ba4e5e9d42528b9bf0cf40c22857ebf7722e13a1b540f1d",
+    "tests/test_v022_schedule_dialog.py": "b4204969ceaa0b766ddb2d82170105d83d49359be659ed1360749df55cc64cbb",
+    "tests/test_personality.py": "19ef8178cb92b314501422550d086c877f912aff44ad4a2ced060d52c84b236b",
+    "tests/test_delivery.py": "c4792a115e920d61b834f2fbc35aa95917b5a12ddb85d4b4d6cc4c48bd7680cd",
+    "tests/probe_units_022.py": "94851e8d6179e597b5fef1bb84cabdd03f7d4fc4d4ef094d0c5513c298e8a8c4",
+    "tests/test_data.py": "1766db4faaeb7c2ccbc3d695e286515d09fb84ad5f192cc00eea5fa3001392e2",
+    "tests/test_boundaries.py": "569faf6cec1762bd4fd3e07b02b4cd63c3679d07b15cec42c190335d264635e9",
+    "tests/test_revision_timers.py": "1f1e1062c37500067572ac12cc717691d4728c626aad6c5a7cea928937cac4ca",
+    "tests/test_v020_households.py": "861ebedd35847f903029ab40c44fab37de6f63aac78c3079af73244ded96b413",
+    "tests/test_runtime.py": "d2edc457cdbcbd024114a121a67a7ad32fe70ce2375ca1694da583174e9b7e46",
+    "tests/test_v020_integration.py": "f7c0857ab277d09c3222bf3510951ab9ad8856228a6e0230a8bcb7cdd313b563",
+    "tests/test_v022_numbers.py": "d34d75f23bf5973e13c341b8349a8dba2cee9abdd8f9353f3171052fc8c2dfe8",
+    "tests/test_natural_controls.py": "bd76133025f52670efc88fc7c37a7b2adce1b190f39ce9c2da369a39d3be4a0e",
+    "tests/test_v012_power.py": "2ccfa153e1e934db47336fac9f1fc790871d73ed524d3d8a25920b6e16acb93a",
+    "tests/test_v022_plans.py": "1bc3f256a51531ca0789590812bf5e10860f2b99e65a5b2a955d43ba3f318bbb",
+    "tests/test_v011_panel_delivery.py": "3d183e220e593fe68e32d5d9c17b9ef9b3436fba29b92debc2ae19cb43bf6023",
+    "tests/test_v022_reloads.py": "ff699d6ff4793f7c6ef078271d3b0b92d9e9bd280af8a54977a7bd1696d8337f",
+    "tests/test_revision_audio.py": "5c26a8d8088bc207c0705598dabbd110f51aa16adb9d3f07e78c557a7ea96a1e",
+    "tests/test_v022_public.py": "ec7af4a4d126a399ea39a93c2b70d3c0d53b715c59b0dddc07739b45cb1c8225",
+    "tests/test_v014_model.py": "8154de64d051c284808256b78ef9e47b1dfcd03b4d3c80a1d6368ab08d16e6c2",
+    "tests/test_v022_privacy.py": "5538855132259c804a107318455b77d2c63f99558b1b9e47ae21525326754943",
+    "tests/holdout_v021_c.py": "3b3cbb791e64c5ce40bccb06e0f92e085cdef76c120d642532753f69e2c0abfb",
+    "tests/test_history.py": "0c7ca86a605d61d8658e76f592ca6afad3fcbd4def997fc2c4669a9710223228",
+    "tests/test_v022_delivery.py": "50d96eaa86ac010f8e504891aabcb93d1b47b49472dec3d51c42d4b6fe449301",
+    "tests/test_benchmark.py": "66509d431a7fb1d665474b56aa8ed09291332aafcca73c6a1da4f30621807ac0",
+    "tests/p07_timing.py": "6ba46896068f31e6e9895ec698c999a1a64bd63665f9c9dd7d548929809b8c88",
+    "tests/test_lifecycle.py": "2a6d92067d60382eeb07dce79cb557ee0934e68a62a46860197d7f40f164aaf1",
+    "tests/test_provider.py": "d3b1cd8ec1c551a815affdbc2e03c4b9de722804c67c390884e841c00ca952dd",
+    "tests/test_v022_knowledge.py": "06115ea390372a3a69dbb74026afac0008538d8ab3562dd1253d9781c56c2c04",
+    "tests/test_v020_transfer.py": "7ded6690bee1fc960877de3ef54b152cdde735eaaa604b0c49c72e7601b3b625",
+    "tests/test_v021_parallel.py": "e3c0de5b758a61a42e103a6c956559c0948e36295dd1a607b6e86b8652fca057",
+    "tests/test_v012.py": "65d95d88069fc3796e71957df06540dd83c043ccd0702ef060b53440755354da",
+    "tests/test_v022_writing.py": "d11afca0469d363d3115618ac78f67a04208bd28dc0268e3ed42702857df219c",
+    "tests/test_options.py": "58a2a381ed188bbcd483a469a83db9ffe400d550777baf617e7975a092e83753",
+    "tests/test_revision_weather.py": "11a199f851aba4c9effb4a9aa33df49e7338c37fb241402e6083df472d8090a9",
+    "tests/test_responsiveness.py": "8887bca7312f535e705d1514058d5508ea97a6bd3a87a6cf638522a9b179ec53",
+    "tests/language_022.py": "c06d1027cde79eb0deaa82ddb8d276b83bc9c08bba925e40e49526900197843a",
+    "tests/holdout_v021.tsv": "3cf037e6badd110d778ab2e31a972fe478b9bf1c5b7e4b4e9ff52f53f4802d4e",
+    "tests/test_v011_dialog.py": "ca8da40205bc9177540e6f2857d26f9d8162bf00130cb4dd691ad6726a1ee782",
+    "tests/test_v014.py": "8769ee65cf80a0f51e298e7cdf826b32f74d51267c7f85b2962dfcea8345578c",
+    "tests/holdout_v021.py": "e883c4b515d35a5e0067bbb9f7a1cfa9682f41dca320b8899e35e5cd9d8ac506",
+    "tests/bench_stress_022.py": "f3434f35f6f3a101f76c1cfec81af4a5719c2fae75769a3a0c382eee67fc3202",
+    "tests/test_v021_boundaries.py": "573637cc906b1eb6c7652cf6ff1af3b69a04c4b09d8e12bc490a66dbf3159f75",
+    "tests/test_semantic.py": "d68d1f6beb2b2353e1e58ad9a46e726e3406a2885526bc55fcf8fa24f5814642",
+    "tests/test_v011_scale.py": "8a79540ad17b90a0806171d26a5476bb88184661759b169d5edd2622102d170f",
+    "tests/test_v022_levels.py": "afd736da88d056635f582d694702fdf254d95d22c08f47ed0098d9432417d7e5",
+    "tests/oracle_022.py": "af9bb3b02c17fc2d52913a389a9b8c755edea28e66265f16c871278ab08f74a1",
+    "tests/test_v021_devices.py": "b2b054bf8481e41fe70032d0e74db91fe7208a030a4f08b72fdf9ca0f5f2598a",
+    "tests/test_v013_accounts.py": "b4b3c7c193dc2949b131a1ca53296222f9c2ceb585376581a13094a92204eeaa",
+    "tests/test_v014_edges.py": "646fac33c8b7f95dbeb26f2642e6b4b03583226832eaa347ae8dadd9cc4b0175",
+    "tests/test_v012_migration.py": "a37afb051efb754dd2c474265313ad9b25d5bf76e346586e2290f149133e9d65",
+    "tests/test_v021_sources.py": "2397977ba9cc68f99dfc2e4c1b8ddc0980ac6f907ab2fbb321a3cf89bcc05391",
+    "tests/test_package.py": "c02927a2de5f46920aadd4e8fb2c0088a32ea274f2eb15ef8fb7581055bfe7a7",
+    "tests/test_v022_ownership.py": "27ac43e044796c363ab4f99204d29eeda3d738a7f117dd8bd11cadfe2d29da3a",
+    "tests/test_v022_context.py": "7a2db21b96ece85245f05e21d53c107a6a33eb8e88807fbe2c81fe7015bd012e",
+    "tests/test_v022_statistics.py": "7651ad098a265bf35869a2e4f786716c331f833f213659ad475ee2c9ff8d3bc5",
+    "tests/test_v014_recorder_large.py": "8786816a7543dedd80c9d3ba855a1aa7bdde57c46ad9bbfb37ff0504b7322357",
+    "tests/test_storage_security.py": "dc47519a26a8b835c044eb5488ab0920fc417c9b39a69a0040421a533b633b1f",
+    "tests/report_022.py": "84a0bac875e951dec2452d8180b5ca0d3805bd4091285456cd8b78e1e6689dee",
+    "tests/test_v013_http.py": "cd7d8fee96e0588a855b876c1cff5d6ade8c6447865b82f777daa3399d1bf5e7",
+    "tests/ui/comparison.cjs": "ab65833fe0ffabe75497ca38e9234358fd22cf210f98433c3989ee857825872b",
+    "tests/ui/rights.cjs": "9190026d3ebbf901ec093de33378d86acb9e867b24ac13e03d80fd1b963dc025",
+    "tests/de22/freeze.json": "2d4f1ed3e049d9aaf47abacfe2cbecbf257e36971ec846baacc02ba3d3c9711c",
+    "tests/de22/requests.txt": "f7abaa422ec9a369adfcffea3a07071269d509106ecd04b384f19ac9f12c839b",
+    "tests/de22/rules.sha256": "dd81d7e53974a73e151de81da3a8607cc36100a317967de07295b734a4581926",
+    "tests/de22/cases.jsonl": "5c811e220733184203e7d15daa32f3f6fe213c0d76e71d2194af9b1f767d6d06",
+    "tools/check_package.py": "fe4a7d7332ad121e87c292119ac2d0d4f1e7dc4ba2f49f114593429c86cfe7f5",
+    "tools/check_transfer.py": "5906716cbb4326a829824cdf8ac61ab314dfad6381a71043a1993f0273d127b3",
+    "tools/migrate_domain.py": "346e912982a2392932da74dc8a2a2f5bb62607cebeffcca3672c411fc6d644ef",
+    "tools/bench_idle.py": "84047f21c3070b7b806b824de24291cccde1aa37abde4e102030e7f75b2c5916",
+    "tools/test_migration_ha.py": "6db2a9e2b167f608f35331aa54fdf05b603cef90ca3e6fb42032e2934f55f2f6",
+    "tools/test-requirements.txt": "f9ffa65ef7f0b21061590151956700c86b7c1017d001468518bfbc9df278d4d6",
+    "tools/measure_process.py": "c5cc0c2c34e1ea62d31e9dc32a88e664985e9ace74e85dcb83c69df9b57d9b32",
+    "tools/check_wikimedia.py": "c8c7a3d49133c99de5858158d2ba60353c60c0eff7c715e3176204a0301c7381",
+    "tools/test_requirements.py": "36fb958a81542099b21ed29370b07d5b0400c1ff7a97fcd6313ac9779ae3ca9f",
+    "tools/check_upgrade.py": "4bbb715d2c283046fa73c92569210dd3384c2ad73ea9a2f3279525b18252098d",
+    ".github/workflows/validate.yml": "5dbfbf55f82c814fb080be70573e2379166b455b748b9f231bb2fa83b7ab9af6"
+  },
+  "component_bytes": 1604242,
+  "excluded_attempt": {
+    "version": "2026.12.2",
+    "group": "rest",
+    "reason": "FileNotFoundError im gemeinsamen temporären pytest-Verzeichnis",
+    "summary": "498 passed, 76 warnings, 397 errors in 35.95s",
+    "counted": false
+  },
+  "selection": [
+    "tests/test_v022_arrival.py",
+    "tests/test_v022_context.py",
+    "tests/test_v022_delivery.py",
+    "tests/test_v022_interpreter.py",
+    "tests/test_v022_knowledge.py",
+    "tests/test_v022_levels.py",
+    "tests/test_v022_numbers.py",
+    "tests/test_v022_orders.py",
+    "tests/test_v022_ownership.py",
+    "tests/test_v022_personal.py",
+    "tests/test_v022_plans.py",
+    "tests/test_v022_privacy.py",
+    "tests/test_v022_public.py",
+    "tests/test_v022_reloads.py",
+    "tests/test_v022_schedule_dialog.py",
+    "tests/test_v022_scope.py",
+    "tests/test_v022_sources.py",
+    "tests/test_v022_spoken.py",
+    "tests/test_v022_statistics.py",
+    "tests/test_v022_timing.py",
+    "tests/test_v022_trace.py",
+    "tests/test_v022_unit_dialog.py",
+    "tests/test_v022_writing.py",
+    "tests/test_revision_timers.py",
+    "tests/test_natural_controls.py",
+    "tests/probe_022.py",
+    "tests/scenarios_022.py"
+  ],
+  "versions": {
+    "2026.12.2": {
+      "main": {
+        "rest": {
+          "tests": 895,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 196.641,
+          "summary": "895 passed, 446 warnings in 197.22s (0:03:17)",
+          "exit": 0,
+          "junit_sha256": "fae71f7f7db8470912d7090a72da9d0ec4983dd5a09e1ef30c338d18ffe20697",
+          "modules": {
+            "tests.test_benchmark": {
+              "test_local_latency": 1,
+              "test_independent_session_limit": 1
+            },
+            "tests.test_boundaries": {
+              "test_no_implicit_action": 8,
+              "test_context_expiry_and_to_do": 1,
+              "test_undelayed_write_is_never_retried": 1
+            },
+            "tests.test_context": {
+              "test_session_and_dedup_capacity_expiry_and_locked_turn": 1
+            },
+            "tests.test_data": {
+              "test_invalid_reading": 7,
+              "test_units_and_dst": 1,
+              "test_presence_priority": 7,
+              "test_quiet_window_rollover": 1,
+              "test_invalid_timer": 4,
+              "test_reminder_preserves_text_and_scope": 1,
+              "test_failed_delivery_stays_uncertain_and_has_no_second_send": 1,
+              "test_dnd_quiet_does_not_imply_sleep": 1,
+              "test_reminder_never_moves_to_a_different_phone": 1
+            },
+            "tests.test_delivery": {
+              "test_named_timer_syntax": 5,
+              "test_duration_invalid": 6,
+              "test_scoped_timer_uuid_and_ordinal": 1,
+              "test_voice_route_and_uncertain_send": 1,
+              "test_followups_through_native_conversation": 1,
+              "test_quiet_recordings_have_the_declared_signal_peaks": 1,
+              "test_quiet_clip_uses_bound_player_without_changing_volume": 1,
+              "test_calendar_reminders_and_malformed_commands": 1,
+              "test_arrival_reminder_receipt_and_pruning": 1,
+              "test_timer_followup_bounds_and_stale_choice": 1,
+              "test_due_job_remains_unclaimed_on_storage_failure": 1
+            },
+            "tests.test_dispatch_storage_edges": {
+              "test_invalid_or_composite_controls_never_dispatch": 1,
+              "test_deadline_after_device_service_returns": 2,
+              "test_cancellation_consumed_by_last_driver": 1,
+              "test_disk_failures_and_quota_preserve_previous_revision": 1,
+              "test_cancelled_commit_finishes_durable_write_under_lock": 1
+            },
+            "tests.test_grants": {
+              "test_bulk_grant_excludes_protected_and_future_entities": 1,
+              "test_assist_import_snapshot_rechecks": 1,
+              "test_single_grant_can_be_revoked_after_registry_removal": 1,
+              "test_only_harmless_allowed_and_dependent_rights_revoked": 1,
+              "test_ha_policy_revocation_and_identity_replacement": 1,
+              "test_fan_and_valve_have_different_protection": 1,
+              "test_hiding_existing_entity_requires_new_individual_grant": 1,
+              "test_policy_levels_roles_and_transitions": 1,
+              "test_plans_scope_limits_stale_idempotent_and_multi_selection": 1
+            },
+            "tests.test_history": {
+              "test_prompt_budget_discards_whole_old_pairs_and_paid_receives_none": 1,
+              "test_provenance_is_bound_to_owner_channel_instance_and_contiguous_pairs": 1,
+              "test_assist_two_turns_to_local_model": 1,
+              "test_observed_cold_start_and_per_request_accounting": 1,
+              "test_actual_paid_usage_missing_usage_and_action_schema": 1,
+              "test_chatlog_holds_text_and_marks_at_most_six_complete_pairs": 1,
+              "test_stopped_or_external_busy_server_receives_no_generation": 2,
+              "test_standalone_article_is_not_a_follow_up": 1,
+              "test_detached_or_mismatched_chatlog_has_no_authorized_history": 1,
+              "test_new_subject_starts_a_new_chain": 1,
+              "test_health_probe_checks_capabilities_before_setting_status": 6,
+              "test_provider_rejects_malformed_and_oversized_selector_without_dispatch": 1,
+              "test_queued_requests_recheck_breaker_and_expiry": 1,
+              "test_wait_limit_keeps_call_counter_at_zero": 1,
+              "test_invalid_usage_and_network_reply_are_not_counted_as_billed_tokens": 1,
+              "test_resource_preflight_refusal_occurs_before_network_queue_or_generation": 1,
+              "test_bound_voice_public_context_isolated_from_other_profiles_and_channels": 1,
+              "test_shared_answer_requires_public_vocabulary_and_bounded_quantities": 9
+            },
+            "tests.test_household": {
+              "test_manual_follow_isolation_and_revoke": 1,
+              "test_climate_and_ambiguity": 1,
+              "test_bulk_snapshot_and_identity": 1,
+              "test_timers_restart_notify_once": 1,
+              "test_presence_restore_and_permissions": 1,
+              "test_weather_forecast_home_only": 1
+            },
+            "tests.test_install": {
+              "test_install": 1
+            },
+            "tests.test_lifecycle": {
+              "test_failed_runtime_start_cancels_resources_before_forwarding": 1,
+              "test_panel_collision_rolls_back_entities_and_retains_foreign_panel": 1,
+              "test_rollback_preserves_primary_error_even_if_cleanup_fails": 1,
+              "test_partial_platform_unload_keeps_remaining_runtime_inert": 1,
+              "test_diagnostics_lifecycle_privacy": 1
+            },
+            "tests.test_model_status": {
+              "test_live_optional_model_status": 1,
+              "test_sleep_observation_only_reports_profile_changes": 1
+            },
+            "tests.test_natural_controls": {
+              "test_direct_polite_commands": 6,
+              "test_questions_conditions_and_negation": 9,
+              "test_followup_particles": 4,
+              "test_public_cloud_scope": 13,
+              "test_proposal_confirmation_and_local_followups": 1,
+              "test_proposal_needs_bound_valid_consent": 7,
+              "test_proposal_refusals_do_not_dispatch": 1,
+              "test_disallowed_proposal_metadata_and_reported_speech": 1
+            },
+            "tests.test_options": {
+              "test_style_options_reload": 1,
+              "test_provider_and_profile_validation": 1,
+              "test_style_preview_and_rollback": 1,
+              "test_satellite_binding_and_guards": 1,
+              "test_real_model_setup_reauth_and_reconfigure": 2,
+              "test_missing_owner_aborts_user_setup": 1
+            },
+            "tests.test_package": {
+              "test_source_archive_matches_repository": 1,
+              "test_archive_rejects_mismatches": 4,
+              "test_source_rejects_inconsistent_contracts": 7
+            },
+            "tests.test_personality": {
+              "test_sliders_are_audible": 8,
+              "test_profile_privacy_and_vocative": 2,
+              "test_control_address_independent_of_sliders": 3,
+              "test_errors_and_cost_unaffected": 2,
+              "test_du_and_sie": 1,
+              "test_short_control_through_home_assistant_uses_owner_title": 1,
+              "test_live_style_preview_uses_fictitious_data": 1
+            },
+            "tests.test_policy_lifecycle": {
+              "test_explicit_harmless_purposes": 1,
+              "test_shared_satellite_identity_cannot_be_replaced_or_impersonated": 1,
+              "test_read_preview_survives_unrelated_rebuild_but_excludes_new_entities": 1,
+              "test_cancelled_group_never_sends_deferred_second_target": 1,
+              "test_inflight_user_and_speaker_authorization_is_revalidated": 1
+            },
+            "tests.test_presence_sources": {
+              "test_companion_real_shape_only_changed_position_is_device_evidence": 1,
+              "test_person_delegation_permissions_dedup_and_persistent_history": 1,
+              "test_manual_timestamp_survives_expiry_reload_and_clear": 1,
+              "test_fritz_real_attribute_and_scoped_completed_scans": 1,
+              "test_equal_trust_conflict_does_not_confirm_local_presence": 1,
+              "test_time_contract": 8,
+              "test_measurement_contract": 25,
+              "test_location_signature": 1,
+              "test_optional_native_entities_follow_changes": 1,
+              "test_person_assignment_withdrawal_purges_historical_conclusion": 3,
+              "test_arrival_requires_new_observation_and_writer_retries": 1
+            },
+            "tests.test_provider": {
+              "test_local_destination_boundary": 7,
+              "test_local_endpoints": 3,
+              "test_only_spoken_schema_is_accepted": 9,
+              "test_current_question_only_and_bounded": 1,
+              "test_invalid_price_refused": 5,
+              "test_real_local_http_roundtrip": 1,
+              "test_http_errors_and_size_cap": 5,
+              "test_queue_bound_and_cancel": 1,
+              "test_breaker_counts_consecutive_transient_errors": 1,
+              "test_cancel_and_confirm_one_paid_question": 1,
+              "test_real_request_timeout_and_later_recovery": 1,
+              "test_slow_provider_leaves_local_action_available": 1
+            },
+            "tests.test_review_release": {
+              "test_review_timer_language": 30,
+              "test_review_ambiguous_timer": 30,
+              "test_duration_through_assist_for_all_job_paths": 2,
+              "test_unclear_time_requests_a_complete_new_instruction": 1,
+              "test_reminder_uses_home_assistants_current_time_zone": 1,
+              "test_room_followup_needs_explicit_intent": 2,
+              "test_room_prompt_language_expiry_and_cancel": 2,
+              "test_concurrent_target_change_requires_a_new_request": 3,
+              "test_questions_cannot_confirm_pending_writes": 1,
+              "test_voice_wake_via_options_and_scoped_service": 1
+            },
+            "tests.test_revision_audio": {
+              "test_dynamic_quiet_pcm": 1,
+              "test_quiet_tts_selected_via_ha_options_and_cache_keys": 1,
+              "test_offline_start_script_and_native_progress": 1,
+              "test_owner_general_knowledge_handoff_and_guest_isolation": 1,
+              "test_device_bindings_do_not_retarget_wake_or_output": 1
+            },
+            "tests.test_revision_timers": {
+              "test_review_durations": 23,
+              "test_invalid_timer_does_not_create_a_job": 8,
+              "test_exact_baguette_dialog_through_assist": 1,
+              "test_room_scope_timer_and_followup_limits": 1,
+              "test_owner_topic_transfer_and_duplicate_dialogs": 1,
+              "test_sensor_followup_expiry_and_stop_on_verified_voice": 1,
+              "test_low_memory_reduces_optional_buffers_and_preserves_a_local_query": 1
+            },
+            "tests.test_revision_weather": {
+              "test_forecast_selection_temperature_and_local_evening": 1,
+              "test_location_precedence_stale_tracker_and_revocation": 1
+            },
+            "tests.test_runtime": {
+              "test_stop_cancels_active_and_waiting_turns": 1,
+              "test_external_cancel_and_unload": 1,
+              "test_real_assist_parallel_stop": 1,
+              "test_unload_during_authorization": 1,
+              "test_delayed_stop_keeps_a_newer_turn": 1,
+              "test_trace_bounded_anonymous_and_no_idle_requests": 1,
+              "test_host_thresholds_and_recovery": 1,
+              "test_optional_work_load_shedding": 1
+            },
+            "tests.test_semantic": {
+              "test_selector_rejects_nonread_and_unknown_refs": 5,
+              "test_semantic_read_local_metadata_live_value_and_revocation": 1,
+              "test_shortlist_excludes_private_revoked_and_unsupported_sources": 1,
+              "test_ambiguity_limit_mixed_types_and_model_disagreement": 1
+            },
+            "tests.test_source_checks": {
+              "test_live_unit_conversion_ranges_and_staleness": 1,
+              "test_weather_fallbacks_and_invalid_service_response": 1,
+              "test_rooms_for_status_and_controls": 1,
+              "test_ambiguous_semantic_read_prefers_local_clarification": 1,
+              "test_paid_consent_revalidated_and_no_personal_fallback": 1,
+              "test_local_refusals_do_not_call_providers": 1,
+              "test_presence_controls_through_assist": 1,
+              "test_target_bounds_and_partial_group": 1,
+              "test_todo_invalid_inputs_never_write": 1
+            },
+            "tests.test_storage_security": {
+              "test_beta_switch_grants_require_new_classification": 1,
+              "test_corrupt_file_is_retained": 21,
+              "test_unreadable_or_ambiguous_envelope_stays_in_place": 3,
+              "test_shared_timer_and_presence_evidence": 1,
+              "test_failed_validation_keeps_last_committed_revision": 1
+            },
+            "tests.test_v011_dialog": {
+              "test_language_quality_and_resource_cost": 1,
+              "test_metadata_matrix": 12,
+              "test_real_options_and_site_measurements": 1,
+              "test_comparative_dialog_through_assist": 1,
+              "test_confirmed_learning_reload_and_change": 1,
+              "test_extended_queries_and_statistics": 1,
+              "test_offline_identity_safety_and_model_status": 1
+            },
+            "tests.test_v011_panel_delivery": {
+              "test_panel_mapping_trace_and_authorization": 1,
+              "test_timer_notification_origin_and_locale": 2
+            },
+            "tests.test_v011_scale": {
+              "test_growth_to_ten_thousand": 1
+            },
+            "tests.test_v012": {
+              "test_real_service_multiturn_payload_and_privacy": 1,
+              "test_personal_opt_in_and_explicit_device_exclusion": 1,
+              "test_local_arithmetic_dialog_and_creative_offline": 1,
+              "test_two_rooms_tie_and_difference": 1,
+              "test_requested_creativity_uses_local_model_and_offline_fallback": 1,
+              "test_unrelated_or_ambiguous_language_never_creates_a_joke_or_action": 1
+            },
+            "tests.test_v012_migration": {
+              "test_restore_is_byte_exact_and_never_overwrites_changed_data": 1,
+              "test_reverse_after_runtime_changes_preserves_jobs_and_implicit_denials": 1,
+              "test_collision_and_interrupted_writes": 1
+            },
+            "tests.test_v013_accounts": {
+              "test_numeric_settings_are_validated_without_rounding": 1,
+              "test_budget_and_options_reopen": 1,
+              "test_account_workflow": 1,
+              "test_invalid_profiles": 1,
+              "test_switch_purpose_and_confirmation": 1
+            },
+            "tests.test_v013_conversation": {
+              "test_story_chain_and_open_question": 1,
+              "test_story_break_and_repeat": 1,
+              "test_http_slow_status_client_abort_and_reload": 1,
+              "test_real_deadline_keeps_only_local_story": 1,
+              "test_wrong_model_fact_and_truncation_are_separate": 1
+            },
+            "tests.test_v013_measurements": {
+              "test_interval_comparisons_and_fresh_followups": 1,
+              "test_home_scope_and_contacts": 1,
+              "test_battery_assignment_is_scoped": 1,
+              "test_two_profiles_411_reads": 1
+            },
+            "tests.test_v014": {
+              "test_timing_manual_and_delay": 1,
+              "test_real_clock_p95": 1,
+              "test_scheduling_limits": 1,
+              "test_lamp_capabilities": 1,
+              "test_media_and_fan": 1,
+              "test_dialog_timers": 1,
+              "test_memory_owner_reload": 1,
+              "test_local_references": 1
+            },
+            "tests.test_v014_console": {
+              "test_authenticated_setup_and_legacy_consent": 1,
+              "test_defaults_and_restrictions": 1,
+              "test_personal_socket": 1
+            },
+            "tests.test_v014_edges": {
+              "test_timing_restart_and_missed": 1,
+              "test_ambiguity_and_missing_feedback": 1,
+              "test_media_step_fallback_known_remote": 1,
+              "test_personal_associations": 1,
+              "test_profile_privacy_limits": 1
+            },
+            "tests.test_v014_recorder": {
+              "test_time_weighting_and_holes": 1,
+              "test_dates_and_offline": 1,
+              "test_actual_recorder": 1,
+              "test_cancellation_keeps_slot": 1
+            },
+            "tests.test_v014_recorder_large": {
+              "test_large_history_and_replaced_source": 1
+            },
+            "tests.test_v020": {
+              "test_existing_adoption_and_reversible_exceptions": 1,
+              "test_own_devices_and_conflicts": 1,
+              "test_capability_dialog_and_counts": 1,
+              "test_plan_reference_and_until": 1,
+              "test_humidity_quality": 1,
+              "test_competing_recorder_sources_and_followup": 1,
+              "test_separate_group_and_supply_consent": 3,
+              "test_group_depth_and_cycles": 1,
+              "test_device_choice_and_suppressed_sources": 1,
+              "test_spoken_power_relation_and_exact_off": 1
+            },
+            "tests.test_v020_analysis": {
+              "test_calendar_and_public_vocabulary": 1,
+              "test_dns_boundary": 1,
+              "test_actual_http_and_rejections": 1,
+              "test_private_consent_per_dialog": 1,
+              "test_robust_statistics_and_exclusions": 1,
+              "test_habit_ownership_persistence_and_revocation": 1,
+              "test_public_age_and_response_boundaries": 1,
+              "test_policy_invalid_edits_and_storage": 1
+            },
+            "tests.test_v020_households": {
+              "test_household_matrix": 2,
+              "test_frozen_indirect_requests": 1
+            },
+            "tests.test_v020_integration": {
+              "test_history_routine_and_power_evidence": 1,
+              "test_interruption_during_dependency_wait": 3,
+              "test_dependency_evidence_needs_days_agreement_and_both_directions": 1,
+              "test_existing_ha_light_group_is_an_explicit_four_member_proposal": 1
+            },
+            "tests.test_v020_transfer": {
+              "test_unseen_household_names": 3
+            },
+            "tests.test_v021_boundaries": {
+              "test_exact_counts_independent_control_targets": 2,
+              "test_private_before_llm_and_no_wrong_substitution": 1,
+              "test_activity_from_observed_transitions": 2,
+              "test_existing_411_with_two_controls_after_reload": 1,
+              "test_power_groups_different_sizes": 3
+            },
+            "tests.test_v021_devices": {
+              "test_switch_function_independent_of_label": 1,
+              "test_confirmed_off_is_never_repeated": 1,
+              "test_mobile_typo_and_rebinding": 1,
+              "test_companion_conflict_no_private_fields": 1,
+              "test_two_tvs_policy_and_reask": 1,
+              "test_registry_delta": 1
+            },
+            "tests.test_v021_dialog": {
+              "test_live_selection_and_date": 1,
+              "test_response_metadata_and_http_errors": 1,
+              "test_conversation_topic_switch_and_clarification": 1,
+              "test_story_edit_local_social_and_memory": 1,
+              "test_cancel_before_due_wait_past_deadline": 1
+            },
+            "tests.test_v021_homes": {
+              "test_installations": 8
+            },
+            "tests.test_v021_maintenance": {
+              "test_manual_token_no_warmup_and_one_waiting_query": 1,
+              "test_busy_day_idle_force_retries_and_persistence": 1,
+              "test_auth_failure_limit_recovery_and_revocation": 1,
+              "test_http_and_verification_fail_closed": 1,
+              "test_stop_requires_verified_start_and_authorized_away": 1,
+              "test_dst_and_state_shapes": 1,
+              "test_real_reload_preserves_day_and_resets_on_token_change": 1,
+              "test_manual_cancel_during_probe_and_revoked_dispatch": 1,
+              "test_daily_callback_defers_exactly_once_and_skips_stale": 1,
+              "test_busy_or_unparseable_provider_never_receives_management_post": 1,
+              "test_job_arriving_during_probe_stops_reload_without_blocking_ha": 1,
+              "test_manual_legacy_consent_does_not_authorize_shared_server": 1
+            },
+            "tests.test_v021_permissions": {
+              "test_homecoming_person_and_tracker": 1,
+              "test_invalid_scopes_and_nonadmin": 1,
+              "test_source_disambiguation_no_history_or_control": 1
+            },
+            "tests.test_v021_setup": {
+              "test_first_run_preview_and_recheck": 2,
+              "test_collapsed_options_reload": 1,
+              "test_100_manual_switches_and_replacement": 1,
+              "test_preview_rights_and_stale_registry": 1,
+              "test_identity_map_and_combined_correction": 1
+            },
+            "tests.test_v021_sources": {
+              "test_history_choice_and_facts": 1,
+              "test_local_humidity_disagreement": 1,
+              "test_read_only_switch_and_generic_habits": 1,
+              "test_two_party_link_consent_replacement_and_revocation": 1
+            },
+            "tests.test_v022_arrival": {
+              "test_ordered_observations_and_deduplication": 1,
+              "test_user_visible_causes_no_other_accounts": 1,
+              "test_recorder_excludes_unproved_edges_and_changed_membership": 1,
+              "test_analysis_rechecks_binding_on_recorder_return": 1
+            },
+            "tests.test_v022_context": {
+              "test_window_does_not_consume_a_confirmation": 4,
+              "test_window_stop_expiry_switch_and_replay": 1,
+              "test_capacity_protects_active_references_and_context": 1,
+              "test_diagnostics_do_not_repeat_an_inventory": 1
+            },
+            "tests.test_v022_delivery": {
+              "test_personal_delivery_pinned_replaced_then_receipt": 1,
+              "test_phone_registry_conflict_and_local_only": 1,
+              "test_uncertain_phone_is_not_replayed_after_reload": 1,
+              "test_private_reminder_voice_fallback_and_bounded_dispatch": 1
+            },
+            "tests.test_v022_interpreter": {
+              "test_closed_intents": 14,
+              "test_common_read_executor_and_no_tool_calls": 1,
+              "test_local_clarification_and_auth": 1,
+              "test_two_calls_limit_with_real_model_protocol": 1,
+              "test_fuzzy_on_requires_consent_and_no_negative_proposal": 1,
+              "test_multiple_read_only_choices_have_a_single_expiry": 1,
+              "test_slots_never_confirm_an_action_or_an_external_search": 1,
+              "test_creative_revision_is_bounded_and_requires_recent_context": 1
+            },
+            "tests.test_v022_knowledge": {
+              "test_units_and_ellipses": 1,
+              "test_number_context": 1,
+              "test_quantities": 7,
+              "test_creative_revision_not_a_command": 1,
+              "test_causal_explanation_does_not_read_window": 1,
+              "test_habit_list_separate_from_preference": 1
+            },
+            "tests.test_v022_levels": {
+              "test_relative_light_sequence_and_proven_off": 1,
+              "test_current_bounds_unsupported_and_unknown": 1,
+              "test_step_exact_id_polite_and_owner_alias": 1,
+              "test_volume_fallback_bounds": 5,
+              "test_volume_is_not_power_or_mute": 1,
+              "test_volume_timeout_and_revocation_while_queued": 1,
+              "test_fill_missing_target_once_and_after_abort": 1,
+              "test_registry_device_and_renamed_alias": 1
+            },
+            "tests.test_v022_numbers": {
+              "test_original_lexeme": 15,
+              "test_invalid_levels_cannot_switch_or_become_pending": 1,
+              "test_non_ordinal_does_not_consume_or_execute_selection": 1
+            },
+            "tests.test_v022_orders": {
+              "test_reported_request_is_not_executable": 11,
+              "test_one_reminder_trigger_only": 7,
+              "test_no_deferred_service_on_unclear_unit_or_duration": 1,
+              "test_polite_and_request_with_target": 1,
+              "test_media_step_requests_require_a_live_target": 1,
+              "test_delayed_request_and_followup": 5,
+              "test_cancel_switch_is_not_a_timer_command": 1,
+              "test_never_cancel_wrong_target_or_revive_plan": 1,
+              "test_timer_creation_control_and_collection": 1,
+              "test_unit_typos_demand_new_request": 7,
+              "test_negated_arrival_never_enters_delivery_queue": 1,
+              "test_split_negation_is_a_veto": 10
+            },
+            "tests.test_v022_ownership": {
+              "test_plural_spacing_and_overview_disclosure": 1,
+              "test_foreign_followup_does_not_inherit_owner": 16,
+              "test_open_selection_does_not_lend_ownership": 1
+            },
+            "tests.test_v022_personal": {
+              "test_device_class_edits_preserve_person": 1,
+              "test_count_edits": 1,
+              "test_local_preference_edits": 1,
+              "test_overview_selection_and_privacy": 1,
+              "test_multiple_phones_and_expired_identity": 1,
+              "test_owner_conflict_does_not_change_own_device": 1
+            },
+            "tests.test_v022_plans": {
+              "test_cancel_never_dispatches_after_due": 7,
+              "test_choice_preserves_ids_and_ownership": 1,
+              "test_elapsed_claim_is_not_reported_cancelled": 1,
+              "test_active_duration_requires_disambiguation": 1
+            },
+            "tests.test_v022_privacy": {
+              "test_owner_fallback_veto_and_live_names": 1,
+              "test_research_new_label_between_preview_and_yes": 1,
+              "test_negation_and_service_references_cannot_be_proposed": 1,
+              "test_memory_question_invalidates_preview": 1,
+              "test_cancel_timer_receipt_is_not_a_light_plan": 1
+            },
+            "tests.test_v022_public": {
+              "test_empty_retry_is_not_consent": 1,
+              "test_science_and_private_retry": 1,
+              "test_full_sentences_and_no_raw_truncation": 1,
+              "test_response_body_limits_and_redirects": 1,
+              "test_disambiguation_canonical_resolution_and_missing_detail": 1,
+              "test_public_choice_rechecks_consent_and_revocation": 1,
+              "test_transport_failures_are_distinct_and_no_retry": 1,
+              "test_complete_science_frame": 10,
+              "test_consent_after_inflection_and_cancellation": 1
+            },
+            "tests.test_v022_reloads": {
+              "test_ten_reloads_while_generating": 1
+            },
+            "tests.test_v022_schedule_dialog": {
+              "test_named_target_cannot_move": 1,
+              "test_numeric_choice_retains_original_delay": 3,
+              "test_two_missing_fields_share_deadline": 1,
+              "test_day_is_retained_and_cannot_turn_into_duration": 1,
+              "test_independent_intents_close_old_plan": 1,
+              "test_interruption_after_selecting_target": 1,
+              "test_expiry_while_waiting_for_dispatch": 4,
+              "test_morning_clock_after_english_pronoun": 1,
+              "test_pending_delay_validated_before_commit": 4,
+              "test_block_applies_also_at_due_time": 1
+            },
+            "tests.test_v022_scope": {
+              "test_area_reads_and_pure_topics_skip_unrelated_grants": 2,
+              "test_renamed_area_alias_moved_device_and_name_collision": 1,
+              "test_area_index_matches_complete_resolution": 1,
+              "test_science_and_phones_are_not_acidity_measurements": 5,
+              "test_explicit_acidity_still_recognized": 4
+            },
+            "tests.test_v022_sources": {
+              "test_history_new_subject_and_private_namesake": 1,
+              "test_separate_verified_operation_and_relay": 1,
+              "test_ambiguous_duration_chooses_before_any_io": 1
+            },
+            "tests.test_v022_spoken": {
+              "test_manual_spelling_and_effects": 1,
+              "test_no_repair_of_negation_or_bad_values": 1,
+              "test_preserve_registered_words": 1,
+              "test_metric_and_exact_revoke": 1,
+              "test_arithmetic_and_context": 1,
+              "test_mobiles_and_followup": 1,
+              "test_duration_signs": 8,
+              "test_cancel_only_recent_timer": 1,
+              "test_real_nouns_are_not_job_commands": 1,
+              "test_repair_never_edits_message_or_label": 1
+            },
+            "tests.test_v022_statistics": {
+              "test_dst_and_coverage_threshold": 2,
+              "test_cross_midnight_and_gap": 1,
+              "test_variable_episodes_include_proven_zero_days": 1,
+              "test_period_and_start_choice": 1,
+              "test_relay_statistics_dialog_and_consent": 1,
+              "test_recovery_is_observation_not_proof_of_switch": 1,
+              "test_large_window_compacts_only_counts": 1
+            },
+            "tests.test_v022_timing": {
+              "test_elapsed_is_opt_in_and_counts_errors": 1,
+              "test_probe_queue_and_generation_are_distinct": 1,
+              "test_observed_state_and_device_action_times": 1
+            },
+            "tests.test_v022_trace": {
+              "test_proof_table": 14,
+              "test_question_and_private_role": 1,
+              "test_confirmed_is_based_on_state_not_response_text": 1
+            },
+            "tests.test_v022_unit_dialog": {
+              "test_exact_unit_binds_original_value": 3,
+              "test_deferred_unit_repair": 3,
+              "test_timer_resume": 3,
+              "test_unit_cannot_mutate_another_slot": 1,
+              "test_unsafe_input_cannot_be_completed": 1,
+              "test_timeout_and_renamed_device": 1,
+              "test_context_and_percent_spelling": 4,
+              "test_english_device_units": 1,
+              "test_target_or_permission_changed": 7,
+              "test_unit_does_not_cross_conversations_or_topics": 1
+            },
+            "tests.test_v022_writing": {
+              "test_story_instructions_remain_text": 1,
+              "test_repeated_model_output_preserves_only_last_trusted_story": 1,
+              "test_english_writing_and_unrelated_questions": 1,
+              "test_writing_is_not_a_private_data_fallback": 5
+            },
+            "tests.test_websocket": {
+              "test_live_permission_console": 1
+            }
+          }
+        },
+        "http": {
+          "tests": 13,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 196.859,
+          "summary": "13 passed, 18 warnings in 196.87s (0:03:16)",
+          "exit": 0,
+          "junit_sha256": "5ee5c3b7ac846925e01320d9dcf39631b2916ba8cc4ad723ab85a3d2f5c79315",
+          "modules": {
+            "tests.test_v013_http": {
+              "test_real_wait_budget": 10,
+              "test_only_explicit_non_admission_gets_one_retry": 2,
+              "test_warm_expiry_and_occupied_slot": 1
+            }
+          }
+        },
+        "waits": {
+          "tests": 8,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 78.117,
+          "summary": "8 passed, 13 warnings in 78.12s (0:01:18)",
+          "exit": 0,
+          "junit_sha256": "74f7cc1a3012604dbfd180b8b666e1a70769810d87b456ee36ad7dbf7c7d8593",
+          "modules": {
+            "tests.test_v014_model": {
+              "test_public_references_and_joke": 1,
+              "test_real_auto_idle_153s": 1
+            },
+            "tests.test_v021_parallel": {
+              "test_eight_inferences_progress_device_recorder_and_timer": 1
+            },
+            "tests.test_v012_power": {
+              "test_unloaded_warm_generation_beyond_twelve_and_idle_stop": 1,
+              "test_stopped_server_starts_once_and_unreachable_offline_no_paid": 1,
+              "test_truncation_and_failure_phase_have_no_automatic_retry": 1,
+              "test_real_total_timeout_reports_stage_without_retry": 1,
+              "test_idle_shutdown_skips_external_generation_or_unknown_health": 1
+            }
+          }
+        }
+      },
+      "total": 916,
+      "separate": {
+        "tests": 20,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 5.273,
+        "summary": "20 passed, 25 warnings in 5.35s",
+        "exit": 0,
+        "junit_sha256": "c9e054b608a90157dede741b629ea6cbc5f59d76ba11cb5e4b5255a02a3b4284",
+        "modules": {
+          "tests.probe_022": {
+            "test_real_primer": 12
+          },
+          "tests.scenarios_022": {
+            "test_device_journey": 8
+          }
+        }
+      },
+      "coverage": [
+        "Name                                                 Stmts   Miss Branch BrPart   Cover",
+        "---------------------------------------------------------------------------------------",
+        "custom_components/friday_local/__init__.py              57      1      4      1  96.72%",
+        "custom_components/friday_local/abilities.py            425     39    276     34  88.73%",
+        "custom_components/friday_local/access.py               168      0    102      0 100.00%",
+        "custom_components/friday_local/actions.py              112      4     52      5  94.51%",
+        "custom_components/friday_local/activity_stats.py       123      0     56      2  98.88%",
+        "custom_components/friday_local/admin.py                182      0     72      0 100.00%",
+        "custom_components/friday_local/arrival.py               91      9     52      7  87.41%",
+        "custom_components/friday_local/binary_sensor.py         22      0     12      0 100.00%",
+        "custom_components/friday_local/bindings.py              96      7     46      8  89.44%",
+        "custom_components/friday_local/catalog.py              233     10    108     12  92.96%",
+        "custom_components/friday_local/config_flow.py          347      0    130      0 100.00%",
+        "custom_components/friday_local/console.py              255     23    128     18  88.25%",
+        "custom_components/friday_local/const.py                 14      0      0      0 100.00%",
+        "custom_components/friday_local/context.py              206     12     88      9  92.86%",
+        "custom_components/friday_local/control_proposal.py      89      7     44      4  90.23%",
+        "custom_components/friday_local/conversation.py          80      1     10      2  96.67%",
+        "custom_components/friday_local/corrections.py           94     16     48     11  78.17%",
+        "custom_components/friday_local/correlation.py           92     13     32      5  85.48%",
+        "custom_components/friday_local/creative.py             124      7     64     10  90.96%",
+        "custom_components/friday_local/delivery.py             214     14     88     10  91.39%",
+        "custom_components/friday_local/diagnostics.py            6      0      2      0 100.00%",
+        "custom_components/friday_local/durations.py            117      2     64      1  98.34%",
+        "custom_components/friday_local/encyclopedia.py         334     24    174     24  90.16%",
+        "custom_components/friday_local/equipment.py            156     12     78      8  89.74%",
+        "custom_components/friday_local/habits.py               429     38    198     32  88.52%",
+        "custom_components/friday_local/history.py              285     15    124     16  92.42%",
+        "custom_components/friday_local/intents.py              126      6     64      4  93.68%",
+        "custom_components/friday_local/interpreter.py          190     10    114      8  93.42%",
+        "custom_components/friday_local/journal.py               77      9     26      8  83.50%",
+        "custom_components/friday_local/language.py             121      3     84      4  96.59%",
+        "custom_components/friday_local/levels.py                81      7     40      6  87.60%",
+        "custom_components/friday_local/local_facts.py          116     11     56      9  87.21%",
+        "custom_components/friday_local/maintenance.py          426     31    172     17  91.97%",
+        "custom_components/friday_local/memory.py               154     14     92     15  88.21%",
+        "custom_components/friday_local/messages.py              25      0      0      0 100.00%",
+        "custom_components/friday_local/metadata.py             153     10     78     11  90.91%",
+        "custom_components/friday_local/model.py                 65      1      8      1  97.26%",
+        "custom_components/friday_local/notification.py          55      2     28      2  95.18%",
+        "custom_components/friday_local/panel_tools.py           94      3     22      2  95.69%",
+        "custom_components/friday_local/people.py               505     58    306     45  85.82%",
+        "custom_components/friday_local/personality.py           42      0     22      0 100.00%",
+        "custom_components/friday_local/plans.py                516     51    266     49  86.19%",
+        "custom_components/friday_local/policy.py               120      4     58      5  94.94%",
+        "custom_components/friday_local/presence.py             306     12    152     15  94.10%",
+        "custom_components/friday_local/presence_sources.py      89      0     54      0 100.00%",
+        "custom_components/friday_local/profiles.py              44      2     20      2  93.75%",
+        "custom_components/friday_local/provider.py             464     26    192     15  92.84%",
+        "custom_components/friday_local/public_questions.py      14      0      4      0 100.00%",
+        "custom_components/friday_local/queries.py              423     52    222     38  85.43%",
+        "custom_components/friday_local/readings.py             282     42    142     14  82.55%",
+        "custom_components/friday_local/recorder_rows.py         15      0      4      0 100.00%",
+        "custom_components/friday_local/relations.py            352     45    190     40  83.21%",
+        "custom_components/friday_local/resources.py            120     29     54      5  77.01%",
+        "custom_components/friday_local/retrospect.py           363     35    186     31  87.61%",
+        "custom_components/friday_local/router.py               692     59    466     64  88.86%",
+        "custom_components/friday_local/runtime.py              498     33    172     25  91.04%",
+        "custom_components/friday_local/schedule.py             495     18    274     23  94.67%",
+        "custom_components/friday_local/selection.py            124      4     68      5  95.31%",
+        "custom_components/friday_local/semantic.py              72      0     30      0 100.00%",
+        "custom_components/friday_local/sensor.py                50      0      2      0 100.00%",
+        "custom_components/friday_local/spoken.py               234     18    144     20  88.89%",
+        "custom_components/friday_local/storage.py              244      0     62      0 100.00%",
+        "custom_components/friday_local/trace_data.py            86      1     50      3  97.06%",
+        "custom_components/friday_local/tts.py                  126     10     34      9  88.12%",
+        "custom_components/friday_local/understanding.py        101      4     56      4  94.90%",
+        "custom_components/friday_local/unit_dialog.py          129      8     62      8  91.62%",
+        "---------------------------------------------------------------------------------------",
+        "TOTAL                                                12540    872   6128    726  90.84%",
+        "Name                                            Stmts   Miss Branch BrPart    Cover",
+        "-----------------------------------------------------------------------------------",
+        "custom_components/friday_local/access.py          168      0    102      0  100.00%",
+        "custom_components/friday_local/admin.py           182      0     72      0  100.00%",
+        "custom_components/friday_local/config_flow.py     347      0    130      0  100.00%",
+        "-----------------------------------------------------------------------------------",
+        "TOTAL                                             697      0    304      0  100.00%"
+      ],
+      "responsiveness": [
+        {
+          "summary": "1 failed, 2 passed, 8 warnings in 8.20s",
+          "measurements": [
+            {
+              "core": "2026.12.2",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.092,
+                  "friday_p95_ms": 156.887,
+                  "delta_ms": 155.795
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.083,
+                  "friday_p95_ms": 157.069,
+                  "delta_ms": 155.986
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 1.592,
+                  "friday_p95_ms": 162.021,
+                  "delta_ms": 160.429
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 1.384,
+              "longest_wall_ms": 1.423,
+              "longest_thread_cpu_ms": 1.424
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.189,
+              "longest_wall_ms": 2.204,
+              "longest_thread_cpu_ms": 2.205
+            }
+          ],
+          "exit": 1,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 19.65 7.98",
+            "AUTO_SCALE 3000 3000 71.25 20.31",
+            "AUTO_SCALE 8000 8000 176.24 56.07",
+            "AUTO_SCALE 10000 10000 229.43 41.02"
+          ]
+        },
+        {
+          "summary": "3 passed, 8 warnings in 7.66s",
+          "measurements": [
+            {
+              "core": "2026.12.2",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 4.385,
+                  "friday_p95_ms": 2.35,
+                  "delta_ms": -2.036
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 4.44,
+                  "friday_p95_ms": 1.168,
+                  "delta_ms": -3.272
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 9.141,
+                  "friday_p95_ms": 4.829,
+                  "delta_ms": -4.312
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 1.317,
+              "longest_wall_ms": 1.333,
+              "longest_thread_cpu_ms": 1.334
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.978,
+              "longest_wall_ms": 2.992,
+              "longest_thread_cpu_ms": 2.993
+            }
+          ],
+          "exit": 0,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 20.03 7.3",
+            "AUTO_SCALE 3000 3000 78.76 14.65",
+            "AUTO_SCALE 8000 8000 179.18 34.53",
+            "AUTO_SCALE 10000 10000 224.75 43.09"
+          ]
+        },
+        {
+          "summary": "3 passed, 8 warnings in 7.91s",
+          "measurements": [
+            {
+              "core": "2026.12.2",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.094,
+                  "friday_p95_ms": 2.693,
+                  "delta_ms": 1.599
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.089,
+                  "friday_p95_ms": 2.491,
+                  "delta_ms": 1.402
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 1.619,
+                  "friday_p95_ms": 4.201,
+                  "delta_ms": 2.583
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.061,
+              "longest_wall_ms": 2.079,
+              "longest_thread_cpu_ms": 2.08
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.362,
+              "longest_wall_ms": 2.375,
+              "longest_thread_cpu_ms": 2.376
+            }
+          ],
+          "exit": 0,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 20.94 6.87",
+            "AUTO_SCALE 3000 3000 71.34 12.77",
+            "AUTO_SCALE 8000 8000 183.19 34.39",
+            "AUTO_SCALE 10000 10000 232.05 49.06"
+          ]
+        }
+      ],
+      "reload": {
+        "core": "2026.12.2",
+        "reloads": 10,
+        "cancellations": 10,
+        "control": 50,
+        "reads": 50,
+        "samples": [
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ]
+        ]
+      },
+      "additional_units": {
+        "tests": 6,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 2.535,
+        "summary": "6 passed, 11 warnings in 2.54s",
+        "exit": 0,
+        "junit_sha256": "23d5fcfa3445b08448686103757b2821bb3f5f86d6a82c0483caac5c443453d1",
+        "modules": {
+          "tests.probe_units_022": {
+            "test_extra_unit_turn": 6
+          }
+        }
+      },
+      "unit_cases": [
+        {
+          "index": 0,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 1,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 2,
+          "language": "de",
+          "blocked": true,
+          "planned_seconds": 0,
+          "cancelled": false,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 3,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 4,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 5,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        }
+      ]
+    },
+    "2026.11.3": {
+      "main": {
+        "rest": {
+          "tests": 895,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 191.973,
+          "summary": "895 passed, 446 warnings in 192.56s (0:03:12)",
+          "exit": 0,
+          "junit_sha256": "7b740e2121563c1371799d843c940d4051e0a9f5cae834ce8a7a1f9bfc2035fa",
+          "modules": {
+            "tests.test_benchmark": {
+              "test_local_latency": 1,
+              "test_independent_session_limit": 1
+            },
+            "tests.test_boundaries": {
+              "test_no_implicit_action": 8,
+              "test_context_expiry_and_to_do": 1,
+              "test_undelayed_write_is_never_retried": 1
+            },
+            "tests.test_context": {
+              "test_session_and_dedup_capacity_expiry_and_locked_turn": 1
+            },
+            "tests.test_data": {
+              "test_invalid_reading": 7,
+              "test_units_and_dst": 1,
+              "test_presence_priority": 7,
+              "test_quiet_window_rollover": 1,
+              "test_invalid_timer": 4,
+              "test_reminder_preserves_text_and_scope": 1,
+              "test_failed_delivery_stays_uncertain_and_has_no_second_send": 1,
+              "test_dnd_quiet_does_not_imply_sleep": 1,
+              "test_reminder_never_moves_to_a_different_phone": 1
+            },
+            "tests.test_delivery": {
+              "test_named_timer_syntax": 5,
+              "test_duration_invalid": 6,
+              "test_scoped_timer_uuid_and_ordinal": 1,
+              "test_voice_route_and_uncertain_send": 1,
+              "test_followups_through_native_conversation": 1,
+              "test_quiet_recordings_have_the_declared_signal_peaks": 1,
+              "test_quiet_clip_uses_bound_player_without_changing_volume": 1,
+              "test_calendar_reminders_and_malformed_commands": 1,
+              "test_arrival_reminder_receipt_and_pruning": 1,
+              "test_timer_followup_bounds_and_stale_choice": 1,
+              "test_due_job_remains_unclaimed_on_storage_failure": 1
+            },
+            "tests.test_dispatch_storage_edges": {
+              "test_invalid_or_composite_controls_never_dispatch": 1,
+              "test_deadline_after_device_service_returns": 2,
+              "test_cancellation_consumed_by_last_driver": 1,
+              "test_disk_failures_and_quota_preserve_previous_revision": 1,
+              "test_cancelled_commit_finishes_durable_write_under_lock": 1
+            },
+            "tests.test_grants": {
+              "test_bulk_grant_excludes_protected_and_future_entities": 1,
+              "test_assist_import_snapshot_rechecks": 1,
+              "test_single_grant_can_be_revoked_after_registry_removal": 1,
+              "test_only_harmless_allowed_and_dependent_rights_revoked": 1,
+              "test_ha_policy_revocation_and_identity_replacement": 1,
+              "test_fan_and_valve_have_different_protection": 1,
+              "test_hiding_existing_entity_requires_new_individual_grant": 1,
+              "test_policy_levels_roles_and_transitions": 1,
+              "test_plans_scope_limits_stale_idempotent_and_multi_selection": 1
+            },
+            "tests.test_history": {
+              "test_prompt_budget_discards_whole_old_pairs_and_paid_receives_none": 1,
+              "test_provenance_is_bound_to_owner_channel_instance_and_contiguous_pairs": 1,
+              "test_assist_two_turns_to_local_model": 1,
+              "test_observed_cold_start_and_per_request_accounting": 1,
+              "test_actual_paid_usage_missing_usage_and_action_schema": 1,
+              "test_chatlog_holds_text_and_marks_at_most_six_complete_pairs": 1,
+              "test_stopped_or_external_busy_server_receives_no_generation": 2,
+              "test_standalone_article_is_not_a_follow_up": 1,
+              "test_detached_or_mismatched_chatlog_has_no_authorized_history": 1,
+              "test_new_subject_starts_a_new_chain": 1,
+              "test_health_probe_checks_capabilities_before_setting_status": 6,
+              "test_provider_rejects_malformed_and_oversized_selector_without_dispatch": 1,
+              "test_queued_requests_recheck_breaker_and_expiry": 1,
+              "test_wait_limit_keeps_call_counter_at_zero": 1,
+              "test_invalid_usage_and_network_reply_are_not_counted_as_billed_tokens": 1,
+              "test_resource_preflight_refusal_occurs_before_network_queue_or_generation": 1,
+              "test_bound_voice_public_context_isolated_from_other_profiles_and_channels": 1,
+              "test_shared_answer_requires_public_vocabulary_and_bounded_quantities": 9
+            },
+            "tests.test_household": {
+              "test_manual_follow_isolation_and_revoke": 1,
+              "test_climate_and_ambiguity": 1,
+              "test_bulk_snapshot_and_identity": 1,
+              "test_timers_restart_notify_once": 1,
+              "test_presence_restore_and_permissions": 1,
+              "test_weather_forecast_home_only": 1
+            },
+            "tests.test_install": {
+              "test_install": 1
+            },
+            "tests.test_lifecycle": {
+              "test_failed_runtime_start_cancels_resources_before_forwarding": 1,
+              "test_panel_collision_rolls_back_entities_and_retains_foreign_panel": 1,
+              "test_rollback_preserves_primary_error_even_if_cleanup_fails": 1,
+              "test_partial_platform_unload_keeps_remaining_runtime_inert": 1,
+              "test_diagnostics_lifecycle_privacy": 1
+            },
+            "tests.test_model_status": {
+              "test_live_optional_model_status": 1,
+              "test_sleep_observation_only_reports_profile_changes": 1
+            },
+            "tests.test_natural_controls": {
+              "test_direct_polite_commands": 6,
+              "test_questions_conditions_and_negation": 9,
+              "test_followup_particles": 4,
+              "test_public_cloud_scope": 13,
+              "test_proposal_confirmation_and_local_followups": 1,
+              "test_proposal_needs_bound_valid_consent": 7,
+              "test_proposal_refusals_do_not_dispatch": 1,
+              "test_disallowed_proposal_metadata_and_reported_speech": 1
+            },
+            "tests.test_options": {
+              "test_style_options_reload": 1,
+              "test_provider_and_profile_validation": 1,
+              "test_style_preview_and_rollback": 1,
+              "test_satellite_binding_and_guards": 1,
+              "test_real_model_setup_reauth_and_reconfigure": 2,
+              "test_missing_owner_aborts_user_setup": 1
+            },
+            "tests.test_package": {
+              "test_source_archive_matches_repository": 1,
+              "test_archive_rejects_mismatches": 4,
+              "test_source_rejects_inconsistent_contracts": 7
+            },
+            "tests.test_personality": {
+              "test_sliders_are_audible": 8,
+              "test_profile_privacy_and_vocative": 2,
+              "test_control_address_independent_of_sliders": 3,
+              "test_errors_and_cost_unaffected": 2,
+              "test_du_and_sie": 1,
+              "test_short_control_through_home_assistant_uses_owner_title": 1,
+              "test_live_style_preview_uses_fictitious_data": 1
+            },
+            "tests.test_policy_lifecycle": {
+              "test_explicit_harmless_purposes": 1,
+              "test_shared_satellite_identity_cannot_be_replaced_or_impersonated": 1,
+              "test_read_preview_survives_unrelated_rebuild_but_excludes_new_entities": 1,
+              "test_cancelled_group_never_sends_deferred_second_target": 1,
+              "test_inflight_user_and_speaker_authorization_is_revalidated": 1
+            },
+            "tests.test_presence_sources": {
+              "test_companion_real_shape_only_changed_position_is_device_evidence": 1,
+              "test_person_delegation_permissions_dedup_and_persistent_history": 1,
+              "test_manual_timestamp_survives_expiry_reload_and_clear": 1,
+              "test_fritz_real_attribute_and_scoped_completed_scans": 1,
+              "test_equal_trust_conflict_does_not_confirm_local_presence": 1,
+              "test_time_contract": 8,
+              "test_measurement_contract": 25,
+              "test_location_signature": 1,
+              "test_optional_native_entities_follow_changes": 1,
+              "test_person_assignment_withdrawal_purges_historical_conclusion": 3,
+              "test_arrival_requires_new_observation_and_writer_retries": 1
+            },
+            "tests.test_provider": {
+              "test_local_destination_boundary": 7,
+              "test_local_endpoints": 3,
+              "test_only_spoken_schema_is_accepted": 9,
+              "test_current_question_only_and_bounded": 1,
+              "test_invalid_price_refused": 5,
+              "test_real_local_http_roundtrip": 1,
+              "test_http_errors_and_size_cap": 5,
+              "test_queue_bound_and_cancel": 1,
+              "test_breaker_counts_consecutive_transient_errors": 1,
+              "test_cancel_and_confirm_one_paid_question": 1,
+              "test_real_request_timeout_and_later_recovery": 1,
+              "test_slow_provider_leaves_local_action_available": 1
+            },
+            "tests.test_review_release": {
+              "test_review_timer_language": 30,
+              "test_review_ambiguous_timer": 30,
+              "test_duration_through_assist_for_all_job_paths": 2,
+              "test_unclear_time_requests_a_complete_new_instruction": 1,
+              "test_reminder_uses_home_assistants_current_time_zone": 1,
+              "test_room_followup_needs_explicit_intent": 2,
+              "test_room_prompt_language_expiry_and_cancel": 2,
+              "test_concurrent_target_change_requires_a_new_request": 3,
+              "test_questions_cannot_confirm_pending_writes": 1,
+              "test_voice_wake_via_options_and_scoped_service": 1
+            },
+            "tests.test_revision_audio": {
+              "test_dynamic_quiet_pcm": 1,
+              "test_quiet_tts_selected_via_ha_options_and_cache_keys": 1,
+              "test_offline_start_script_and_native_progress": 1,
+              "test_owner_general_knowledge_handoff_and_guest_isolation": 1,
+              "test_device_bindings_do_not_retarget_wake_or_output": 1
+            },
+            "tests.test_revision_timers": {
+              "test_review_durations": 23,
+              "test_invalid_timer_does_not_create_a_job": 8,
+              "test_exact_baguette_dialog_through_assist": 1,
+              "test_room_scope_timer_and_followup_limits": 1,
+              "test_owner_topic_transfer_and_duplicate_dialogs": 1,
+              "test_sensor_followup_expiry_and_stop_on_verified_voice": 1,
+              "test_low_memory_reduces_optional_buffers_and_preserves_a_local_query": 1
+            },
+            "tests.test_revision_weather": {
+              "test_forecast_selection_temperature_and_local_evening": 1,
+              "test_location_precedence_stale_tracker_and_revocation": 1
+            },
+            "tests.test_runtime": {
+              "test_stop_cancels_active_and_waiting_turns": 1,
+              "test_external_cancel_and_unload": 1,
+              "test_real_assist_parallel_stop": 1,
+              "test_unload_during_authorization": 1,
+              "test_delayed_stop_keeps_a_newer_turn": 1,
+              "test_trace_bounded_anonymous_and_no_idle_requests": 1,
+              "test_host_thresholds_and_recovery": 1,
+              "test_optional_work_load_shedding": 1
+            },
+            "tests.test_semantic": {
+              "test_selector_rejects_nonread_and_unknown_refs": 5,
+              "test_semantic_read_local_metadata_live_value_and_revocation": 1,
+              "test_shortlist_excludes_private_revoked_and_unsupported_sources": 1,
+              "test_ambiguity_limit_mixed_types_and_model_disagreement": 1
+            },
+            "tests.test_source_checks": {
+              "test_live_unit_conversion_ranges_and_staleness": 1,
+              "test_weather_fallbacks_and_invalid_service_response": 1,
+              "test_rooms_for_status_and_controls": 1,
+              "test_ambiguous_semantic_read_prefers_local_clarification": 1,
+              "test_paid_consent_revalidated_and_no_personal_fallback": 1,
+              "test_local_refusals_do_not_call_providers": 1,
+              "test_presence_controls_through_assist": 1,
+              "test_target_bounds_and_partial_group": 1,
+              "test_todo_invalid_inputs_never_write": 1
+            },
+            "tests.test_storage_security": {
+              "test_beta_switch_grants_require_new_classification": 1,
+              "test_corrupt_file_is_retained": 21,
+              "test_unreadable_or_ambiguous_envelope_stays_in_place": 3,
+              "test_shared_timer_and_presence_evidence": 1,
+              "test_failed_validation_keeps_last_committed_revision": 1
+            },
+            "tests.test_v011_dialog": {
+              "test_language_quality_and_resource_cost": 1,
+              "test_metadata_matrix": 12,
+              "test_real_options_and_site_measurements": 1,
+              "test_comparative_dialog_through_assist": 1,
+              "test_confirmed_learning_reload_and_change": 1,
+              "test_extended_queries_and_statistics": 1,
+              "test_offline_identity_safety_and_model_status": 1
+            },
+            "tests.test_v011_panel_delivery": {
+              "test_panel_mapping_trace_and_authorization": 1,
+              "test_timer_notification_origin_and_locale": 2
+            },
+            "tests.test_v011_scale": {
+              "test_growth_to_ten_thousand": 1
+            },
+            "tests.test_v012": {
+              "test_real_service_multiturn_payload_and_privacy": 1,
+              "test_personal_opt_in_and_explicit_device_exclusion": 1,
+              "test_local_arithmetic_dialog_and_creative_offline": 1,
+              "test_two_rooms_tie_and_difference": 1,
+              "test_requested_creativity_uses_local_model_and_offline_fallback": 1,
+              "test_unrelated_or_ambiguous_language_never_creates_a_joke_or_action": 1
+            },
+            "tests.test_v012_migration": {
+              "test_restore_is_byte_exact_and_never_overwrites_changed_data": 1,
+              "test_reverse_after_runtime_changes_preserves_jobs_and_implicit_denials": 1,
+              "test_collision_and_interrupted_writes": 1
+            },
+            "tests.test_v013_accounts": {
+              "test_numeric_settings_are_validated_without_rounding": 1,
+              "test_budget_and_options_reopen": 1,
+              "test_account_workflow": 1,
+              "test_invalid_profiles": 1,
+              "test_switch_purpose_and_confirmation": 1
+            },
+            "tests.test_v013_conversation": {
+              "test_story_chain_and_open_question": 1,
+              "test_story_break_and_repeat": 1,
+              "test_http_slow_status_client_abort_and_reload": 1,
+              "test_real_deadline_keeps_only_local_story": 1,
+              "test_wrong_model_fact_and_truncation_are_separate": 1
+            },
+            "tests.test_v013_measurements": {
+              "test_interval_comparisons_and_fresh_followups": 1,
+              "test_home_scope_and_contacts": 1,
+              "test_battery_assignment_is_scoped": 1,
+              "test_two_profiles_411_reads": 1
+            },
+            "tests.test_v014": {
+              "test_timing_manual_and_delay": 1,
+              "test_real_clock_p95": 1,
+              "test_scheduling_limits": 1,
+              "test_lamp_capabilities": 1,
+              "test_media_and_fan": 1,
+              "test_dialog_timers": 1,
+              "test_memory_owner_reload": 1,
+              "test_local_references": 1
+            },
+            "tests.test_v014_console": {
+              "test_authenticated_setup_and_legacy_consent": 1,
+              "test_defaults_and_restrictions": 1,
+              "test_personal_socket": 1
+            },
+            "tests.test_v014_edges": {
+              "test_timing_restart_and_missed": 1,
+              "test_ambiguity_and_missing_feedback": 1,
+              "test_media_step_fallback_known_remote": 1,
+              "test_personal_associations": 1,
+              "test_profile_privacy_limits": 1
+            },
+            "tests.test_v014_recorder": {
+              "test_time_weighting_and_holes": 1,
+              "test_dates_and_offline": 1,
+              "test_actual_recorder": 1,
+              "test_cancellation_keeps_slot": 1
+            },
+            "tests.test_v014_recorder_large": {
+              "test_large_history_and_replaced_source": 1
+            },
+            "tests.test_v020": {
+              "test_existing_adoption_and_reversible_exceptions": 1,
+              "test_own_devices_and_conflicts": 1,
+              "test_capability_dialog_and_counts": 1,
+              "test_plan_reference_and_until": 1,
+              "test_humidity_quality": 1,
+              "test_competing_recorder_sources_and_followup": 1,
+              "test_separate_group_and_supply_consent": 3,
+              "test_group_depth_and_cycles": 1,
+              "test_device_choice_and_suppressed_sources": 1,
+              "test_spoken_power_relation_and_exact_off": 1
+            },
+            "tests.test_v020_analysis": {
+              "test_calendar_and_public_vocabulary": 1,
+              "test_dns_boundary": 1,
+              "test_actual_http_and_rejections": 1,
+              "test_private_consent_per_dialog": 1,
+              "test_robust_statistics_and_exclusions": 1,
+              "test_habit_ownership_persistence_and_revocation": 1,
+              "test_public_age_and_response_boundaries": 1,
+              "test_policy_invalid_edits_and_storage": 1
+            },
+            "tests.test_v020_households": {
+              "test_household_matrix": 2,
+              "test_frozen_indirect_requests": 1
+            },
+            "tests.test_v020_integration": {
+              "test_history_routine_and_power_evidence": 1,
+              "test_interruption_during_dependency_wait": 3,
+              "test_dependency_evidence_needs_days_agreement_and_both_directions": 1,
+              "test_existing_ha_light_group_is_an_explicit_four_member_proposal": 1
+            },
+            "tests.test_v020_transfer": {
+              "test_unseen_household_names": 3
+            },
+            "tests.test_v021_boundaries": {
+              "test_exact_counts_independent_control_targets": 2,
+              "test_private_before_llm_and_no_wrong_substitution": 1,
+              "test_activity_from_observed_transitions": 2,
+              "test_existing_411_with_two_controls_after_reload": 1,
+              "test_power_groups_different_sizes": 3
+            },
+            "tests.test_v021_devices": {
+              "test_switch_function_independent_of_label": 1,
+              "test_confirmed_off_is_never_repeated": 1,
+              "test_mobile_typo_and_rebinding": 1,
+              "test_companion_conflict_no_private_fields": 1,
+              "test_two_tvs_policy_and_reask": 1,
+              "test_registry_delta": 1
+            },
+            "tests.test_v021_dialog": {
+              "test_live_selection_and_date": 1,
+              "test_response_metadata_and_http_errors": 1,
+              "test_conversation_topic_switch_and_clarification": 1,
+              "test_story_edit_local_social_and_memory": 1,
+              "test_cancel_before_due_wait_past_deadline": 1
+            },
+            "tests.test_v021_homes": {
+              "test_installations": 8
+            },
+            "tests.test_v021_maintenance": {
+              "test_manual_token_no_warmup_and_one_waiting_query": 1,
+              "test_busy_day_idle_force_retries_and_persistence": 1,
+              "test_auth_failure_limit_recovery_and_revocation": 1,
+              "test_http_and_verification_fail_closed": 1,
+              "test_stop_requires_verified_start_and_authorized_away": 1,
+              "test_dst_and_state_shapes": 1,
+              "test_real_reload_preserves_day_and_resets_on_token_change": 1,
+              "test_manual_cancel_during_probe_and_revoked_dispatch": 1,
+              "test_daily_callback_defers_exactly_once_and_skips_stale": 1,
+              "test_busy_or_unparseable_provider_never_receives_management_post": 1,
+              "test_job_arriving_during_probe_stops_reload_without_blocking_ha": 1,
+              "test_manual_legacy_consent_does_not_authorize_shared_server": 1
+            },
+            "tests.test_v021_permissions": {
+              "test_homecoming_person_and_tracker": 1,
+              "test_invalid_scopes_and_nonadmin": 1,
+              "test_source_disambiguation_no_history_or_control": 1
+            },
+            "tests.test_v021_setup": {
+              "test_first_run_preview_and_recheck": 2,
+              "test_collapsed_options_reload": 1,
+              "test_100_manual_switches_and_replacement": 1,
+              "test_preview_rights_and_stale_registry": 1,
+              "test_identity_map_and_combined_correction": 1
+            },
+            "tests.test_v021_sources": {
+              "test_history_choice_and_facts": 1,
+              "test_local_humidity_disagreement": 1,
+              "test_read_only_switch_and_generic_habits": 1,
+              "test_two_party_link_consent_replacement_and_revocation": 1
+            },
+            "tests.test_v022_arrival": {
+              "test_ordered_observations_and_deduplication": 1,
+              "test_user_visible_causes_no_other_accounts": 1,
+              "test_recorder_excludes_unproved_edges_and_changed_membership": 1,
+              "test_analysis_rechecks_binding_on_recorder_return": 1
+            },
+            "tests.test_v022_context": {
+              "test_window_does_not_consume_a_confirmation": 4,
+              "test_window_stop_expiry_switch_and_replay": 1,
+              "test_capacity_protects_active_references_and_context": 1,
+              "test_diagnostics_do_not_repeat_an_inventory": 1
+            },
+            "tests.test_v022_delivery": {
+              "test_personal_delivery_pinned_replaced_then_receipt": 1,
+              "test_phone_registry_conflict_and_local_only": 1,
+              "test_uncertain_phone_is_not_replayed_after_reload": 1,
+              "test_private_reminder_voice_fallback_and_bounded_dispatch": 1
+            },
+            "tests.test_v022_interpreter": {
+              "test_closed_intents": 14,
+              "test_common_read_executor_and_no_tool_calls": 1,
+              "test_local_clarification_and_auth": 1,
+              "test_two_calls_limit_with_real_model_protocol": 1,
+              "test_fuzzy_on_requires_consent_and_no_negative_proposal": 1,
+              "test_multiple_read_only_choices_have_a_single_expiry": 1,
+              "test_slots_never_confirm_an_action_or_an_external_search": 1,
+              "test_creative_revision_is_bounded_and_requires_recent_context": 1
+            },
+            "tests.test_v022_knowledge": {
+              "test_units_and_ellipses": 1,
+              "test_number_context": 1,
+              "test_quantities": 7,
+              "test_creative_revision_not_a_command": 1,
+              "test_causal_explanation_does_not_read_window": 1,
+              "test_habit_list_separate_from_preference": 1
+            },
+            "tests.test_v022_levels": {
+              "test_relative_light_sequence_and_proven_off": 1,
+              "test_current_bounds_unsupported_and_unknown": 1,
+              "test_step_exact_id_polite_and_owner_alias": 1,
+              "test_volume_fallback_bounds": 5,
+              "test_volume_is_not_power_or_mute": 1,
+              "test_volume_timeout_and_revocation_while_queued": 1,
+              "test_fill_missing_target_once_and_after_abort": 1,
+              "test_registry_device_and_renamed_alias": 1
+            },
+            "tests.test_v022_numbers": {
+              "test_original_lexeme": 15,
+              "test_invalid_levels_cannot_switch_or_become_pending": 1,
+              "test_non_ordinal_does_not_consume_or_execute_selection": 1
+            },
+            "tests.test_v022_orders": {
+              "test_reported_request_is_not_executable": 11,
+              "test_one_reminder_trigger_only": 7,
+              "test_no_deferred_service_on_unclear_unit_or_duration": 1,
+              "test_polite_and_request_with_target": 1,
+              "test_media_step_requests_require_a_live_target": 1,
+              "test_delayed_request_and_followup": 5,
+              "test_cancel_switch_is_not_a_timer_command": 1,
+              "test_never_cancel_wrong_target_or_revive_plan": 1,
+              "test_timer_creation_control_and_collection": 1,
+              "test_unit_typos_demand_new_request": 7,
+              "test_negated_arrival_never_enters_delivery_queue": 1,
+              "test_split_negation_is_a_veto": 10
+            },
+            "tests.test_v022_ownership": {
+              "test_plural_spacing_and_overview_disclosure": 1,
+              "test_foreign_followup_does_not_inherit_owner": 16,
+              "test_open_selection_does_not_lend_ownership": 1
+            },
+            "tests.test_v022_personal": {
+              "test_device_class_edits_preserve_person": 1,
+              "test_count_edits": 1,
+              "test_local_preference_edits": 1,
+              "test_overview_selection_and_privacy": 1,
+              "test_multiple_phones_and_expired_identity": 1,
+              "test_owner_conflict_does_not_change_own_device": 1
+            },
+            "tests.test_v022_plans": {
+              "test_cancel_never_dispatches_after_due": 7,
+              "test_choice_preserves_ids_and_ownership": 1,
+              "test_elapsed_claim_is_not_reported_cancelled": 1,
+              "test_active_duration_requires_disambiguation": 1
+            },
+            "tests.test_v022_privacy": {
+              "test_owner_fallback_veto_and_live_names": 1,
+              "test_research_new_label_between_preview_and_yes": 1,
+              "test_negation_and_service_references_cannot_be_proposed": 1,
+              "test_memory_question_invalidates_preview": 1,
+              "test_cancel_timer_receipt_is_not_a_light_plan": 1
+            },
+            "tests.test_v022_public": {
+              "test_empty_retry_is_not_consent": 1,
+              "test_science_and_private_retry": 1,
+              "test_full_sentences_and_no_raw_truncation": 1,
+              "test_response_body_limits_and_redirects": 1,
+              "test_disambiguation_canonical_resolution_and_missing_detail": 1,
+              "test_public_choice_rechecks_consent_and_revocation": 1,
+              "test_transport_failures_are_distinct_and_no_retry": 1,
+              "test_complete_science_frame": 10,
+              "test_consent_after_inflection_and_cancellation": 1
+            },
+            "tests.test_v022_reloads": {
+              "test_ten_reloads_while_generating": 1
+            },
+            "tests.test_v022_schedule_dialog": {
+              "test_named_target_cannot_move": 1,
+              "test_numeric_choice_retains_original_delay": 3,
+              "test_two_missing_fields_share_deadline": 1,
+              "test_day_is_retained_and_cannot_turn_into_duration": 1,
+              "test_independent_intents_close_old_plan": 1,
+              "test_interruption_after_selecting_target": 1,
+              "test_expiry_while_waiting_for_dispatch": 4,
+              "test_morning_clock_after_english_pronoun": 1,
+              "test_pending_delay_validated_before_commit": 4,
+              "test_block_applies_also_at_due_time": 1
+            },
+            "tests.test_v022_scope": {
+              "test_area_reads_and_pure_topics_skip_unrelated_grants": 2,
+              "test_renamed_area_alias_moved_device_and_name_collision": 1,
+              "test_area_index_matches_complete_resolution": 1,
+              "test_science_and_phones_are_not_acidity_measurements": 5,
+              "test_explicit_acidity_still_recognized": 4
+            },
+            "tests.test_v022_sources": {
+              "test_history_new_subject_and_private_namesake": 1,
+              "test_separate_verified_operation_and_relay": 1,
+              "test_ambiguous_duration_chooses_before_any_io": 1
+            },
+            "tests.test_v022_spoken": {
+              "test_manual_spelling_and_effects": 1,
+              "test_no_repair_of_negation_or_bad_values": 1,
+              "test_preserve_registered_words": 1,
+              "test_metric_and_exact_revoke": 1,
+              "test_arithmetic_and_context": 1,
+              "test_mobiles_and_followup": 1,
+              "test_duration_signs": 8,
+              "test_cancel_only_recent_timer": 1,
+              "test_real_nouns_are_not_job_commands": 1,
+              "test_repair_never_edits_message_or_label": 1
+            },
+            "tests.test_v022_statistics": {
+              "test_dst_and_coverage_threshold": 2,
+              "test_cross_midnight_and_gap": 1,
+              "test_variable_episodes_include_proven_zero_days": 1,
+              "test_period_and_start_choice": 1,
+              "test_relay_statistics_dialog_and_consent": 1,
+              "test_recovery_is_observation_not_proof_of_switch": 1,
+              "test_large_window_compacts_only_counts": 1
+            },
+            "tests.test_v022_timing": {
+              "test_elapsed_is_opt_in_and_counts_errors": 1,
+              "test_probe_queue_and_generation_are_distinct": 1,
+              "test_observed_state_and_device_action_times": 1
+            },
+            "tests.test_v022_trace": {
+              "test_proof_table": 14,
+              "test_question_and_private_role": 1,
+              "test_confirmed_is_based_on_state_not_response_text": 1
+            },
+            "tests.test_v022_unit_dialog": {
+              "test_exact_unit_binds_original_value": 3,
+              "test_deferred_unit_repair": 3,
+              "test_timer_resume": 3,
+              "test_unit_cannot_mutate_another_slot": 1,
+              "test_unsafe_input_cannot_be_completed": 1,
+              "test_timeout_and_renamed_device": 1,
+              "test_context_and_percent_spelling": 4,
+              "test_english_device_units": 1,
+              "test_target_or_permission_changed": 7,
+              "test_unit_does_not_cross_conversations_or_topics": 1
+            },
+            "tests.test_v022_writing": {
+              "test_story_instructions_remain_text": 1,
+              "test_repeated_model_output_preserves_only_last_trusted_story": 1,
+              "test_english_writing_and_unrelated_questions": 1,
+              "test_writing_is_not_a_private_data_fallback": 5
+            },
+            "tests.test_websocket": {
+              "test_live_permission_console": 1
+            }
+          }
+        },
+        "http": {
+          "tests": 13,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 196.887,
+          "summary": "13 passed, 18 warnings in 196.90s (0:03:16)",
+          "exit": 0,
+          "junit_sha256": "bf50a5153c92d1d04a54ff8350ff8b7aad40d1235725bd23056b94e27ee50bbe",
+          "modules": {
+            "tests.test_v013_http": {
+              "test_real_wait_budget": 10,
+              "test_only_explicit_non_admission_gets_one_retry": 2,
+              "test_warm_expiry_and_occupied_slot": 1
+            }
+          }
+        },
+        "waits": {
+          "tests": 8,
+          "failures": 0,
+          "skipped": 0,
+          "errors": 0,
+          "seconds": 77.756,
+          "summary": "8 passed, 13 warnings in 77.77s (0:01:17)",
+          "exit": 0,
+          "junit_sha256": "daff90383e343e8f214ced6f9ce84260702db3cc945cbe8c3ee11cdd7a0efa51",
+          "modules": {
+            "tests.test_v014_model": {
+              "test_public_references_and_joke": 1,
+              "test_real_auto_idle_153s": 1
+            },
+            "tests.test_v021_parallel": {
+              "test_eight_inferences_progress_device_recorder_and_timer": 1
+            },
+            "tests.test_v012_power": {
+              "test_unloaded_warm_generation_beyond_twelve_and_idle_stop": 1,
+              "test_stopped_server_starts_once_and_unreachable_offline_no_paid": 1,
+              "test_truncation_and_failure_phase_have_no_automatic_retry": 1,
+              "test_real_total_timeout_reports_stage_without_retry": 1,
+              "test_idle_shutdown_skips_external_generation_or_unknown_health": 1
+            }
+          }
+        }
+      },
+      "total": 916,
+      "separate": {
+        "tests": 20,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 6.05,
+        "summary": "20 passed, 25 warnings in 6.07s",
+        "exit": 0,
+        "junit_sha256": "dd03ea926d18f70795b662bb5aa2559d200866579ff4b3dcc5e3f8148af3df2d",
+        "modules": {
+          "tests.probe_022": {
+            "test_real_primer": 12
+          },
+          "tests.scenarios_022": {
+            "test_device_journey": 8
+          }
+        }
+      },
+      "coverage": [
+        "Name                                                 Stmts   Miss Branch BrPart   Cover",
+        "---------------------------------------------------------------------------------------",
+        "custom_components/friday_local/__init__.py              57      1      4      1  96.72%",
+        "custom_components/friday_local/abilities.py            425     39    276     34  88.73%",
+        "custom_components/friday_local/access.py               168      0    102      0 100.00%",
+        "custom_components/friday_local/actions.py              112      4     52      5  94.51%",
+        "custom_components/friday_local/activity_stats.py       123      0     56      2  98.88%",
+        "custom_components/friday_local/admin.py                182      0     72      0 100.00%",
+        "custom_components/friday_local/arrival.py               91      9     52      7  87.41%",
+        "custom_components/friday_local/binary_sensor.py         22      0     12      0 100.00%",
+        "custom_components/friday_local/bindings.py              96      7     46      8  89.44%",
+        "custom_components/friday_local/catalog.py              233     10    108     12  92.96%",
+        "custom_components/friday_local/config_flow.py          347      0    130      0 100.00%",
+        "custom_components/friday_local/console.py              255     23    128     18  88.25%",
+        "custom_components/friday_local/const.py                 14      0      0      0 100.00%",
+        "custom_components/friday_local/context.py              206     12     88      9  92.86%",
+        "custom_components/friday_local/control_proposal.py      89      7     44      4  90.23%",
+        "custom_components/friday_local/conversation.py          80      1     10      2  96.67%",
+        "custom_components/friday_local/corrections.py           94     16     48     11  78.17%",
+        "custom_components/friday_local/correlation.py           92     13     32      5  85.48%",
+        "custom_components/friday_local/creative.py             124      7     64     10  90.96%",
+        "custom_components/friday_local/delivery.py             214     14     88     10  91.39%",
+        "custom_components/friday_local/diagnostics.py            6      0      2      0 100.00%",
+        "custom_components/friday_local/durations.py            117      2     64      1  98.34%",
+        "custom_components/friday_local/encyclopedia.py         334     24    174     24  90.16%",
+        "custom_components/friday_local/equipment.py            156     12     78      8  89.74%",
+        "custom_components/friday_local/habits.py               429     38    198     32  88.52%",
+        "custom_components/friday_local/history.py              285     15    124     16  92.42%",
+        "custom_components/friday_local/intents.py              126      6     64      4  93.68%",
+        "custom_components/friday_local/interpreter.py          190     10    114      8  93.42%",
+        "custom_components/friday_local/journal.py               77      7     26      8  85.44%",
+        "custom_components/friday_local/language.py             121      3     84      4  96.59%",
+        "custom_components/friday_local/levels.py                81      7     40      6  87.60%",
+        "custom_components/friday_local/local_facts.py          116     11     56      9  87.21%",
+        "custom_components/friday_local/maintenance.py          426     31    172     17  91.97%",
+        "custom_components/friday_local/memory.py               154     14     92     15  88.21%",
+        "custom_components/friday_local/messages.py              25      0      0      0 100.00%",
+        "custom_components/friday_local/metadata.py             153     10     78     11  90.91%",
+        "custom_components/friday_local/model.py                 65      1      8      1  97.26%",
+        "custom_components/friday_local/notification.py          55      2     28      2  95.18%",
+        "custom_components/friday_local/panel_tools.py           94      3     22      2  95.69%",
+        "custom_components/friday_local/people.py               505     58    306     45  85.82%",
+        "custom_components/friday_local/personality.py           42      0     22      0 100.00%",
+        "custom_components/friday_local/plans.py                516     51    266     49  86.19%",
+        "custom_components/friday_local/policy.py               120      4     58      5  94.94%",
+        "custom_components/friday_local/presence.py             306     12    152     15  94.10%",
+        "custom_components/friday_local/presence_sources.py      89      0     54      0 100.00%",
+        "custom_components/friday_local/profiles.py              44      2     20      2  93.75%",
+        "custom_components/friday_local/provider.py             464     26    192     15  92.84%",
+        "custom_components/friday_local/public_questions.py      14      0      4      0 100.00%",
+        "custom_components/friday_local/queries.py              423     52    222     38  85.43%",
+        "custom_components/friday_local/readings.py             282     42    142     14  82.55%",
+        "custom_components/friday_local/recorder_rows.py         15      0      4      0 100.00%",
+        "custom_components/friday_local/relations.py            352     45    190     40  83.21%",
+        "custom_components/friday_local/resources.py            120     29     54      5  77.01%",
+        "custom_components/friday_local/retrospect.py           363     35    186     31  87.61%",
+        "custom_components/friday_local/router.py               692     59    466     64  88.86%",
+        "custom_components/friday_local/runtime.py              498     33    172     25  91.04%",
+        "custom_components/friday_local/schedule.py             495     18    274     23  94.67%",
+        "custom_components/friday_local/selection.py            124      4     68      5  95.31%",
+        "custom_components/friday_local/semantic.py              72      0     30      0 100.00%",
+        "custom_components/friday_local/sensor.py                50      0      2      0 100.00%",
+        "custom_components/friday_local/spoken.py               234     18    144     20  88.89%",
+        "custom_components/friday_local/storage.py              244      0     62      0 100.00%",
+        "custom_components/friday_local/trace_data.py            86      1     50      3  97.06%",
+        "custom_components/friday_local/tts.py                  126     10     34      9  88.12%",
+        "custom_components/friday_local/understanding.py        101      4     56      4  94.90%",
+        "custom_components/friday_local/unit_dialog.py          129      8     62      8  91.62%",
+        "---------------------------------------------------------------------------------------",
+        "TOTAL                                                12540    870   6128    726  90.85%",
+        "Name                                            Stmts   Miss Branch BrPart    Cover",
+        "-----------------------------------------------------------------------------------",
+        "custom_components/friday_local/access.py          168      0    102      0  100.00%",
+        "custom_components/friday_local/admin.py           182      0     72      0  100.00%",
+        "custom_components/friday_local/config_flow.py     347      0    130      0  100.00%",
+        "-----------------------------------------------------------------------------------",
+        "TOTAL                                             697      0    304      0  100.00%"
+      ],
+      "responsiveness": [
+        {
+          "summary": "3 passed, 8 warnings in 7.79s",
+          "measurements": [
+            {
+              "core": "2026.11.3",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.396,
+                  "friday_p95_ms": 2.209,
+                  "delta_ms": 0.813
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.627,
+                  "friday_p95_ms": 1.173,
+                  "delta_ms": -0.454
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 4.898,
+                  "friday_p95_ms": 5.191,
+                  "delta_ms": 0.293
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 1.433,
+              "longest_wall_ms": 1.45,
+              "longest_thread_cpu_ms": 1.45
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.356,
+              "longest_wall_ms": 2.371,
+              "longest_thread_cpu_ms": 2.372
+            }
+          ],
+          "exit": 0,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 20.7 7.47",
+            "AUTO_SCALE 3000 3000 68.01 16.81",
+            "AUTO_SCALE 8000 8000 199.18 42.48",
+            "AUTO_SCALE 10000 10000 227.0 42.81"
+          ]
+        },
+        {
+          "summary": "3 passed, 8 warnings in 7.91s",
+          "measurements": [
+            {
+              "core": "2026.11.3",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.111,
+                  "friday_p95_ms": 2.144,
+                  "delta_ms": 1.033
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.104,
+                  "friday_p95_ms": 2.153,
+                  "delta_ms": 1.049
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 1.842,
+                  "friday_p95_ms": 4.896,
+                  "delta_ms": 3.054
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 1.703,
+              "longest_wall_ms": 1.715,
+              "longest_thread_cpu_ms": 1.716
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 2.568,
+              "longest_wall_ms": 2.665,
+              "longest_thread_cpu_ms": 2.665
+            }
+          ],
+          "exit": 0,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 20.83 7.17",
+            "AUTO_SCALE 3000 3000 74.05 15.05",
+            "AUTO_SCALE 8000 8000 180.6 43.46",
+            "AUTO_SCALE 10000 10000 245.88 55.05"
+          ]
+        },
+        {
+          "summary": "3 passed, 8 warnings in 7.82s",
+          "measurements": [
+            {
+              "core": "2026.11.3",
+              "machine": "x86_64",
+              "comparison": "friday",
+              "p07": {
+                "heartbeat": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.09,
+                  "friday_p95_ms": 1.663,
+                  "delta_ms": 0.573
+                },
+                "state_listener": {
+                  "n_per_mode": 240,
+                  "baseline_p95_ms": 1.095,
+                  "friday_p95_ms": 1.752,
+                  "delta_ms": 0.657
+                },
+                "automation": {
+                  "n_per_mode": 48,
+                  "baseline_p95_ms": 1.618,
+                  "friday_p95_ms": 3.825,
+                  "delta_ms": 2.207
+                }
+              },
+              "phase_trace": []
+            },
+            {
+              "large_targets": 8000,
+              "case": "light",
+              "measured_turns": 8,
+              "turn_p95_ms": 1.823,
+              "longest_wall_ms": 1.846,
+              "longest_thread_cpu_ms": 1.847
+            },
+            {
+              "large_targets": 8000,
+              "case": "model",
+              "measured_turns": 8,
+              "turn_p95_ms": 4.175,
+              "longest_wall_ms": 4.194,
+              "longest_thread_cpu_ms": 4.195
+            }
+          ],
+          "exit": 0,
+          "scaling": [
+            "AUTO_SCALE 1000 1000 22.31 7.17",
+            "AUTO_SCALE 3000 3000 71.65 15.21",
+            "AUTO_SCALE 8000 8000 178.28 42.63",
+            "AUTO_SCALE 10000 10000 223.47 42.69"
+          ]
+        }
+      ],
+      "reload": {
+        "core": "2026.11.3",
+        "reloads": 10,
+        "cancellations": 10,
+        "control": 50,
+        "reads": 50,
+        "samples": [
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ]
+        ]
+      },
+      "additional_units": {
+        "tests": 6,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 2.82,
+        "summary": "6 passed, 11 warnings in 2.83s",
+        "exit": 0,
+        "junit_sha256": "4358c8057efc57969650a790aa2cb6d0a77077e0323d15eb077e2fb6bda2cf19",
+        "modules": {
+          "tests.probe_units_022": {
+            "test_extra_unit_turn": 6
+          }
+        }
+      },
+      "unit_cases": [
+        {
+          "index": 0,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 1,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 2,
+          "language": "de",
+          "blocked": true,
+          "planned_seconds": 0,
+          "cancelled": false,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 3,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 4,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 5,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        }
+      ]
+    },
+    "2026.11.0": {
+      "selection": {
+        "tests": 391,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 58.162,
+        "summary": "391 passed, 240 warnings in 58.23s",
+        "exit": 0,
+        "junit_sha256": "922443f937e1b9b663acab585f7dbfe905b067e1a5d1af123a384b29f47f8404",
+        "modules": {
+          "tests.test_v022_arrival": {
+            "test_ordered_observations_and_deduplication": 1,
+            "test_user_visible_causes_no_other_accounts": 1,
+            "test_recorder_excludes_unproved_edges_and_changed_membership": 1,
+            "test_analysis_rechecks_binding_on_recorder_return": 1
+          },
+          "tests.test_v022_context": {
+            "test_window_does_not_consume_a_confirmation": 4,
+            "test_window_stop_expiry_switch_and_replay": 1,
+            "test_capacity_protects_active_references_and_context": 1,
+            "test_diagnostics_do_not_repeat_an_inventory": 1
+          },
+          "tests.test_v022_delivery": {
+            "test_personal_delivery_pinned_replaced_then_receipt": 1,
+            "test_phone_registry_conflict_and_local_only": 1,
+            "test_uncertain_phone_is_not_replayed_after_reload": 1,
+            "test_private_reminder_voice_fallback_and_bounded_dispatch": 1
+          },
+          "tests.test_v022_interpreter": {
+            "test_closed_intents": 14,
+            "test_common_read_executor_and_no_tool_calls": 1,
+            "test_local_clarification_and_auth": 1,
+            "test_two_calls_limit_with_real_model_protocol": 1,
+            "test_fuzzy_on_requires_consent_and_no_negative_proposal": 1,
+            "test_multiple_read_only_choices_have_a_single_expiry": 1,
+            "test_slots_never_confirm_an_action_or_an_external_search": 1,
+            "test_creative_revision_is_bounded_and_requires_recent_context": 1
+          },
+          "tests.test_v022_knowledge": {
+            "test_units_and_ellipses": 1,
+            "test_number_context": 1,
+            "test_quantities": 7,
+            "test_creative_revision_not_a_command": 1,
+            "test_causal_explanation_does_not_read_window": 1,
+            "test_habit_list_separate_from_preference": 1
+          },
+          "tests.test_v022_levels": {
+            "test_relative_light_sequence_and_proven_off": 1,
+            "test_current_bounds_unsupported_and_unknown": 1,
+            "test_step_exact_id_polite_and_owner_alias": 1,
+            "test_volume_fallback_bounds": 5,
+            "test_volume_is_not_power_or_mute": 1,
+            "test_volume_timeout_and_revocation_while_queued": 1,
+            "test_fill_missing_target_once_and_after_abort": 1,
+            "test_registry_device_and_renamed_alias": 1
+          },
+          "tests.test_v022_numbers": {
+            "test_original_lexeme": 15,
+            "test_invalid_levels_cannot_switch_or_become_pending": 1,
+            "test_non_ordinal_does_not_consume_or_execute_selection": 1
+          },
+          "tests.test_v022_orders": {
+            "test_reported_request_is_not_executable": 11,
+            "test_one_reminder_trigger_only": 7,
+            "test_no_deferred_service_on_unclear_unit_or_duration": 1,
+            "test_polite_and_request_with_target": 1,
+            "test_media_step_requests_require_a_live_target": 1,
+            "test_delayed_request_and_followup": 5,
+            "test_cancel_switch_is_not_a_timer_command": 1,
+            "test_never_cancel_wrong_target_or_revive_plan": 1,
+            "test_timer_creation_control_and_collection": 1,
+            "test_unit_typos_demand_new_request": 7,
+            "test_negated_arrival_never_enters_delivery_queue": 1,
+            "test_split_negation_is_a_veto": 10
+          },
+          "tests.test_v022_ownership": {
+            "test_plural_spacing_and_overview_disclosure": 1,
+            "test_foreign_followup_does_not_inherit_owner": 16,
+            "test_open_selection_does_not_lend_ownership": 1
+          },
+          "tests.test_v022_personal": {
+            "test_device_class_edits_preserve_person": 1,
+            "test_count_edits": 1,
+            "test_local_preference_edits": 1,
+            "test_overview_selection_and_privacy": 1,
+            "test_multiple_phones_and_expired_identity": 1,
+            "test_owner_conflict_does_not_change_own_device": 1
+          },
+          "tests.test_v022_plans": {
+            "test_cancel_never_dispatches_after_due": 7,
+            "test_choice_preserves_ids_and_ownership": 1,
+            "test_elapsed_claim_is_not_reported_cancelled": 1,
+            "test_active_duration_requires_disambiguation": 1
+          },
+          "tests.test_v022_privacy": {
+            "test_owner_fallback_veto_and_live_names": 1,
+            "test_research_new_label_between_preview_and_yes": 1,
+            "test_negation_and_service_references_cannot_be_proposed": 1,
+            "test_memory_question_invalidates_preview": 1,
+            "test_cancel_timer_receipt_is_not_a_light_plan": 1
+          },
+          "tests.test_v022_public": {
+            "test_empty_retry_is_not_consent": 1,
+            "test_science_and_private_retry": 1,
+            "test_full_sentences_and_no_raw_truncation": 1,
+            "test_response_body_limits_and_redirects": 1,
+            "test_disambiguation_canonical_resolution_and_missing_detail": 1,
+            "test_public_choice_rechecks_consent_and_revocation": 1,
+            "test_transport_failures_are_distinct_and_no_retry": 1,
+            "test_complete_science_frame": 10,
+            "test_consent_after_inflection_and_cancellation": 1
+          },
+          "tests.test_v022_reloads": {
+            "test_ten_reloads_while_generating": 1
+          },
+          "tests.test_v022_schedule_dialog": {
+            "test_named_target_cannot_move": 1,
+            "test_numeric_choice_retains_original_delay": 3,
+            "test_two_missing_fields_share_deadline": 1,
+            "test_day_is_retained_and_cannot_turn_into_duration": 1,
+            "test_independent_intents_close_old_plan": 1,
+            "test_interruption_after_selecting_target": 1,
+            "test_expiry_while_waiting_for_dispatch": 4,
+            "test_morning_clock_after_english_pronoun": 1,
+            "test_pending_delay_validated_before_commit": 4,
+            "test_block_applies_also_at_due_time": 1
+          },
+          "tests.test_v022_scope": {
+            "test_area_reads_and_pure_topics_skip_unrelated_grants": 2,
+            "test_renamed_area_alias_moved_device_and_name_collision": 1,
+            "test_area_index_matches_complete_resolution": 1,
+            "test_science_and_phones_are_not_acidity_measurements": 5,
+            "test_explicit_acidity_still_recognized": 4
+          },
+          "tests.test_v022_sources": {
+            "test_history_new_subject_and_private_namesake": 1,
+            "test_separate_verified_operation_and_relay": 1,
+            "test_ambiguous_duration_chooses_before_any_io": 1
+          },
+          "tests.test_v022_spoken": {
+            "test_manual_spelling_and_effects": 1,
+            "test_no_repair_of_negation_or_bad_values": 1,
+            "test_preserve_registered_words": 1,
+            "test_metric_and_exact_revoke": 1,
+            "test_arithmetic_and_context": 1,
+            "test_mobiles_and_followup": 1,
+            "test_duration_signs": 8,
+            "test_cancel_only_recent_timer": 1,
+            "test_real_nouns_are_not_job_commands": 1,
+            "test_repair_never_edits_message_or_label": 1
+          },
+          "tests.test_v022_statistics": {
+            "test_dst_and_coverage_threshold": 2,
+            "test_cross_midnight_and_gap": 1,
+            "test_variable_episodes_include_proven_zero_days": 1,
+            "test_period_and_start_choice": 1,
+            "test_relay_statistics_dialog_and_consent": 1,
+            "test_recovery_is_observation_not_proof_of_switch": 1,
+            "test_large_window_compacts_only_counts": 1
+          },
+          "tests.test_v022_timing": {
+            "test_elapsed_is_opt_in_and_counts_errors": 1,
+            "test_probe_queue_and_generation_are_distinct": 1,
+            "test_observed_state_and_device_action_times": 1
+          },
+          "tests.test_v022_trace": {
+            "test_proof_table": 14,
+            "test_question_and_private_role": 1,
+            "test_confirmed_is_based_on_state_not_response_text": 1
+          },
+          "tests.test_v022_unit_dialog": {
+            "test_exact_unit_binds_original_value": 3,
+            "test_deferred_unit_repair": 3,
+            "test_timer_resume": 3,
+            "test_unit_cannot_mutate_another_slot": 1,
+            "test_unsafe_input_cannot_be_completed": 1,
+            "test_timeout_and_renamed_device": 1,
+            "test_context_and_percent_spelling": 4,
+            "test_english_device_units": 1,
+            "test_target_or_permission_changed": 7,
+            "test_unit_does_not_cross_conversations_or_topics": 1
+          },
+          "tests.test_v022_writing": {
+            "test_story_instructions_remain_text": 1,
+            "test_repeated_model_output_preserves_only_last_trusted_story": 1,
+            "test_english_writing_and_unrelated_questions": 1,
+            "test_writing_is_not_a_private_data_fallback": 5
+          },
+          "tests.test_revision_timers": {
+            "test_review_durations": 23,
+            "test_invalid_timer_does_not_create_a_job": 8,
+            "test_exact_baguette_dialog_through_assist": 1,
+            "test_room_scope_timer_and_followup_limits": 1,
+            "test_owner_topic_transfer_and_duplicate_dialogs": 1,
+            "test_sensor_followup_expiry_and_stop_on_verified_voice": 1,
+            "test_low_memory_reduces_optional_buffers_and_preserves_a_local_query": 1
+          },
+          "tests.test_natural_controls": {
+            "test_direct_polite_commands": 6,
+            "test_questions_conditions_and_negation": 9,
+            "test_followup_particles": 4,
+            "test_public_cloud_scope": 13,
+            "test_proposal_confirmation_and_local_followups": 1,
+            "test_proposal_needs_bound_valid_consent": 7,
+            "test_proposal_refusals_do_not_dispatch": 1,
+            "test_disallowed_proposal_metadata_and_reported_speech": 1
+          },
+          "tests.probe_022": {
+            "test_real_primer": 12
+          },
+          "tests.scenarios_022": {
+            "test_device_journey": 8
+          }
+        }
+      },
+      "reload": {
+        "core": "2026.11.0",
+        "reloads": 10,
+        "cancellations": 10,
+        "control": 50,
+        "reads": 50,
+        "samples": [
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            54,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ]
+        ]
+      },
+      "additional_units": {
+        "tests": 6,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 2.42,
+        "summary": "6 passed, 11 warnings in 2.42s",
+        "exit": 0,
+        "junit_sha256": "f85c5fdd14086a4d35752880fadeb10b50a3b07e5ad6d589ac4521965a86c860",
+        "modules": {
+          "tests.probe_units_022": {
+            "test_extra_unit_turn": 6
+          }
+        }
+      },
+      "unit_cases": [
+        {
+          "index": 0,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 1,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 2,
+          "language": "de",
+          "blocked": true,
+          "planned_seconds": 0,
+          "cancelled": false,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 3,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 4,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 5,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        }
+      ]
+    },
+    "2026.12.0b7": {
+      "selection": {
+        "tests": 391,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 58.919,
+        "summary": "391 passed, 240 warnings in 59.24s",
+        "exit": 0,
+        "junit_sha256": "bfb0fb867de1e5da6ea1fd92711573a9adea6df2097b655a70b40ffa2f5ae61f",
+        "modules": {
+          "tests.test_v022_arrival": {
+            "test_ordered_observations_and_deduplication": 1,
+            "test_user_visible_causes_no_other_accounts": 1,
+            "test_recorder_excludes_unproved_edges_and_changed_membership": 1,
+            "test_analysis_rechecks_binding_on_recorder_return": 1
+          },
+          "tests.test_v022_context": {
+            "test_window_does_not_consume_a_confirmation": 4,
+            "test_window_stop_expiry_switch_and_replay": 1,
+            "test_capacity_protects_active_references_and_context": 1,
+            "test_diagnostics_do_not_repeat_an_inventory": 1
+          },
+          "tests.test_v022_delivery": {
+            "test_personal_delivery_pinned_replaced_then_receipt": 1,
+            "test_phone_registry_conflict_and_local_only": 1,
+            "test_uncertain_phone_is_not_replayed_after_reload": 1,
+            "test_private_reminder_voice_fallback_and_bounded_dispatch": 1
+          },
+          "tests.test_v022_interpreter": {
+            "test_closed_intents": 14,
+            "test_common_read_executor_and_no_tool_calls": 1,
+            "test_local_clarification_and_auth": 1,
+            "test_two_calls_limit_with_real_model_protocol": 1,
+            "test_fuzzy_on_requires_consent_and_no_negative_proposal": 1,
+            "test_multiple_read_only_choices_have_a_single_expiry": 1,
+            "test_slots_never_confirm_an_action_or_an_external_search": 1,
+            "test_creative_revision_is_bounded_and_requires_recent_context": 1
+          },
+          "tests.test_v022_knowledge": {
+            "test_units_and_ellipses": 1,
+            "test_number_context": 1,
+            "test_quantities": 7,
+            "test_creative_revision_not_a_command": 1,
+            "test_causal_explanation_does_not_read_window": 1,
+            "test_habit_list_separate_from_preference": 1
+          },
+          "tests.test_v022_levels": {
+            "test_relative_light_sequence_and_proven_off": 1,
+            "test_current_bounds_unsupported_and_unknown": 1,
+            "test_step_exact_id_polite_and_owner_alias": 1,
+            "test_volume_fallback_bounds": 5,
+            "test_volume_is_not_power_or_mute": 1,
+            "test_volume_timeout_and_revocation_while_queued": 1,
+            "test_fill_missing_target_once_and_after_abort": 1,
+            "test_registry_device_and_renamed_alias": 1
+          },
+          "tests.test_v022_numbers": {
+            "test_original_lexeme": 15,
+            "test_invalid_levels_cannot_switch_or_become_pending": 1,
+            "test_non_ordinal_does_not_consume_or_execute_selection": 1
+          },
+          "tests.test_v022_orders": {
+            "test_reported_request_is_not_executable": 11,
+            "test_one_reminder_trigger_only": 7,
+            "test_no_deferred_service_on_unclear_unit_or_duration": 1,
+            "test_polite_and_request_with_target": 1,
+            "test_media_step_requests_require_a_live_target": 1,
+            "test_delayed_request_and_followup": 5,
+            "test_cancel_switch_is_not_a_timer_command": 1,
+            "test_never_cancel_wrong_target_or_revive_plan": 1,
+            "test_timer_creation_control_and_collection": 1,
+            "test_unit_typos_demand_new_request": 7,
+            "test_negated_arrival_never_enters_delivery_queue": 1,
+            "test_split_negation_is_a_veto": 10
+          },
+          "tests.test_v022_ownership": {
+            "test_plural_spacing_and_overview_disclosure": 1,
+            "test_foreign_followup_does_not_inherit_owner": 16,
+            "test_open_selection_does_not_lend_ownership": 1
+          },
+          "tests.test_v022_personal": {
+            "test_device_class_edits_preserve_person": 1,
+            "test_count_edits": 1,
+            "test_local_preference_edits": 1,
+            "test_overview_selection_and_privacy": 1,
+            "test_multiple_phones_and_expired_identity": 1,
+            "test_owner_conflict_does_not_change_own_device": 1
+          },
+          "tests.test_v022_plans": {
+            "test_cancel_never_dispatches_after_due": 7,
+            "test_choice_preserves_ids_and_ownership": 1,
+            "test_elapsed_claim_is_not_reported_cancelled": 1,
+            "test_active_duration_requires_disambiguation": 1
+          },
+          "tests.test_v022_privacy": {
+            "test_owner_fallback_veto_and_live_names": 1,
+            "test_research_new_label_between_preview_and_yes": 1,
+            "test_negation_and_service_references_cannot_be_proposed": 1,
+            "test_memory_question_invalidates_preview": 1,
+            "test_cancel_timer_receipt_is_not_a_light_plan": 1
+          },
+          "tests.test_v022_public": {
+            "test_empty_retry_is_not_consent": 1,
+            "test_science_and_private_retry": 1,
+            "test_full_sentences_and_no_raw_truncation": 1,
+            "test_response_body_limits_and_redirects": 1,
+            "test_disambiguation_canonical_resolution_and_missing_detail": 1,
+            "test_public_choice_rechecks_consent_and_revocation": 1,
+            "test_transport_failures_are_distinct_and_no_retry": 1,
+            "test_complete_science_frame": 10,
+            "test_consent_after_inflection_and_cancellation": 1
+          },
+          "tests.test_v022_reloads": {
+            "test_ten_reloads_while_generating": 1
+          },
+          "tests.test_v022_schedule_dialog": {
+            "test_named_target_cannot_move": 1,
+            "test_numeric_choice_retains_original_delay": 3,
+            "test_two_missing_fields_share_deadline": 1,
+            "test_day_is_retained_and_cannot_turn_into_duration": 1,
+            "test_independent_intents_close_old_plan": 1,
+            "test_interruption_after_selecting_target": 1,
+            "test_expiry_while_waiting_for_dispatch": 4,
+            "test_morning_clock_after_english_pronoun": 1,
+            "test_pending_delay_validated_before_commit": 4,
+            "test_block_applies_also_at_due_time": 1
+          },
+          "tests.test_v022_scope": {
+            "test_area_reads_and_pure_topics_skip_unrelated_grants": 2,
+            "test_renamed_area_alias_moved_device_and_name_collision": 1,
+            "test_area_index_matches_complete_resolution": 1,
+            "test_science_and_phones_are_not_acidity_measurements": 5,
+            "test_explicit_acidity_still_recognized": 4
+          },
+          "tests.test_v022_sources": {
+            "test_history_new_subject_and_private_namesake": 1,
+            "test_separate_verified_operation_and_relay": 1,
+            "test_ambiguous_duration_chooses_before_any_io": 1
+          },
+          "tests.test_v022_spoken": {
+            "test_manual_spelling_and_effects": 1,
+            "test_no_repair_of_negation_or_bad_values": 1,
+            "test_preserve_registered_words": 1,
+            "test_metric_and_exact_revoke": 1,
+            "test_arithmetic_and_context": 1,
+            "test_mobiles_and_followup": 1,
+            "test_duration_signs": 8,
+            "test_cancel_only_recent_timer": 1,
+            "test_real_nouns_are_not_job_commands": 1,
+            "test_repair_never_edits_message_or_label": 1
+          },
+          "tests.test_v022_statistics": {
+            "test_dst_and_coverage_threshold": 2,
+            "test_cross_midnight_and_gap": 1,
+            "test_variable_episodes_include_proven_zero_days": 1,
+            "test_period_and_start_choice": 1,
+            "test_relay_statistics_dialog_and_consent": 1,
+            "test_recovery_is_observation_not_proof_of_switch": 1,
+            "test_large_window_compacts_only_counts": 1
+          },
+          "tests.test_v022_timing": {
+            "test_elapsed_is_opt_in_and_counts_errors": 1,
+            "test_probe_queue_and_generation_are_distinct": 1,
+            "test_observed_state_and_device_action_times": 1
+          },
+          "tests.test_v022_trace": {
+            "test_proof_table": 14,
+            "test_question_and_private_role": 1,
+            "test_confirmed_is_based_on_state_not_response_text": 1
+          },
+          "tests.test_v022_unit_dialog": {
+            "test_exact_unit_binds_original_value": 3,
+            "test_deferred_unit_repair": 3,
+            "test_timer_resume": 3,
+            "test_unit_cannot_mutate_another_slot": 1,
+            "test_unsafe_input_cannot_be_completed": 1,
+            "test_timeout_and_renamed_device": 1,
+            "test_context_and_percent_spelling": 4,
+            "test_english_device_units": 1,
+            "test_target_or_permission_changed": 7,
+            "test_unit_does_not_cross_conversations_or_topics": 1
+          },
+          "tests.test_v022_writing": {
+            "test_story_instructions_remain_text": 1,
+            "test_repeated_model_output_preserves_only_last_trusted_story": 1,
+            "test_english_writing_and_unrelated_questions": 1,
+            "test_writing_is_not_a_private_data_fallback": 5
+          },
+          "tests.test_revision_timers": {
+            "test_review_durations": 23,
+            "test_invalid_timer_does_not_create_a_job": 8,
+            "test_exact_baguette_dialog_through_assist": 1,
+            "test_room_scope_timer_and_followup_limits": 1,
+            "test_owner_topic_transfer_and_duplicate_dialogs": 1,
+            "test_sensor_followup_expiry_and_stop_on_verified_voice": 1,
+            "test_low_memory_reduces_optional_buffers_and_preserves_a_local_query": 1
+          },
+          "tests.test_natural_controls": {
+            "test_direct_polite_commands": 6,
+            "test_questions_conditions_and_negation": 9,
+            "test_followup_particles": 4,
+            "test_public_cloud_scope": 13,
+            "test_proposal_confirmation_and_local_followups": 1,
+            "test_proposal_needs_bound_valid_consent": 7,
+            "test_proposal_refusals_do_not_dispatch": 1,
+            "test_disallowed_proposal_metadata_and_reported_speech": 1
+          },
+          "tests.probe_022": {
+            "test_real_primer": 12
+          },
+          "tests.scenarios_022": {
+            "test_device_journey": 8
+          }
+        }
+      },
+      "reload": {
+        "core": "2026.12.0b7",
+        "reloads": 10,
+        "cancellations": 10,
+        "control": 50,
+        "reads": 50,
+        "samples": [
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ],
+          [
+            56,
+            9,
+            1,
+            6,
+            0,
+            1,
+            0
+          ]
+        ]
+      },
+      "additional_units": {
+        "tests": 6,
+        "failures": 0,
+        "skipped": 0,
+        "errors": 0,
+        "seconds": 2.362,
+        "summary": "6 passed, 11 warnings in 2.37s",
+        "exit": 0,
+        "junit_sha256": "c8c425603359418b02dc246835565fd2296dc5388d780b92ea20b7e8cf435e1a",
+        "modules": {
+          "tests.probe_units_022": {
+            "test_extra_unit_turn": 6
+          }
+        }
+      },
+      "unit_cases": [
+        {
+          "index": 0,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 1,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 2,
+          "language": "de",
+          "blocked": true,
+          "planned_seconds": 0,
+          "cancelled": false,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 3,
+          "language": "de",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 4,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        },
+        {
+          "index": 5,
+          "language": "en",
+          "blocked": false,
+          "planned_seconds": 960,
+          "cancelled": true,
+          "dispatch": 0,
+          "web": 0,
+          "model": 0
+        }
+      ]
+    }
+  },
+  "journeys_12": [
+    {
+      "index": 0,
+      "language": "de",
+      "platform": "mqtt",
+      "color": true,
+      "percent": 26,
+      "turns": 12,
+      "dispatch": 4,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 1,
+      "language": "de",
+      "platform": "shelly",
+      "color": false,
+      "percent": 37,
+      "turns": 12,
+      "dispatch": 3,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 2,
+      "language": "de",
+      "platform": "matter",
+      "color": true,
+      "percent": 54,
+      "turns": 12,
+      "dispatch": 4,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 3,
+      "language": "de",
+      "platform": "knx",
+      "color": true,
+      "percent": 63,
+      "turns": 12,
+      "dispatch": 4,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 4,
+      "language": "de",
+      "platform": "zha",
+      "color": false,
+      "percent": 78,
+      "turns": 12,
+      "dispatch": 3,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 5,
+      "language": "de",
+      "platform": "esphome",
+      "color": true,
+      "percent": 81,
+      "turns": 12,
+      "dispatch": 4,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 6,
+      "language": "en",
+      "platform": "zwave_js",
+      "color": true,
+      "percent": 48,
+      "turns": 12,
+      "dispatch": 4,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    },
+    {
+      "index": 7,
+      "language": "en",
+      "platform": "deconz",
+      "color": false,
+      "percent": 57,
+      "turns": 12,
+      "dispatch": 3,
+      "model": 0,
+      "web": 0,
+      "status": "passed"
+    }
+  ],
+  "receipts_12": [
+    {
+      "home": 0,
+      "checked": 5
+    },
+    {
+      "home": 1,
+      "checked": 7
+    },
+    {
+      "home": 2,
+      "checked": 7
+    },
+    {
+      "home": 3,
+      "checked": 5
+    },
+    {
+      "home": 4,
+      "checked": 1
+    },
+    {
+      "home": 5,
+      "checked": 0
+    }
+  ],
+  "diagnostics_12": "6 failed, 6 passed, 17 warnings in 5.63s",
+  "browser_automation": "Passed: Chromium 158.0.8127.0; 1000 entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout.",
+  "mypy": "Success: no issues found in 1 source file",
+  "additional_latency_12": {
+    "measurements": [
+      {
+        "core": "2026.12.2",
+        "machine": "x86_64",
+        "comparison": "friday",
+        "p07": {
+          "heartbeat": {
+            "n_per_mode": 240,
+            "baseline_p95_ms": 1.171,
+            "friday_p95_ms": 3.407,
+            "delta_ms": 2.236
+          },
+          "state_listener": {
+            "n_per_mode": 240,
+            "baseline_p95_ms": 1.16,
+            "friday_p95_ms": 2.312,
+            "delta_ms": 1.151
+          },
+          "automation": {
+            "n_per_mode": 48,
+            "baseline_p95_ms": 2.177,
+            "friday_p95_ms": 4.669,
+            "delta_ms": 2.492
+          }
+        },
+        "phase_trace": [
+          {
+            "mode": "baseline",
+            "max_gc_ms": 0.556,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 1.208,
+            "max_after_emit_ms": 1.397,
+            "slow_actions": [],
+            "intervals": []
+          },
+          {
+            "mode": "friday",
+            "max_gc_ms": 1.52,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 19.047,
+            "max_after_emit_ms": 3.197,
+            "slow_actions": [],
+            "intervals": [
+              {
+                "kind": "callback",
+                "callback": "test_event_loop_responsiveness.<locals>.model_reads",
+                "begin_ms": 301.215,
+                "duration_ms": 13.071,
+                "thread_cpu_ms": 13.079,
+                "overlaps_slow_action": false
+              }
+            ]
+          },
+          {
+            "mode": "friday",
+            "max_gc_ms": 0.75,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 5.482,
+            "max_after_emit_ms": 3.796,
+            "slow_actions": [],
+            "intervals": []
+          },
+          {
+            "mode": "baseline",
+            "max_gc_ms": 0,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 1.106,
+            "max_after_emit_ms": 1.026,
+            "slow_actions": [],
+            "intervals": []
+          }
+        ]
+      },
+      {
+        "core": "2026.12.2",
+        "machine": "x86_64",
+        "comparison": "control",
+        "p07": {
+          "heartbeat": {
+            "n_per_mode": 240,
+            "baseline_p95_ms": 1.891,
+            "control_p95_ms": 1.14,
+            "delta_ms": -0.751
+          },
+          "state_listener": {
+            "n_per_mode": 240,
+            "baseline_p95_ms": 1.634,
+            "control_p95_ms": 1.195,
+            "delta_ms": -0.439
+          },
+          "automation": {
+            "n_per_mode": 48,
+            "baseline_p95_ms": 6.658,
+            "control_p95_ms": 1.907,
+            "delta_ms": -4.751
+          }
+        },
+        "phase_trace": [
+          {
+            "mode": "baseline",
+            "max_gc_ms": 9.784,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 2.365,
+            "max_after_emit_ms": 10.293,
+            "slow_actions": [],
+            "intervals": [
+              {
+                "kind": "callback",
+                "callback": "HomeAssistant.async_run_hass_job",
+                "begin_ms": 551.174,
+                "duration_ms": 10.344,
+                "thread_cpu_ms": 10.357,
+                "overlaps_slow_action": false
+              }
+            ]
+          },
+          {
+            "mode": "control",
+            "max_gc_ms": 0,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 1.199,
+            "max_after_emit_ms": 0.902,
+            "slow_actions": [],
+            "intervals": []
+          },
+          {
+            "mode": "control",
+            "max_gc_ms": 0.687,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 1.306,
+            "max_after_emit_ms": 1.161,
+            "slow_actions": [],
+            "intervals": []
+          },
+          {
+            "mode": "baseline",
+            "max_gc_ms": 0.946,
+            "automation_over_50ms": 0,
+            "max_overlapping_gc_ms": 0,
+            "max_before_emit_ms": 4.434,
+            "max_after_emit_ms": 17.929,
+            "slow_actions": [],
+            "intervals": [
+              {
+                "kind": "callback",
+                "callback": "HomeAssistant.async_run_hass_job",
+                "begin_ms": 433.323,
+                "duration_ms": 16.326,
+                "thread_cpu_ms": 16.483,
+                "overlaps_slow_action": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "summary": "2 passed, 2 deselected, 7 warnings in 6.62s",
+    "exit": 0
+  }
+}

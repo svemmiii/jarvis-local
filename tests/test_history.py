@@ -47,7 +47,9 @@ async def test_provenance_is_bound_to_owner_channel_instance_and_contiguous_pair
     )
     actor = SimpleNamespace(owner=True, shared=False, key="owner", channel="assist:text")
     msg = SimpleNamespace(lang="de")
-    sess = SimpleNamespace()
+    from custom_components.friday_local.context import Session
+
+    sess = Session()
     q = "Wie hoch ist der Mount Everest?"
     agent = "conversation.test"
     user = conversation.UserContent(content=q)

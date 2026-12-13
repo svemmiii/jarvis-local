@@ -11,11 +11,13 @@ from time import monotonic
 import aiohttp
 from homeassistant.util.dt import now
 
-from . import trace_data
+from . import people, trace_data
 from .access import check_actor
 from .const import VERSION
-from .model import Rejected, words
+from .intents import BLOCK
+from .model import Rejected, original_label, words
 from .public_questions import TOPICS
+from .search_phrase import UNSAFE, lookup_phrase, lookup_request
 
 HOSTS = {"de": "de.wikipedia.org", "en": "en.wikipedia.org"}
 HEADERS = {
@@ -53,10 +55,136 @@ class PublicDNS(aiohttp.resolver.ThreadedResolver):
         return rows
 
 
+# Public scientific subjects are recognized separately from the paid-provider allowlist.
+NATURE = {
+    "gewitter": "gewitter",
+    "gewittern": "gewitter",
+    "regenboegen": "regenbogen",
+    "wolken": "wolke",
+    "nebel": "nebel",
+    "schnee": "schnee",
+    "wind": "wind",
+    "windes": "wind",
+    "vulkanen": "vulkan",
+    "vulkane": "vulkan",
+    "erdbeben": "erdbeben",
+    "blitzen": "blitz",
+    "kondenswasser": "kondensation",
+    "kondensation": "kondensation",
+    "polarlichtern": "polarlicht",
+    "thunderstorms": "thunderstorm",
+    "clouds": "cloud",
+    "earthquakes": "earthquake",
+    "rainbows": "rainbow",
+    "condensation": "condensation",
+    "lightning": "lightning",
+}
+SCIENCE = re.compile(
+    r"(?:(?:die |der |the )?(?:entstehung|ursache\w*|bildung|physik|funktionsweise|formation|origins?|causes?|physics) "
+    r"(?:von|eines|der|des|of)|wie (?:entstehen|entsteht|funktionier\w*)|how (?:does|do)) "
+    r"(?:(?:ein|eine|der|die|das|a|the) )?(.+?)(?: form| work)?"
+)
+
+
+# Extra grammar is restricted to public science vocabulary. It never accepts a
+# free-form name and does not expand public_questions.eligible for other providers.
+SCIENCE_NOUNS = frozenset(
+    """
+    astronomie astrophysik lichtjahr planet stern sternwarte komet asteroid supernova galaxie
+    sonnenfinsternis mondfinsternis polarlicht meteor meteorologie atmosphaere klimawandel
+    niederschlag hagel regen rauhreif tau wind wolke blitz donner schall schwerkraft optik
+    spiegelung reflexion brechung diffusion osmose verdunstung verdampfung
+    sublimation sediment gestein erosion gletscher gebirge fluss geologie mineral
+    star galaxy asteroid comet thunderstorm lightning cloud thunder sound
+    reflection evaporation sediment glacier mountain gravity astronomy atmosphere geology
+    """.split()
+)
+SCIENCE_SUBJECTS = {
+    **{x: x for x in SCIENCE_NOUNS | TOPICS},
+    **NATURE,
+    **{v: v for v in NATURE.values()},
+    "blitze": "blitz",
+    "polarlichter": "polarlicht",
+    "gewitterwolken": "gewitterwolke",
+    "sterne": "stern",
+    "sternen": "stern",
+    "planeten": "planet",
+    "galaxien": "galaxie",
+    "kometen": "komet",
+    "vulkans": "vulkan",
+    "stars": "star",
+    "volcanoes": "volcano",
+    "glaciers": "glacier",
+    "galaxies": "galaxy",
+    "mountains": "mountain",
+}
+PUBLIC_FRAME = re.compile(
+    r"(?:(?:recherchiere?|suche?|schlage?|schau|finde|besorge|zeige?|nenne|mach|"
+    r"look up|search|research|find|show)(?: (?:mir|me|mal|doch|bitte)){0,3} |(?=(?:bei|auf) wikipedia ))"
+    r"(?:(?:bei wikipedia|auf wikipedia|im internet|online|on wikipedia|"
+    r"(?:den |die |eine )?wikipedia (?:artikel|quelle|suche)|the wikipedia article|wikipedia) )?"
+    r"(?:(?:nach|zum begriff|infos zu|etwas ueber|ueber|zu|for|on|about|zum thema) )?(.+?)"
+    r"(?: (?:auf wikipedia|on wikipedia))?(?: (?:nach|nachschlagen|suchen|recherchieren))?"
+)
+
+
+def scientific_request(text):
+    """Match the whole request and return only a reviewed concept, never user text."""
+    if len(text) > 150 or not re.search(r"wik|^re[asec]|^rch|online|im internet|^look up", text):
+        return None
+    from .language import distance
+
+    text = re.sub(r"^(?:(?:kannst|koenntest|wuerdest) du |(?:can|could|would) you )", "", text)
+    tokens = text.split()
+    if not tokens:
+        return None
+    if tokens[0].startswith("r") and distance(tokens[0], "recherchiere") == 1:
+        tokens[0] = "recherchiere"
+    for i, word in enumerate(tokens):
+        if word.startswith("wik") and distance(word, "wikipedia") == 1:
+            tokens[i] = "wikipedia"
+        if word.startswith("entst") and distance(word, "entstehung") == 1:
+            tokens[i] = "entstehung"
+    text = " ".join(tokens)
+    if not re.search(r"\b(?:wikipedia|recherchiere?|research|online|im internet|look up)\b", text):
+        return None
+    if not (match := PUBLIC_FRAME.fullmatch(text)):
+        return None
+    subject = match[1]
+    if m := re.fullmatch(r"wie (.+) (?:entstehen|entsteht|funktioniert|funktionieren)", subject):
+        subject = m[1]
+    elif m := SCIENCE.fullmatch(subject):
+        subject = m[1]
+    subject = re.sub(r"^(?:der|die|das|dem|den|ein|eine|the|a|an) ", "", subject)
+    return SCIENCE_SUBJECTS.get(subject)
+
+
+def complete_sentences(value, limit):
+    """Emit complete lead sentences only. A truncated API fragment is never quoted."""
+    text = " ".join(value.split())
+    end = 0
+    for m in re.finditer(r'(?<!\.)[.!?](?:[”"»“)]{0,2})(?=\s|$)', text):
+        if m.end() > limit:
+            break
+        if re.search(
+            r"\b(?:[A-Za-z]|bzw|bspw|etc|vgl|dr|prof|ca|\d{1,2})\.$", text[: m.end()], re.I
+        ) and m.end() < len(text):
+            continue
+        if not text[: m.end()].endswith("..."):
+            end = m.end()
+    if not end:
+        raise Rejected("research_extract")
+    return text[:end]
+
+
 def public_term(fragment):
     fragment = words(fragment).strip()
     if PRIVATE.search(fragment) or len(fragment) > 72:
         return None
+    if m := SCIENCE.fullmatch(fragment):
+        concept = m[1]
+        if concept in NATURE or concept in TOPICS:
+            return NATURE.get(concept, concept)
     if person := PERSON.fullmatch(fragment):
         return person[1]
     terms = [
@@ -249,7 +377,7 @@ async def household_name(rt, term):
         for start in range(len(parts))
         for end in range(start + 1, len(parts) + 1)
     }
-    if any(fragment in labels for fragment in fragments):
+    if any(fragment in labels for fragment in fragments) or people.companion_mentioned(rt, term):
         return True
     names = [u.name for u in await rt.hass.auth.async_get_users()]
     names.extend(p.attributes.get("friendly_name") for p in rt.hass.states.async_all("person"))
@@ -276,6 +404,8 @@ def preview(sess, msg, term, wants_age, *, confirm_public=False):
 
 def safe_term(term):
     """Short concepts only. Do not repair private tokens or convert IDs to search terms."""
+    if term in TOPICS and term.endswith("strasse"):  # Exact topic with an address-like suffix.
+        return True
     return bool(
         2 <= len(term) <= 72
         and re.fullmatch(r"[^\W\d_]{2,36}(?: [^\W\d_]{1,30}){0,4}", term)
@@ -296,10 +426,41 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
     if not (actor.owner or actor.personal) or actor.shared:
         return None
     mode = pending.get("type")
+    if mode == "public_retry":
+        if text in {"nein", "no", "abbrechen", "cancel"}:
+            return msg.reply("cancelled")
+        if text in {"ja", "yes", "ja bitte", "yes please"}:
+            return msg.reply("no_pending")
+        if pending["expires"] <= monotonic() or pending["language"] != msg.lang:
+            raise Rejected("research_expired")
+        follow = re.fullmatch(
+            r"(?:(?:und|and) )?(?:(?:was ist mit|wie waere es mit|what about|ich meinte|i meant|versuch es mit|stattdessen|eigentlich) )?(.{2,72})",
+            text,
+        )
+        if follow and not re.match(
+            r"^(?:wie (?!waere es mit)|wer |was (?!ist mit)|wann |warum |where |how |when |is |ist |schalt|mach|stell|merk|erinnere|stop|turn |switch |set |timer|danke|thanks|hallo|hello|war |zeige?|nenne|gib|erklaer|such|recherch|research|search|look up|explain)",
+            text,
+        ):
+            corrected = follow[1]
+            if (
+                not safe_term(corrected)
+                or re.search(r"[/@:;=<>\n_\d]|\w\.\w", raw)
+                or await household_name(rt, corrected)
+            ):
+                return msg.reply("research_private")
+            if not rt.settings.get("research_enabled"):
+                return msg.reply("research_disabled")
+            if pending["age"]:
+                return preview(sess, msg, corrected, True, confirm_public=True)
+            text = "research " + corrected
     if mode in {"public_research", "public_status", "public_choice"}:
         if text in {"nein", "no", "cancel", "abbruch"}:
             return msg.reply("cancelled")
-        if text in {"ja", "yes"} or mode == "public_choice" and text.isdecimal():
+        if (
+            (mode != "public_choice" and text in {"ja", "yes"})
+            or mode == "public_choice"
+            and text.isdecimal()
+        ):
             if (
                 "?" in raw
                 or not rt.settings.get("research_enabled")
@@ -318,13 +479,21 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
             term = pending["term"]
             if await household_name(rt, term):
                 raise Rejected("research_private")
+            rt.check_request()
+            if pending["expires"] <= monotonic():
+                raise Rejected("research_expired")
             if mode == "public_status":
                 return preview(sess, msg, term, pending["age"])
             await check_actor(rt, actor)
+            # Recheck current labels after the final permission await. A rename or
+            # new registration between preview and confirmation vetoes egress.
+            if people.companion_mentioned(rt, term):
+                raise Rejected("research_private")
             if not rt.settings.get("research_enabled") or pending["expires"] <= monotonic():
                 raise Rejected("research_expired")
+            rt.check_request()
             if rt.web_active:
-                raise Rejected("busy")
+                raise Rejected("busy", capacity="research")
             rt.web_active.add(actor.key)
             started = monotonic()
             trace_data.record(web_provider="wikimedia", web_consent="confirmed", web_sources=0)
@@ -367,19 +536,45 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
                         date=today.isoformat(),
                         source=source,
                     )
+                limit = (
+                    260 if actor.channel.startswith("sat:") or msg.settings.get("length", 40) <= 20 else 600
+                )
+                excerpt = complete_sentences(extract, limit)
                 return msg.reply(
                     "research_result",
                     title=title,
-                    text=" ".join(extract.split())[:600],
+                    text=excerpt,
                     date=now().date().isoformat(),
                     source=source,
                 )
             except Rejected as exc:
                 trace_data.record(web_error=exc.key)
+                if exc.key in {
+                    "research_empty",
+                    "research_unclear",
+                    "research_disambiguation",
+                    "research_extract",
+                }:
+                    await check_actor(rt, actor)
+                    if not rt.settings.get("research_enabled"):
+                        raise Rejected("research_expired") from exc
+                    sess.pending = {
+                        "type": "public_retry",
+                        "language": msg.lang,
+                        "age": pending["age"],
+                        "expires": monotonic() + 120,
+                    }
+                    return msg.reply("research_retry", reason=msg.say(exc.key), ask=True)
                 raise
             finally:
                 rt.web_active.discard(actor.key)
                 trace_data.record(web_ms=round((monotonic() - started) * 1000, 1))
+        if re.match(r"^(?:ja|yes|nein|no)\b", text):
+            # An affirmative followed by a qualification is not consent.
+            return msg.reply("cancelled")
+    subject = scientific_request(text)
+    request = lookup_request(text) if not subject else text
+    phrase = lookup_phrase(request) if not subject else None
     explicit = SEARCH.fullmatch(text)
     if explicit and not re.search(r"wikipedia|recherch|research|im internet|online", text):
         explicit = None
@@ -395,15 +590,29 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
         )
     ):
         return None
-    if not explicit and not (wants_age and question):
+    if not subject and not explicit and not phrase and not (wants_age and question):
         return None
     if not rt.settings.get("research_enabled"):
         return msg.reply("birth_unknown" if wants_age else "research_disabled")
-    if len(raw) > 150 or re.search(r"[/@:;=<>\n_\d]|\w\.\w", raw) or PRIVATE.search(text):
+    if (
+        len(raw) > 150
+        or re.search(r"[/@:;=<>\n_\d]|\w\.\w", raw)
+        or PRIVATE.search(request if phrase else text)
+    ):
         return msg.reply("research_private")
-    fragment = (explicit or question)[1]
-    recognized = public_term(fragment)
+    if (explicit or phrase) and (BLOCK.search(request if phrase else text) or UNSAFE.search(text)):
+        return msg.reply("research_private")
+    fragment = text if subject else phrase or (explicit or question)[1]
+    if await household_name(rt, text if phrase else fragment):
+        return msg.reply("research_private")
+    recognized = subject or public_term(fragment)
     term = recognized or fragment
-    if not safe_term(term) or await household_name(rt, term):
-        return msg.reply("research_private" if explicit else "birth_unknown")
+    # Preserve a single literal word with its original umlauts in both preview
+    # and search. Validate the normalized spelling before restoring it.
+    if phrase and not recognized and fragment.isalpha() and safe_term(fragment):
+        spelling = original_label(raw, fragment).casefold()
+        if spelling.isalpha() and words(spelling) == fragment:
+            term = spelling
+    if not safe_term(term) or not safe_term(words(term)) or await household_name(rt, term):
+        return msg.reply("research_private" if explicit or phrase else "birth_unknown")
     return preview(sess, msg, term, wants_age, confirm_public=not recognized and (" " in term or wants_age))

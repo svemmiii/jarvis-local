@@ -18,6 +18,8 @@ from .presence_sources import belongs_to_profile, current, direction, measuremen
 def assess(evidence, manual, now):
     if manual.get("until", 0) > now and manual.get("state") in {"present", "away"}:
         return manual["state"], "manual"
+    if not evidence:
+        return "unknown", "no_evidence"
     for strong in (True, False):
         group = [(k, v) for k, v in evidence if (k == "gps") == strong]
         directions = {v for _, v in group}
@@ -71,10 +73,13 @@ class Presence:
         roots = []
         delegated = {}
         ids = set()
-        for key, grant in rt.db.grants.items():
-            if not rt.settings.get("presence_enabled"):
-                break
-            if grant.role not in {"gps", "router", "sleep", "dnd"} or not (item := self.readable(key)):
+        for key in rt.db.presence_keys if rt.settings.get("presence_enabled") else ():
+            grant = rt.db.grants.get(key)
+            if (
+                not grant
+                or grant.role not in {"gps", "router", "sleep", "dnd"}
+                or not (item := self.readable(key))
+            ):
                 continue
             roots.append(key)
             ids.add(key)
@@ -98,10 +103,14 @@ class Presence:
                 async_track_state_change_event(rt.hass, list(watched), self.on_state) if watched else None
             )
         self.motion = {
-            k: v for k, v in self.motion.items() if k in ids and self.readable(k).identity == v[0]
+            k: v
+            for k, v in self.motion.items()
+            if k in ids and (source := self.readable(k)) and source.identity == v[0]
         }
         self.negative = {
-            k: v for k, v in self.negative.items() if k in ids and self.readable(k).identity == v[0]
+            k: v
+            for k, v in self.negative.items()
+            if k in ids and (source := self.readable(k)) and source.identity == v[0]
         }
         self.bind_fritz()
         self.update(True if from_observation else None)
@@ -176,7 +185,19 @@ class Presence:
             self.bind()
             return
         if item.domain == "person":
-            self.bind(from_observation=True)
+            # Never keep a delegation based on the old state. A metadata-only
+            # change still recalculates presence, including TTL and arrival.
+            source = new.attributes.get("source") if current(new) else None
+            if (
+                key in self.roots
+                and source
+                and source == self.delegates.get(key)
+                and belongs_to_profile(new, source, self.owner.key)
+                and self.readable(source)
+            ):
+                self.update(True, observed=item)
+            else:
+                self.bind(from_observation=True)
             return
         if not current(new):
             self.motion.pop(key, None)
@@ -270,6 +291,9 @@ class Presence:
         enabled = (
             rt.settings.get("presence_enabled") and bool(self.owner.users) and self.owner.users[0].is_active
         )
+        # Multiple person entities may share a tracker. Keep evidence only
+        # inside this synchronous assessment, never beyond a permission change.
+        measured = {}
         for key in self.roots if enabled else ():
             # on_state authorized this source in the same synchronous HA callback.
             item = observed if observed is not None and observed.entity_id == key else self.readable(key)
@@ -307,15 +331,18 @@ class Presence:
                     ttl = min(ttl, rt.db.grants[source.entity_id].fresh_minutes * 60)
                 motion = self.motion.get(source.entity_id)
                 scan = self.negative.get(source.entity_id)
-                observation, expiry = measurement(
-                    state,
-                    role,
-                    source.platform,
-                    now,
-                    ttl,
-                    motion[1:] if motion and motion[0] == source.identity else None,
-                    scan[1:] if scan and scan[0] == source.identity else None,
-                )
+                token = (source.entity_id, source.identity, role, ttl)
+                if token not in measured:
+                    measured[token] = measurement(
+                        state,
+                        role,
+                        source.platform,
+                        now,
+                        ttl,
+                        motion[1:] if motion and motion[0] == source.identity else None,
+                        scan[1:] if scan and scan[0] == source.identity else None,
+                    )
+                observation, expiry = measured[token]
                 if expiry:
                     deadlines.append(expiry)
                 if observation:
@@ -357,11 +384,12 @@ class Presence:
                 self.history = latest
         self.last = self.history.get("last_confirmed") if enabled else None
         self.save_history(not self.history or not rt.db.presence_log)
-        local = datetime.fromtimestamp(now, get_default_time_zone())
         start = rt.settings.get("quiet_start", "") if enabled else ""
         end = rt.settings.get("quiet_end", "") if enabled else ""
-        self.window = window = quiet_window(start, end, local)
+        self.window = window = False
         if start and end and start != end:
+            local = datetime.fromtimestamp(now, get_default_time_zone())
+            self.window = window = quiet_window(start, end, local)
             for clock in (start, end):
                 h, m = map(int, clock.split(":")[:2])
                 boundary = local.replace(hour=h, minute=m, second=0, microsecond=0)
@@ -378,16 +406,33 @@ class Presence:
             self.rest = "awake"
         else:
             self.rest = "unknown"
-        if self.deadline:
-            self.deadline.cancel()
-        future = [t for t in deadlines if t > now]
-        self.deadline = (
-            rt.hass.loop.call_later(max(0.1, min(future) - now + 0.02), self.update) if future else None
-        )
+        earliest = min((t for t in deadlines if t > now), default=None)
+        self._arm_expiry(max(0.1, earliest - now + 0.02) if earliest is not None else None)
         if old != (self.state, self.reason, self.rest, self.last, self.window):
             rt.changed("presence")
         if event is not None and old[0] in {"away", "probably_away"} and self.state == "present":
             rt.scheduler.arrive()
+
+    def _arm_expiry(self, delay):
+        """Reuse only an earlier wakeup within a burst. Never postpone an expiry."""
+        loop = self.rt.hass.loop
+        when = loop.time() + delay if delay is not None else None
+        if self.deadline:
+            if (
+                when is not None
+                and not self.deadline.cancelled()
+                and when - 1 <= self.deadline.when() <= when
+            ):
+                return
+            self.deadline.cancel()
+        self.deadline = loop.call_at(when, self._expire) if when is not None else None
+
+    @callback
+    def _expire(self):
+        # A retained wakeup may be early. Re-read sources and schedule the true
+        # remaining deadline instead of treating the old handle as still armed.
+        self.deadline = None
+        self.update()
 
     @property
     def listener_count(self):

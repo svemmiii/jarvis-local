@@ -32,6 +32,43 @@ function toggle(parent, label, value, note="") {
   if(note) line.append(element("small",note));
   return box;
 }
+function showTimings(parent, stats, t, lang) {
+  parent.replaceChildren();
+  const summary = stats.timing_summary;
+  if (!summary?.recorded) return;
+  const format = new Intl.NumberFormat(lang, {maximumFractionDigits: 3});
+  const ms = value => format.format(value) + " ms";
+  const cards = element("div");
+  cards.className = "timings";
+  let small = false;
+  for (const key of ["local", "switch", "model"]) {
+    const row = summary[key];
+    if (!row?.n) continue;
+    small ||= row.n < 20;
+    const card = element("div");
+    card.className = "card";
+    card.append(element("strong", t["timing_" + key]), element("small", t.timing_measurements + " · " + row.n));
+    const list = element("dl");
+    const add = (label, value) => list.append(element("dt", label), element("dd", value));
+    add("p50", ms(row.p50_ms));
+    add("p95", ms(row.p95_ms));
+    add(t.timing_max, ms(row.max_ms));
+    card.append(list);
+    if (row.limit_ms != null) {
+      add(t.timing_target, (row.inclusive ? "≤ " : "< ") + ms(row.limit_ms));
+      add(t.timing_over, row.over + " / " + row.n);
+      if (row.inclusive ? row.p95_ms > row.limit_ms : row.p95_ms >= row.limit_ms) {
+        card.append(element("strong", t.timing_above));
+        card.classList.add("outside");
+      }
+    }
+    cards.append(card);
+  }
+  if (!cards.childElementCount) return;
+  parent.append(element("h2", t.timing_title), cards, element("p", t.timing_source));
+  if (small) parent.append(element("small", t.timing_small));
+  parent.append(element("p", t.timing_lag.replace("{limit}", format.format(summary.lag_limit_ms))));
+}
 const css = `
 :host{display:block;min-width:0;max-width:100%;overflow-x:hidden;color:var(--primary-text-color);font:inherit}
 summary{cursor:pointer;overflow-wrap:anywhere;min-height:32px}.device-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0}.device-row small{overflow-wrap:anywhere}main{max-width:1180px;margin:auto;padding:16px;box-sizing:border-box}
@@ -69,6 +106,11 @@ a{display:block;color:var(--primary-color,#03799f);margin:18px 0 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px}
 .cards div,.card{border-radius:12px;padding:14px;background:var(--secondary-background-color,color-mix(in srgb,var(--card-background-color,#fff) 93%,var(--primary-color,#007aa0)))}
 .cards strong{display:block;font-size:1.24rem;margin-top:8px}
+.timings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:10px}
+.timings dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;font-size:.92rem;margin:14px 0}
+.timings dd{margin:0;text-align:end;font-variant-numeric:tabular-nums}
+.timings small{margin-top:5px}
+.timings .outside{box-shadow:inset 4px 0 0 var(--warning-color,#d88700)}
 dialog p{white-space:pre-line;line-height:1.55}
 dialog{border:1px solid var(--divider-color);border-radius:16px;padding:20px}
 dialog button+button{margin-inline-start:8px}
@@ -309,6 +351,16 @@ class FridayRights extends HTMLElement {
   jobsView(main) {
     const d=this.personal,t=this.t;
     main.append(element("p",t.jobs_hint));
+    if(d.job_rights){
+      for(const kind of ["timer","reminder"]){
+        const access=d.job_rights[kind]?t.create_allowed:t.create_denied;
+        const reason=d.job_rights[kind+"_reason"];
+        const route=t["route_"+reason]||t[reason]||t.route_no_destination;
+        const info=element("section");info.className="card";
+        info.append(element("strong",t["job_"+kind]+" · "+access),element("span",route));
+        main.append(info);
+      }
+    }
     if(!d.jobs.length)main.append(element("p",t.no_tasks));
     for (const row of d.jobs) {
       const group=element("section");
@@ -316,6 +368,9 @@ class FridayRights extends HTMLElement {
       const remaining=row.remaining==null?"":Math.floor(row.remaining/60)+" min "+row.remaining%60+" s";
       const date=row.due?new Date(row.due*1000).toLocaleString(this.lang):"";
       group.append(element("strong",row.name||t["job_"+row.kind]||row.kind),element("span",[t["job_"+row.status]||row.status,t["feat_"+row.action],date,remaining,t["dest_"+row.destination]].filter(Boolean).join(" · ")));
+      if(row.origin)group.append(element("small",t["origin_"+row.origin]));
+      if(row.overdue)group.append(element("small",t.job_overdue));
+      if(row.reason&&t["route_"+row.reason])group.append(element("small",t["route_"+row.reason]));
       if(row.kind==="timer"&&["active","paused"].includes(row.status)){
         const op=row.status==="active"?"pause":"resume";
         group.append(button(t[op],()=>this.change(op,{key:row.id})));
@@ -449,8 +504,23 @@ class FridayRights extends HTMLElement {
       this.confirm(lines.filter(Boolean).join("\n"),()=>this.change("analysis",{changes}));
     });
     this.watch(form);form.append(element("section"));form.lastChild.append(save,button(t.tab_catalog,()=>this.go(admin?"catalog":"people")));main.append(form);
-    for(const row of h.rows||[])main.append(element("p",[row.source,t["habit_"+row.category]||row.category,row.from,row.until,t.samples+" "+row.samples].join(" · ")));
-    if(h.rows?.length)main.append(button(t.forget_habits,()=>this.navigate(()=>this.confirm(t.forget_habits,()=>this.change("forget_habits")))));
+    for(const row of h.rows||[]){
+      const card=element("section");card.className="card";
+      const title=row.category==="duration"?t.habit_stat_duration:t["habit_"+row.category];
+      const format=n=>Number(n).toLocaleString(this.lang,{maximumFractionDigits:2});
+      const metric=n=>{
+        if(row.category==="duration")return format(n)+" min";
+        if(row.category==="frequency")return format(n);
+        return String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");
+      };
+      card.append(element("strong",[row.source,title,t["habit_"+row.daytype]].filter(Boolean).join(" · ")));
+      card.append(element("small",[t.habit_statistic,row.from+" – "+row.until,t.samples+" "+row.samples].join(" · ")));
+      if(Number.isFinite(row.median))card.append(element("span",t.habit_median+" "+metric(row.median)));
+      if(Number.isFinite(row.daily))card.append(element("span",t.habit_daily+" "+metric(row.daily)));
+      main.append(card);
+    }
+    if(h.can_forget&&!h.rows?.length)main.append(element("p",t.habit_unavailable));
+    if(h.can_forget||h.rows?.length)main.append(button(t.forget_habits,()=>this.navigate(()=>this.confirm(t.habit_invalidate,()=>this.change("forget_habits")))));
   }
   async refreshMaintenance() {
     // Status updates do not need a full inventory of up to 10,000 entities.
@@ -508,7 +578,7 @@ class FridayRights extends HTMLElement {
     });
     const reload=button(t.maint_reload,()=>this.navigate(()=>this.confirm(t.maint_reload_warn,
       ()=>this.change("maintenance_reload",{key:m.revision,changes:{confirm:true}}))));
-    reload.disabled=!cfg.confirm||active;
+    reload.disabled=!cfg.confirm||!cfg.exclusive||active;
     const buttons=element("section");
     buttons.append(save,reload);
     if(m.pending||m.phase==="checking") buttons.append(button(t.maint_cancel,()=>this.navigate(()=>this.change("maintenance_cancel",{key:m.revision}))));
@@ -519,14 +589,15 @@ class FridayRights extends HTMLElement {
       clock.disabled=force.disabled=!auto.checked;
       restart.disabled=!auto.checked||!m.start_path||!m.owner;
       stop.disabled=restart.disabled||!restart.checked;
-      save.disabled=active||auto.checked&&(!confirm.checked||!exclusive.checked);
+      save.disabled=active||auto.checked&&!confirm.checked||confirm.checked&&!exclusive.checked;
+      reload.disabled=!cfg.confirm||!cfg.exclusive||!confirm.checked||!exclusive.checked;
     };
     auto.onchange=()=>{if(auto.checked)details.open=true;};
     confirm.onchange=()=>{if(!confirm.checked){auto.checked=false;exclusive.checked=false;}};
     this.watch(form);
     form.addEventListener("change",update);
     update();
-    if(!cfg.confirm)form.append(element("small",t.maint_setup));
+    if(!cfg.confirm||!cfg.exclusive)form.append(element("small",t.maint_setup));
   }
   build() {
     clearTimeout(this.maintenanceTimer);
@@ -605,6 +676,7 @@ class FridayRights extends HTMLElement {
         const roles=element("details");roles.append(element("summary",t.device_roles));
         for(const [role,names] of Object.entries(row.roles)) roles.append(element("p",(t["personal_"+role]||role)+" · "+names.join(", ")));
         if(!Object.keys(row.roles||{}).length)roles.append(element("p",t.sensor_help));
+        for(const reason of row.sensor_issues||[])roles.append(element("p",t["issue_sensor_"+reason]));
         card.append(roles,button(t.save_device,()=>this.change("personal_device",{key:row.device,changes:{identity:row.identity,kind:kind.value,primary:primary.checked,notify:notify.checked}})));
         main.append(card);
       }
@@ -816,8 +888,11 @@ class FridayRights extends HTMLElement {
     const tools = element("section");
     const toggleStatus=element("p",this.traceEnabled?t.trace_enabled_note:t.trace_disabled_note);
     const trace = element("pre");
+    const timings = element("div");
+    timings.setAttribute("aria-live","polite");
     const traceStatus=element("p");tools.append(traceStatus);
     const draw = () => {
+      showTimings(timings, this.stats, t, this.lang);
       traceStatus.textContent=[t.trace_seconds+" "+(this.stats.trace_test_seconds||0),t.trace_dropped+" "+(this.stats.trace_dropped||0)].join(" · ");
       trace.textContent = (this.stats.diagnostic_trace || []).map(x =>
         [x.sequence, x.original_intent&&x.resolved_intent&&x.original_intent!==x.resolved_intent?
@@ -859,7 +934,12 @@ class FridayRights extends HTMLElement {
     tools.append(toggleStatus, button(t.refresh, () => update().catch(() => this.warn())), button(t.export_trace, async () => {
       try {
         await update();
-        const data = {version:this.stats.version,trace_dropped:this.stats.trace_dropped||0,diagnostic_trace:this.stats.diagnostic_trace || []};
+        const data = {
+          version:this.stats.version,
+          trace_dropped:this.stats.trace_dropped||0,
+          timing_summary:this.stats.timing_summary||null,
+          diagnostic_trace:this.stats.diagnostic_trace || [],
+        };
         const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
         const link = element("a");
         link.href = url;
@@ -868,7 +948,7 @@ class FridayRights extends HTMLElement {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch { this.warn(); }
     }));
-    diag.append(tools,trace);
+    diag.append(tools,timings,trace);
     main.append(diag);
 
   }

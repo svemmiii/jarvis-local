@@ -13,7 +13,8 @@ from homeassistant.helpers import entity_registry as er
 from . import correlation, habits, memory, people, policy, relations
 from .access import check_actor, identify, permitted
 from .const import DOMAIN
-from .delivery import authorized_scope
+from .delivery import authorized_scope, job_rights
+from .durations import countdown_seconds
 from .intents import search_items
 from .model import Rejected
 
@@ -50,7 +51,10 @@ FUNCTIONS = (
 
 
 def version(rt):
-    return f"{rt.rights_revision}-{rt.catalog.selection_version}-{rt.journal.data['revision']}-{rt.db.revision}"
+    return (
+        f"{rt.rights_revision}-{rt.catalog.selection_version}-{rt.journal.data['revision']}"
+        f"-{rt.db.revision}-{rt.settings_revision}"
+    )
 
 
 def editable(rt):
@@ -75,14 +79,19 @@ def reminder_rows(rt, actor):
                 name=j["name"],
                 status=j["status"],
                 due=j.get("due"),
-                remaining=round(rt.scheduler.remaining(key, j))
+                remaining=countdown_seconds(rt.scheduler.remaining(key, j))
                 if j["status"] in {"active", "paused"}
                 else None,
-                destination="local"
+                destination=j.get("delivery_via", "unknown")
+                if "ended" in j
+                else "local"
                 if j.get("local_only")
                 else "speaker"
-                if j.get("speaker")
+                if j.get("voice")
                 else "private",
+                origin="speaker" if j["origin"].startswith("sat:") else "assist",
+                reason=j.get("delivery_reason", ""),
+                overdue=bool("ended" in j and j.get("due") and j["ended"] - j["due"] > 60),
             )
         )
     for key, j in rt.planner.tasks.items():
@@ -107,7 +116,21 @@ def reminder_rows(rt, actor):
 
 
 async def dashboard(rt, actor, user):
+    if user.is_admin:
+        # A queued startup refresh can invalidate the first two edits even
+        # when the user made no intervening change. Wait only on the read.
+        await rt.catalog.wait_for_snapshot()
+        if rt.closed or rt.catalog.closed:
+            raise Rejected("offline")
+    accounts = await rt.hass.auth.async_get_users() if user.is_admin else []
     await check_actor(rt, actor)
+    devices, issues = (
+        people.inspect_devices(
+            rt, actor.key, user, accounts={u.id for u in accounts} if user.is_admin else None
+        )
+        if rt.settings.get("everyday")
+        else ([], [])
+    )
     out = {
         "name": user.name,
         "admin": user.is_admin,
@@ -122,6 +145,7 @@ async def dashboard(rt, actor, user):
             for r in memory.rows(rt, actor, True)
         ],
         "jobs": reminder_rows(rt, actor),
+        "job_rights": job_rights(rt, actor),
         "settings": {k: memory.enabled(rt, actor, k) for k in ("memory_write", "memory_read")},
         "profiles": [],
         "automatic": bool(rt.settings.get("everyday")),
@@ -133,16 +157,13 @@ async def dashboard(rt, actor, user):
             "excluded": habits.own(rt, actor.key).get("habit_exclusions", []),
             "categories": rt.settings.get("habit_categories", []),
             "rows": habits.visible(rt, actor),
+            "can_forget": bool(habits.own(rt, actor.key).get("habits")),
         },
-        "device_issues": people.inspect_devices(rt, actor.key, user)[1]
-        if rt.settings.get("everyday")
-        else [],
-        "devices": people.cards(rt, actor) if rt.settings.get("everyday") else [],
+        "device_issues": issues,
+        "devices": people.cards(rt, actor, devices),
     }
     if user.is_admin:
-        accounts = [
-            u for u in await rt.hass.auth.async_get_users() if u.is_active and not u.system_generated
-        ]
+        accounts = [u for u in accounts if u.is_active and not u.system_generated]
         out.update(
             device_approvals=await people.approvals(rt, accounts),
             policy=editable(rt),
@@ -162,12 +183,12 @@ def level(view, actor, item):
     return 2 if permitted(view, actor, item, 2) else 1 if permitted(view, actor, item, 1) else 0
 
 
-async def impact(rt, user, draft, cutoff):
+async def impact(rt, user, draft, cutoff, *, prepared=None):
     """Use the same grant and HA checks as a conversation without mutating live permissions."""
     actor = await identify(rt, Context(user_id=user.id), None, None)
     projected = copy(rt)
     projected.settings = {**rt.settings, **draft}
-    projected.automatic = {}
+    projected.automatic = {} if prepared is None else prepared
     if rt.closed or rt.catalog.over_limit:
         raise Rejected("index_limit")
     counts = dict.fromkeys(
@@ -301,7 +322,8 @@ async def apply(rt, user, token):
             raise Rejected("conflict")
         rt.consent = None
         draft = preview[4]
-        _, fingerprint = await impact(rt, user, draft, preview[5])
+        prepared = {}
+        _, fingerprint = await impact(rt, user, draft, preview[5], prepared=prepared)
         if (
             fingerprint != preview[6]
             or preview[1] != version(rt)
@@ -315,7 +337,9 @@ async def apply(rt, user, token):
         rt.settings.update(draft)
         rt.rights_revision += 1
         rt.plans.clear()
-        policy.rebuild(rt)
+        # The second, current preview was computed in slices under the database
+        # lock. Its fingerprint and every revision were rechecked above.
+        rt.automatic = prepared
         for sess in rt.dialogs.sessions.values():
             sess.reset()
         rt.changed()
@@ -342,37 +366,33 @@ async def execute(rt, user, context, msg):
     if op == "analysis":
         await habits.configure(rt, actor, msg.get("changes", {}), msg.get("revision"))
         return {"saved": True}
-    if op == "habit_policy":
+    if op in {"habit_policy", "power_wait"}:
+        # Validate privilege and input first. Only an authorized editor should
+        # learn that their snapshot has gone stale. Never retry a write.
         changes = msg.get("changes", {})
-        cats = changes.get("categories")
-        if (
-            not user.is_admin
-            or msg.get("revision") != version(rt)
-            or not isinstance(cats, list)
-            or any(c not in habits.CATEGORIES for c in cats)
-        ):
+        if not user.is_admin or not isinstance(changes, dict):
             raise Rejected("denied")
-        cats = list(dict.fromkeys(cats))
-        rt.hass.config_entries.async_update_entry(
-            rt.entry, options={**rt.entry.options, "habit_categories": cats}
-        )
-        rt.settings["habit_categories"] = cats
-        rt.rights_revision += 1
+        if op == "habit_policy":
+            categories = changes.get("categories")
+            if not isinstance(categories, list) or any(c not in habits.CATEGORIES for c in categories):
+                raise Rejected("denied")
+            setting, value = "habit_categories", list(dict.fromkeys(categories))
+        else:
+            delay = changes.get("seconds")
+            if type(delay) is not int or not 5 <= delay <= 30:
+                raise Rejected("denied")
+            setting, value = "power_wait_seconds", delay
+        if msg.get("revision") != version(rt):
+            raise Rejected("conflict")
+        rt.hass.config_entries.async_update_entry(rt.entry, options={**rt.entry.options, setting: value})
+        rt.settings[setting] = value
+        if op == "habit_policy":
+            rt.rights_revision += 1
+        else:
+            # Invalidate outstanding views without clearing unrelated dialog
+            # context or treating a timeout preference as an ACL change.
+            rt.settings_revision += 1
         return {"saved": True, "version": version(rt)}
-    if op == "power_wait":
-        delay = msg.get("changes", {}).get("seconds")
-        if (
-            not user.is_admin
-            or type(delay) is not int
-            or not 5 <= delay <= 30
-            or msg.get("revision") != version(rt)
-        ):
-            raise Rejected("denied")
-        rt.hass.config_entries.async_update_entry(
-            rt.entry, options={**rt.entry.options, "power_wait_seconds": delay}
-        )
-        rt.settings["power_wait_seconds"] = delay
-        return {"saved": True}
     if op in {"relation_preview", "relation_commit"}:
         return await relations.edit(rt, actor, op, msg.get("changes", {}), key, msg.get("revision"))
     if op in ("preview", "commit"):
@@ -417,6 +437,7 @@ async def execute(rt, user, context, msg):
                     raise Rejected("denied") from exc
                 update = {"habits_opt_in": changes["opt_in"], "habit_exclusions": excluded}
             await rt.journal.save(prefs={**prefs, actor.key: {**p, "owner": actor.key, **update}})
+        habits.clear_pending(rt, actor.key)
     elif op == "preferences":
         values = msg.get("changes", {})
         if (

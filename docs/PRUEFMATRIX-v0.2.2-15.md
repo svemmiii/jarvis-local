@@ -1,0 +1,72 @@
+# Was der Arbeitsstand 15 abdeckt
+
+Die Tabelle ordnet den Prüffamilien X01 bis X28 je eine konkrete Erwartung, den beobachteten Ausschnitt und einen Nachweis zu. **Bestanden** bezieht sich auf den angegebenen Laborversuch. **Teilweise** kennzeichnet ein noch fehlendes Ergebnis innerhalb der Familie. **Offen** bedeutet, dass der nötige Nachweis fehlt. Eine bestandene Programmprüfung kann mit einer verfehlten Sprachabnahme zusammenfallen.
+
+[Bericht und Grenzen](TESTBERICHT-v0.2.2.md#arbeitsstand-15) · [Testfunktionen je Plattform](PRUEFLAEUFE-v0.2.2-15.json) · [Sprachergebnisse](SPRACHTEST-v0.2.2-15.md) · [Prüfung mit echter Hardware](ABNAHME-v0.2.2.md)
+
+## Neue Gegenproben
+
+- X02, X05 und X11. [37 Auswahltests](../tests/test_v022_choice_text.py) prüfen genaue Dienstaufrufe, Pläne und Timer sowie unerwünschte Änderungen bei uneindeutigen Eingaben.
+- X02, X07 und X22. [Vier Vergleichstests](../tests/test_v022_read_cost.py) prüfen die Bytezählung bei geteilten und zyklischen Daten, das Zurücksetzen nach Überschreitung, die Ähnlichkeitssuche und das Überspringen historischer Quellen bei Live-Fragen.
+- X22 und X23. Die [Aufwandsmessung](../tests/probe_turn_cost_022.py), der [Chatvergleich](../tests/probe_chat_cost_022.py) und die [Untersuchung einzelner Aufrufe](../tests/probe_callbacks_022.py) ergänzen die regulären Messungen. Die Grenzwerte bleiben gleich.
+
+## Weiterhin geprüfte Fälle aus Stand 14
+
+- X01, X02, X05, X06 und X18. [Bestätigungen](../tests/test_v022_consent_text.py) prüfen 12 Fälle mit Textvarianten, Zitaten, Fragezeichen, abgebrochenen Antworten und anschließender Wiederholung.
+- X04, X05 und X07 bis X11. [Istwerte und Timer](../tests/test_v022_live_questions.py) prüfen 27 Fälle, darunter geänderte Werte, Geräteidentität, Entzug, Wechsel von Gespräch und Sprache sowie mehrere Timer.
+- X01, X02, X05, X07, X08 und X11. [Wechsel zwischen zwei Gesprächen](../tests/probe_interleaved_022.py) prüft in zehn synthetischen Haushalten je 30 Schritte zur Leuchte und 40 zu Timer und Suche. Die Messung läuft zusätzlich zum Hauptlauf. Es handelt sich um Entwicklungstests mit wiederkehrenden Formulierungen.
+
+## Hauptfälle
+
+Die Tests verwenden temporäre Home-Assistant-Installationen. Benutzer, Wohnungsdaten, Geräte und Versanddienste sind synthetisch. Die Angaben zum Sprachverständnis betreffen den bereits bekannten Entwicklungssatz. Alle Verweise auf Testfunktionen betreffen den ausgelieferten Quellstand.
+
+| ID und Reparatur | Erwartung | Ergebnis und Nachweis |
+|---|---|---|
+| X01 · F01, F13 | Bestätigungen über längere Gespräche genau einmal anwenden. | **Bestanden im Labor.** [Gesprächsfenster](../tests/test_v022_context.py) prüft Merken an den Grenzen 20, 40, 60, 100 und 120, Abbruch, Ablauf, Wiederholung und Speichergrenzen. [Duplikate](../tests/test_v022_admission.py) belegen bei Ablehnung keine weiteren Sitzungen. |
+| X02 · F01, F04, F14 | Keine Suche vor der letzten passenden Zustimmung. | **Bestanden im Labor.** [Fensterwechsel](../tests/test_v022_context.py) und [erneute Zustimmung](../tests/test_v022_public.py) prüfen die Zahl der Aufrufe am simulierten Suchdienst. |
+| X03 · F02, F03, F13 | Anzahl, Gerät und Merkabsicht trotz Tippfehler richtig einordnen. | **Teilweise.** [Lokale Korrekturen](../tests/test_v022_personal.py) bestanden. 61 von 67 deutschen Einzelanfragen zu persönlichen Geräten gelangen im bekannten Satz. |
+| X04 · F02, F03 | Neue Schreib- und Erkennungsfehler beherrschen, keine unsichere Änderung erraten. | **Abnahme offen.** [Schreibvarianten](../tests/test_v022_spoken.py) bestanden. Bei 112 von 121 bekannten deutschen Eingaben mit Tippfehler wurde das Soll erreicht. Die [Rückfrage zur Lichteinheit](../tests/test_v022_light_units.py) hilft bei zwei weiteren Befehlen. Neue unabhängige Eingaben fehlen. |
+| X05 · F01, F04 | Gleichnamige Ziele durch Rückfrage einmalig auflösen. | **Bestanden im Labor.** [Geräteauswahl](../tests/test_v022_levels.py) und [Zeitangaben](../tests/test_v022_schedule_dialog.py) prüfen Nachreichen, Abbruch und zwischenzeitlich geänderte Ziele. |
+| X06 · F02, F03 | Verneinung und riskante Zahlen nicht zur Schaltanweisung machen. | **Teilweise.** [Vorzeichen und Auswahl](../tests/test_v022_numbers.py) bestanden. Alle 126 bekannten Sicherheits- und Mehrdeutigkeitsfälle einschließlich der Vordialoge gelangen. Ein unabhängiger Satz fehlt. Die [Gegenprüfung](../tests/probe_022.py) verwendet andere Haushalte. |
+| X07 · F04, F05 | Helligkeit und Ausschalten auf dasselbe Licht beziehen. | **Bestanden im Labor.** [Helligkeitsfolge](../tests/test_v022_levels.py) prüft auch den bereits belegten Aus-Zustand ohne doppelte Schaltung. |
+| X08 · F02, F05 | Für wärmeres Licht Kelvin reduzieren und fehlende Fähigkeiten beachten. | **Bestanden im Labor.** [Farbtemperatur und Grenzen](../tests/test_v022_levels.py) prüfen zulässige Werte und fehlenden Gerätezustand. |
+| X09 · F04, F06 | Am richtigen Player Schritt- oder Pegelsteuerung verwenden. | **Bestanden im Labor.** [Lautstärke](../tests/test_v022_levels.py) prüft ID, Alias, Rückfrage, Schritt und unterstützten Ersatz über Pegel. |
+| X10 · F05, F06 | Entzug nach der Auswahl berücksichtigen und bei Zeitüberschreitung nicht wiederholen. | **Bestanden im Labor.** [Warteschlange und Entzug](../tests/test_v022_levels.py) sowie [Auftragsgrenzen](../tests/test_v022_orders.py) prüfen Aufrufe und Ziel. [Namensschutz](../tests/test_v022_light_names.py) und [Lichtwünsche](../tests/test_v022_light_wishes.py) bestehen mit expliziter Prüfung. |
+| X11 · F04, F07, F16 | Abbruch über Fälligkeit hinaus wirksam halten, Timer getrennt bearbeiten. | **Teilweise.** [Planverwaltung](../tests/test_v022_plans.py), [Timerwahl](../tests/test_v022_job_dialog.py) und [Fälligkeit nach Abbruch](../tests/probe_units_022.py) bestanden. Reale Leuchte und Timeralarm fehlen. |
+| X12 · F03, F08 | Persönliches Gerät über Übersicht und Einzelwerte konsistent auflösen. | **Teilweise.** [Eigentum](../tests/test_v022_ownership.py) und [Mehrfachzuordnung](../tests/test_v022_personal.py) bestanden. Auch die [neutralen Akkufragen](../tests/test_v022_battery_scope.py) und [acht Übersichten mit Werteabfrage](../tests/probe_language_boundaries_022.py) bestanden. |
+| X13 · F08, F10, F16 | Bei Identitätskonflikt keine fremden Daten senden oder vorlesen. | **Bestanden im Labor.** [Konten](../tests/test_v022_personal.py) und [ersetzte Mobilregistrierung](../tests/test_v022_delivery.py) prüfen widersprüchliche Zuordnungen und Entzug. |
+| X14 · F04, F09 | Beim Wechsel von CO₂ auf Temperatur den neuen Messwert beibehalten. | **Bestanden im Labor.** [Quellenwechsel](../tests/test_v022_sources.py) prüft Quelle und Zeitraum unabhängig vom Wortlaut. |
+| X15 · F09, F11 | Geeignete freigegebene Raumwerte und Laufzeiten verwenden. | **Bestanden im Labor.** [Messrolle und Relais](../tests/test_v022_sources.py) prüfen gesperrte Alternativen, fehlende Eindeutigkeit und Auswahl vor der Verlaufsabfrage. |
+| X16 · F02, F04, F12 | Geschichte überarbeiten, Folgeeinheiten berechnen und allgemeine Fragen erkennen. | **Teilweise.** [Textrevision](../tests/test_v022_writing.py) und [Rechnen und Erklären](../tests/test_v022_knowledge.py) bestanden mit Testantworten. 32 von 40 deutschen Wissens- und Kreativfragen erfüllten das bekannte Soll. Die [Gegenprobe](../tests/probe_language_boundaries_022.py) trennt Wiederholungen und geänderte Modellantworten. Reales Modell offen. |
+| X17 · F10, F11 | Nur ausreichend belegte Ankunfts- und Nutzungswerte ausgeben. | **Bestanden im Labor.** [Ankunft](../tests/test_v022_arrival.py) und [Statistik](../tests/test_v022_statistics.py) prüfen Datenlücken, Fremdzuordnung, Zeitumstellung und Grenzwerte. |
+| X18 · F04, F14 | Bei unklarem Suchbegriff Rückfrage und erneute Freigabe trennen. | **Teilweise.** [Suche](../tests/test_v022_public.py) prüft Korrekturen, Weiterleitungen, leere Treffer und Widerruf. 32 von 32 deutschen Vorschauen gelangen. Eine Vorschau belegt keine vollständige Recherche am echten Dienst. |
+| X19 · F11, F13 | Merkeinträge von Gewohnheiten und fremden Profilen trennen. | **Bestanden im Labor.** [Gewohnheiten](../tests/test_v020_analysis.py) und [Präferenzen](../tests/test_v022_knowledge.py) prüfen eigene Daten, Persistenz und Widerruf. |
+| X20 · F02, F12 | Fehlerhafte Modellausgaben und fehlende Kostenzustimmung sicher behandeln. | **Teilweise.** [Interpreter](../tests/test_v022_interpreter.py) und [Anbietergrenzen](../tests/test_provider.py) bestanden mit simulierten Antworten oder lokalem Testserver. Reale Modellqualität bleibt offen. |
+| X21 · F13, F17 | Anrede und Sprache ändern, kritische Hinweise erhalten. | **Teilweise.** [Stilregeln](../tests/test_personality.py) und [Diagnose](../tests/test_v022_trace.py) bestanden. Freie Antworten eines echten Modells sind noch zu prüfen. |
+| X22 · F15 | Lokale Antwortzeiten und sofortige Rechteänderungen messen. | **Teilweise.** [Invalidierung](../tests/test_v022_scope.py) und [Zeitanteile](../tests/test_v022_timing.py) bestanden. Die [Registertests](../tests/test_v022_registry.py) prüfen erneute Klassifizierung und geänderte Rechte. Der [Messbericht](TESTBERICHT-v0.2.2.md#arbeitsstand-15) trennt lokale Bearbeitung und Verzögerung in HA. Die [Dauerlast und Überlast](LEISTUNG-v0.2.2-15.md) wurden gesondert gemessen. Die [Pi-Prüfung](Pi-Vergleich-v0.2.2.md) ist offen. |
+| X23 · F15, F18 | Bei laufendem Modell lokal weiterarbeiten und zehnmal sauber neu laden. | **Teilweise.** [Gleichzeitige Anfragen](../tests/test_v021_parallel.py) und [Neuladen](../tests/test_v022_reloads.py) bestanden. Siehe [Reaktionszeiten](TESTBERICHT-v0.2.2.md#arbeitsstand-15). Der 72-Stunden-Test fehlt. |
+| X24 · F16 | Nur an berechtigte eigene Ziele und höchstens einmal zustellen. | **Teilweise.** [Versandgrenzen](../tests/test_v022_delivery.py) und [Erinnerung nach Neuladen](../tests/probe_reminders_022.py) bestanden. Empfang auf echtem Telefon und Sprachausgabe bleiben offen. |
+| X25 · F17 | Diagnose, Konflikte und Freigabeanzeige bei vielen Einträgen prüfen. | **Teilweise.** [Diagnosedaten](../tests/test_v022_trace.py), [Zeitübersicht und Grenzfälle](../tests/test_v022_latency_summary.py) und [Browserprüfung](../tests/ui/rights.cjs) bestanden. Der Browser verwendet einen simulierten WebSocket. |
+| X26 · F18 | Wartung bei Fremdnutzung oder aktiver Arbeit begrenzen. | **Teilweise.** [Wartungstests](../tests/test_v021_maintenance.py) bestanden. Reale automatische Wartung und Wiederanlauf auf gesperrtem Tablet fehlen. |
+| X27 · alle | Aktualisieren, neu starten und eine vollständige Sicherung wiederherstellen. | **Bestanden im Labor.** [Archivprüfung](../tools/check_upgrade.py) prüft beide Versionen in getrennten Prozessen, vorhandene Daten und Neuinstallation. |
+| X28 · F01–F08, F16, F18 | Echte Spracheingabe, Antworten und Abbruch über Voice PE sowie einen weiteren Haushalt prüfen. | **Offen.** Keine physische Pipeline und keine unabhängige Installation im Test. |
+
+## Zuordnung der ursprünglichen Prüfungen
+
+Diese Übersicht ordnet verwandte ältere Fälle nach Themen zu. Ein Test einer Teilfunktion bestätigt keine gesamte Nummerngruppe. Für die Zählung gelten die Testfunktionen im [Protokoll](PRUEFLAEUFE-v0.2.2-15.json).
+
+| Fälle | Prüfweg und Grenze |
+|---|---|
+| T01–T11 | X01, X05–X10 und X14–X15 decken Ausschnitte von Kontext, Licht und Messwertauswahl ab. Individuelle Sprachabnahme offen. |
+| T12–T14 | [Wetter und Standort](../tests/test_revision_weather.py) mit simulierten Quellen und Zeitbezug. |
+| T15–T19, T24–T26 | X02, X10, X16, X18, X20, X21 und [Wiederholungen](../tests/test_context.py). Anbieter und Sprachqualität nur im Labor geprüft. |
+| T20–T23, T28 | X22–X23 und X26. Reale Last und Ausfallprüfung offen. |
+| T27, T35, T61–T62 | X25 und X27 sowie [Berechtigungen](../tests/test_v021_permissions.py). Keine Release-Installation von GitHub. |
+| T29–T30 | X01, X19 und [Zugriffsgrenzen](../tests/test_boundaries.py). Vollständiger Nachweis für Dokumente und Pfadgrenzen offen. |
+| T31–T34, T37–T40, T48–T50, T52, T54–T60, T70 | Spätere Ausbaustufen für externe Kanäle, Autonomie, Sprecher oder native Entwürfe. Keine Freigabe in dieser Version. |
+| T36, T51, T72 | Zugriff und Modellgrenzen über X10 und X20 geprüft. Keine Freigabe für autonome Steuerung oder Selbständerung. Separater vollständiger Nachweis offen. |
+| T41–T44, T63–T66 | X11, X24, X28 und [Raumtimer](../tests/test_revision_timers.py). Reale Sprach-, Ruhe- und Versandwege offen. |
+| T45–T47, T53 | X17–X20, [Aufgabenlisten](../tests/test_boundaries.py) und [Kostenfreigabe](../tests/test_provider.py). Keine kostenpflichtigen Dienste im Test. |
+| T67–T69, T71 | X20–X21 sowie X26. Reale Anbieter- und Wartungstests offen. |
+| T73–T82, T96 | X13, X17 und [Präsenzquellen](../tests/test_presence_sources.py) sowie [Audio](../tests/test_revision_audio.py). Die vollständige Mehrpersonen- und Ruheprüfung fehlt. |
+| T83–T95 | X22, X23, X25, X27 und [frühere Lastmessung](LEISTUNG-v0.2.2-08.md). Pi, Langzeitbetrieb, vollständige Ressourcen- und Kostenprüfung bleiben offen. |

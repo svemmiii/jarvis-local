@@ -110,8 +110,24 @@ async function main() {
               style,
               stats: { indexed: size, granted: 0, stored_bytes: 0, model_calls: 0 },
             };
-          if (msg.type.endsWith("/diagnosis")) return {stats: {version:"0.2.1",diagnostic_trace:[{sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:3,model_calls:0}]}};
-          if (msg.type.endsWith("/trace")) return {enabled: msg.enabled};
+          if (msg.type.endsWith("/diagnosis")) return {stats: {
+            version:"0.2.2",
+            timing_summary: window.cleared ? null : {
+              recorded: 3, lag_limit_ms: 50,
+              local: {n:1,p50_ms:250,p95_ms:250,max_ms:250,limit_ms:250,inclusive:false,over:1},
+              switch: {n:1,p50_ms:3000,p95_ms:3000,max_ms:3000,limit_ms:3000,inclusive:true,over:0},
+              model: {n:1,p50_ms:500.3,p95_ms:500.3,max_ms:500.3},
+            },
+            diagnostic_trace:window.cleared ? [] : [
+              {sequence:1,intent:"measurement",metric:"temperature",scope:"home",candidates:1,result:"local_answer",duration_ms:250,local_ms:250,model_calls:0},
+              {sequence:2,intent:"control",scope:"home",candidates:1,result:"local_answer",duration_ms:3000,local_ms:15,model_calls:0},
+              {sequence:3,intent:"general",scope:"home",candidates:0,result:"model_answer",duration_ms:500.3,model_calls:1}
+            ]
+          }};
+          if (msg.type.endsWith("/trace")) {
+            window.cleared = msg.mode === "clear";
+            return {enabled: msg.enabled};
+          }
           if (msg.type.endsWith("/style_preview")) return { sample: "Fixture " + msg.style.humor };
           if (msg.type.endsWith("/preview")) {
             const subset =
@@ -151,7 +167,13 @@ async function main() {
     assert.ok(await saveMaintenance.isDisabled());
     await panel.getByLabel("Ich bestätige, dass dieser lokale").check();
     assert.ok(await saveMaintenance.isDisabled());
+    await auto.uncheck();
+    assert.ok(await saveMaintenance.isDisabled());
+    assert.ok(await reload.isDisabled());
     await panel.getByLabel("Nur FRIDAY verwendet diesen Server.").check();
+    assert.ok(await saveMaintenance.isEnabled());
+    assert.ok(await reload.isDisabled());
+    await auto.check();
     assert.equal(await panel.locator("input[type=time]").inputValue(),"00:00");
     assert.ok(await panel.getByLabel("Server nach Inaktivität vollständig beenden").isDisabled());
     await capture("modellsicherheit");
@@ -281,9 +303,36 @@ async function main() {
     await panel.locator("details summary").first().click();
     await panel.getByRole("button",{name:"Start one-hour test recording"}).click();
     await panel.getByText(/1 sources.+Answered locally/).waitFor();
+    const timing = panel.locator(".timings");
+    await panel.getByRole("heading",{name:"Recorded response times"}).waitFor();
+    assert.equal(await timing.locator(".card").count(),3);
+    assert.equal(await timing.locator(".outside").count(),1);
+    assert.match(await timing.locator(".outside").innerText(),/Local processing/);
+    await timing.getByText("< 250 ms",{exact:true}).waitFor();
+    await panel.getByText(/For fewer than 20 samples/).waitFor();
+    await panel.getByText(/additional Home Assistant delay/).waitFor();
+    assert.ok(await timing.evaluate(el=>el.scrollWidth<=el.clientWidth));
     const download = page.waitForEvent("download");
     await panel.getByRole("button",{name:"Download diagnostic JSON"}).click();
-    assert.equal((await download).suggestedFilename(),"friday-local-diagnose.json");
+    const file = await download;
+    assert.equal(file.suggestedFilename(),"friday-local-diagnose.json");
+    const exported = JSON.parse(await fs.readFile(await file.path(),"utf8"));
+    assert.equal(exported.timing_summary.local.p95_ms,250);
+    assert.equal(exported.timing_summary.recorded,exported.diagnostic_trace.length);
+    assert.equal(exported.timing_summary.lag_ms,undefined);
+    await panel.getByRole("button",{name:"Clear test recording"}).click();
+    await timing.waitFor({state:"detached"});
+    await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
+    await panel.getByRole("button",{name:"System & Diagnose",exact:true}).waitFor();
+    await panel.locator("details summary").first().click();
+    await panel.getByRole("button",{name:"Testaufzeichnung für eine Stunde starten"}).click();
+    await panel.getByRole("heading",{name:"Antwortzeiten der Aufzeichnung"}).waitFor();
+    await timing.getByText("500,3 ms",{exact:true}).first().waitFor();
+    assert.equal(await timing.locator(".outside").count(),1);
+    await timing.evaluate(el=>el.scrollIntoView({block:"start"}));
+    await capture("antwortzeiten-mobil");
+    await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"en"};});
+    await panel.getByRole("button",{name:"System & diagnostics",exact:true}).waitFor();
     await page.emulateMedia({ colorScheme: "dark" });
     await page.evaluate(() => {
       document.body.style.setProperty("--primary-text-color", "#eee");
@@ -331,10 +380,26 @@ async function main() {
     }
     assert.deepEqual(await page.evaluate(()=>window.analysis),{policy:["devices"],personal:["devices"],excluded:[],keep_legacy:false});
     await page.evaluate(async () => {
+      window.analysis.can_forget=true;
+      window.analysis.rows=[{source:"Hall relay",category:"duration",daytype:"weekday",from:"2026-03-01",until:"2026-03-30",samples:17,median:8,daily:11.5}];
+      await document.querySelector("friday-local-rights").refresh();
+    });
+    await panel.getByText("Median 8 min",{exact:true}).waitFor();
+    await panel.getByText(/Mean per valid day 11.5 min/).waitFor();
+    await page.evaluate(async () => {
+      window.analysis.rows=[];
+      await document.querySelector("friday-local-rights").refresh();
+    });
+    assert.equal(await panel.getByText(/Hall relay/).count(),0);
+    await panel.getByRole("button",{name:"Delete my stored routines"}).click();
+    await panel.getByRole("dialog").getByText(/including hidden entries/).waitFor();
+    await panel.getByRole("button",{name:"Cancel",exact:true}).click();
+
+    await page.evaluate(async () => {
       const node = document.querySelector("friday-local-rights");
       node.hass = {...node.ha, callWS: async m=>{
         if(m.type!=="friday_local/personal") throw Error("Unexpected administrative request");
-        return {admin:false,version:"private",name:"Guest account",devices:[{device:"personal-device",identity:"registered",name:"Companion Alpha",primary:true,person:true,kind:"phone",roles:{battery:["Battery"]}}],habit_settings:{opt_in:false,categories:["light"],excluded:[],rows:[]},facts:[{id:"f",type:"note",text:"My own note",modified:1}],jobs:[{id:"t",kind:"timer",name:"Meal",status:"paused",remaining:62}],settings:{memory_read:true,memory_write:true}};
+        return {admin:false,version:"private",name:"Guest account",devices:[{device:"personal-device",identity:"registered",name:"Companion Alpha",primary:true,person:true,kind:"phone",roles:{battery:["Battery"]}}],habit_settings:{opt_in:false,categories:["light"],excluded:[],rows:[]},facts:[{id:"f",type:"note",text:"My own note",modified:1}],job_rights:{timer:true,timer_reason:"choose_target",reminder:false,reminder_reason:"notify_missing"},jobs:[{id:"t",kind:"timer",name:"Meal",status:"paused",remaining:62},{id:"r",kind:"reminder",name:"Parcel",status:"sent",destination:"private",reason:"fallback"}],settings:{memory_read:true,memory_write:true}};
       }};
       await node.refresh();
     });
@@ -355,13 +420,19 @@ async function main() {
     await panel.getByText("My own note",{exact:true}).waitFor();
     await panel.getByRole("button", {name:"Timers & tasks",exact:true}).click();
     await panel.getByText("Meal",{exact:true}).waitFor();
+    await panel.getByText(/Multiple devices match/).waitFor();
+    await panel.getByText(/notification action is missing/).waitFor();
+    const parcel=panel.locator("section.card").filter({hasText:"Parcel"});
+    await parcel.getByText(/Voice was skipped/).waitFor();
+    await parcel.getByText(/Private phone/).waitFor();
+    assert.equal(await parcel.getByRole("button").count(),0);
     assert.equal(await panel.getByRole("button", {name:"Automatic device access",exact:true}).count(),0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth));
     assert.deepEqual(pageErrors, []);
     console.log(
       "Passed: Chromium " +
         browser.version() +
-        "; "+size+" entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout.",
+        "; "+size+" entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, timing summary, download, clearing, DE/EN and 390px mobile layout.",
     );
   } finally {
     await browser.close();

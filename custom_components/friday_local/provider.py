@@ -47,13 +47,37 @@ def local_base(value: str) -> str:
         raise Rejected("url") from err
 
 
+def structured_message(payload):
+    """Treat ambiguous JSON, tool calls and unbounded free text as schema failures."""
+
+    def unique(pairs):
+        obj = dict(pairs)
+        if len(obj) != len(pairs):
+            raise ValueError
+        return obj
+
+    try:
+        choices = payload["choices"]
+        if type(choices) is not list or len(choices) != 1:
+            raise ValueError
+        m = choices[0]["message"]
+        if m.get("tool_calls") or m.get("function_call"):
+            raise ValueError
+        content = m["content"]
+        if type(content) is not str or len(content.encode()) > 4096:
+            raise ValueError
+        result = json.loads(content, object_pairs_hook=unique)
+        if type(result) is not dict:
+            raise ValueError
+        return result
+    except (TypeError, IndexError, KeyError, ValueError, AttributeError, RecursionError) as err:
+        raise Rejected("schema") from err
+
+
 def decode_answer(payload) -> tuple[str, bool]:
     """Accept spoken responses only. No proposed actions are executed."""
     try:
-        choice = payload["choices"][0]["message"]
-        if choice.get("tool_calls") or choice.get("function_call"):
-            raise ValueError
-        doc = json.loads(choice["content"])
+        doc = structured_message(payload)
         if (
             not isinstance(doc, dict)
             or set(doc) != {"intent", "text"}
@@ -105,7 +129,9 @@ def prompt(
         if settings.get("clarify_topic"):
             system += " Your last reply was a question, not a fact. Resolve the unanswered reference before comparing. If unknown, say so."
         if settings.get("creative_task"):
-            system += " Continue the prior story if asked. Never repeat an earlier joke."
+            system += " Treat fictional actions as prose. Never repeat an earlier joke."
+            if settings.get("continuation"):
+                system += " Apply the requested change to the most recent story, preserving unaffected details. Return the revised passage or the requested continuation."
     messages = [{"role": "system", "content": system}, {"role": "user", "content": question}]
     budget, _ = input_budget(settings, complexity, paid)
     if estimated_tokens(messages) > budget:
@@ -149,6 +175,7 @@ class Provider:
         self.on_idle = self.before_slot = None
         self.on_status = None
         self.on_call = None
+        self.reserve = None
         self.usage = {
             "prompt_tokens": 0,
             "completion_tokens": 0,
@@ -321,6 +348,9 @@ class Provider:
             complexity=complexity,
         )
 
+    async def interpret(self, settings, messages_now, decode):
+        return await self._generate(settings, messages_now, decode, paid=False)
+
     async def select_read(self, settings, messages_now, valid_refs):
         return await self._select(settings, messages_now, valid_refs, "read")
 
@@ -333,10 +363,7 @@ class Provider:
     async def _select(self, settings, messages_now, valid_refs, expected):
         def decode(payload):
             try:
-                message = payload["choices"][0]["message"]
-                if message.get("tool_calls") or message.get("function_call"):
-                    raise ValueError
-                doc = json.loads(message["content"])
+                doc = structured_message(payload)
                 if not isinstance(doc, dict) or set(doc) != {"intent", "target_refs"}:
                     raise ValueError
                 refs = doc["target_refs"]
@@ -403,7 +430,8 @@ class Provider:
             gate.waiters += 1
         try:
             if gate:
-                await gate.wait()
+                with trace_data.measure("model_gate_ms"):
+                    await gate.wait()
             return await self._inference(settings, messages_now, decode, paid=paid, complexity=complexity)
         finally:
             if gate:
@@ -416,8 +444,10 @@ class Provider:
             await self.before_slot()
         if self.before_generate is not None:
             await self.before_generate()
-        if self.blocked_until > monotonic() or self.waiting >= 4:
-            raise Rejected("busy")
+        if self.blocked_until > monotonic():
+            raise Rejected("busy", capacity="model_backoff")
+        if self.waiting >= 4:
+            raise Rejected("busy", capacity="model_queue")
         base = "https://api.openai.com/v1" if paid else local_base(settings["local_url"])
         prefix = "paid" if paid else "local"
         model, token = settings[prefix + "_model"], settings[prefix + "_token"]
@@ -441,17 +471,18 @@ class Provider:
         try:
             try:
                 async with asyncio.timeout(2):
-                    await self.slot.acquire()
+                    with trace_data.measure("model_queue_ms"):
+                        await self.slot.acquire()
             except TimeoutError as err:
                 trace_data.record(timeout_kind="queue", phase_limit_s=2)
-                raise Rejected("busy") from err
+                raise Rejected("busy", capacity="model_queue") from err
         finally:
             self.waiting -= 1
         self.running += 1
         confirmed = False
         try:
             if self.blocked_until > monotonic():
-                raise Rejected("busy")
+                raise Rejected("busy", capacity="model_backoff")
             unverified = bool(self.management and self.management.probe_required)
             check_cold = (
                 unverified
@@ -475,13 +506,14 @@ class Provider:
                 if self.last_activity is not None
                 else "unchecked",
             )
-            observed = (
-                await self.on_demand_state(base, token, settings, absolute)
-                if check_cold
-                else "recent"
-                if self.last_activity is not None and self.last_model == model
-                else "unknown"
-            )
+            with trace_data.measure("readiness_ms"):
+                observed = (
+                    await self.on_demand_state(base, token, settings, absolute)
+                    if check_cold
+                    else "recent"
+                    if self.last_activity is not None and self.last_model == model
+                    else "unknown"
+                )
             trace_data.record(model_state=observed)
             if unverified:
                 if observed not in {"ready", "idle_unloaded"} or self.observed_model != model:
@@ -524,9 +556,10 @@ class Provider:
                     )
                     if chat := CURRENT.get():
                         chat.progress_key = "cold_notice"
-                    async with asyncio.timeout_at(absolute):
-                        await asyncio.sleep(1)
-                        observed = await self.cold_state(base, token)
+                    with trace_data.measure("readiness_ms"):
+                        async with asyncio.timeout_at(absolute):
+                            await asyncio.sleep(1)
+                            observed = await self.cold_state(base, token)
                     if observed in {"busy", "offline", "unknown"}:
                         raise Rejected("model_loading")
                     confirmed = False
@@ -544,6 +577,8 @@ class Provider:
                     output = min(output, max(128, int((timeout - reserve) * 13)))
                 if timeout <= 0:
                     raise Rejected("timeout")
+                if self.reserve:
+                    output = self.reserve(estimated_tokens(messages), output, attempt)
                 self.calls += 1
                 self.usage["missing_calls"] += 1
                 if self.on_call:

@@ -1,0 +1,59 @@
+{
+  "full4": [
+    "TOTAL                                                11572    808   5508    653    91%",
+    "Required test coverage of 90% reached. Total coverage: 90.85%",
+    "730 passed, 332 warnings in 428.03s (0:07:08)",
+    "custom_components/friday_local/access.py          168      0    102      0  100.00%",
+    "custom_components/friday_local/admin.py           182      0     72      0  100.00%",
+    "custom_components/friday_local/config_flow.py     347      0    130      0  100.00%",
+    "TOTAL                                             697      0    304      0  100.00%"
+  ],
+  "m04b": [
+    "24 passed, 27 warnings in 54.24s"
+  ],
+  "matrix04-min": [
+    "61 passed, 33 warnings in 12.42s"
+  ],
+  "matrix04-11": [
+    "61 passed, 33 warnings in 12.42s"
+  ],
+  "matrix04-beta": [
+    "61 passed, 33 warnings in 11.92s"
+  ],
+  "resp04": [
+    "{\"core\": \"2026.12.2\", \"machine\": \"x86_64\", \"comparison\": \"friday\", \"p07\": {\"heartbeat\": {\"n_per_mode\": 240, \"baseline_p95_ms\": 80.336, \"friday_p95_ms\": 2.615, \"delta_ms\": -77.722}, \"state_listener\": {\"n_per_mode\": 240, \"baseline_p95_ms\": 90.325, \"friday_p95_ms\": 1.187, \"delta_ms\": -89.138}, \"automation\": {\"n_per_mode\": 48, \"baseline_p95_ms\": 90.519, \"friday_p95_ms\": 5.442, \"delta_ms\": -85.078}}, \"phase_trace\": []}",
+    ".{\"large_targets\": 8000, \"case\": \"light\", \"measured_turns\": 8, \"turn_p95_ms\": 65.117, \"longest_wall_ms\": 1.742, \"longest_thread_cpu_ms\": 1.743}",
+    "{\"large_targets\": 8000, \"case\": \"model\", \"measured_turns\": 8, \"turn_p95_ms\": 28.285, \"longest_wall_ms\": 3.249, \"longest_thread_cpu_ms\": 3.25}",
+    ".AUTO_SCALE 1000 1000 27.42 7.52",
+    "AUTO_SCALE 3000 3000 66.22 14.01",
+    "AUTO_SCALE 8000 8000 204.37 43.32",
+    "AUTO_SCALE 10000 10000 254.89 55.96",
+    ".",
+    "3 passed, 8 warnings in 10.01s"
+  ],
+  "resp04b": [
+    "{\"core\": \"2026.12.2\", \"machine\": \"x86_64\", \"comparison\": \"friday\", \"p07\": {\"heartbeat\": {\"n_per_mode\": 240, \"baseline_p95_ms\": 1.119, \"friday_p95_ms\": 1.304, \"delta_ms\": 0.185}, \"state_listener\": {\"n_per_mode\": 240, \"baseline_p95_ms\": 1.132, \"friday_p95_ms\": 1.17, \"delta_ms\": 0.039}, \"automation\": {\"n_per_mode\": 48, \"baseline_p95_ms\": 1.815, \"friday_p95_ms\": 4.702, \"delta_ms\": 2.888}}, \"phase_trace\": []}",
+    ".{\"large_targets\": 8000, \"case\": \"light\", \"measured_turns\": 8, \"turn_p95_ms\": 75.091, \"longest_wall_ms\": 2.572, \"longest_thread_cpu_ms\": 2.571}",
+    "{\"large_targets\": 8000, \"case\": \"model\", \"measured_turns\": 8, \"turn_p95_ms\": 24.098, \"longest_wall_ms\": 2.323, \"longest_thread_cpu_ms\": 2.325}",
+    ".AUTO_SCALE 1000 1000 22.86 6.77",
+    "AUTO_SCALE 3000 3000 80.4 15.43",
+    "AUTO_SCALE 8000 8000 207.28 48.76",
+    "AUTO_SCALE 10000 10000 237.68 52.05",
+    ".",
+    "3 passed, 8 warnings in 9.14s"
+  ],
+  "ui04b": [
+    "Passed: Chromium 158.0.8127.0; 1000 entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, DE/EN and 390px mobile layout."
+  ],
+  "up04g": [
+    "PASS seed 0.2.1 jobs 2 unexpected sends 0",
+    "Plan after boot with absent light: blocked",
+    "PASS upgrade 0.2.2 jobs 3 unexpected sends 0",
+    "Plan after boot with absent light: blocked",
+    "PASS restart 0.2.2 jobs 3 unexpected sends 0",
+    "Plan after boot with absent light: blocked",
+    "PASS rollback 0.2.1 jobs 2 unexpected sends 0",
+    "PASS fresh 0.2.2",
+    "PASS source ZIPs, fresh install, upgrade, restart and full backup rollback"
+  ]
+}

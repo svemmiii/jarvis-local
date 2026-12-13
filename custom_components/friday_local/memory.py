@@ -7,6 +7,7 @@ from uuid import uuid4
 from .access import check_actor, permitted, require
 from .corrections import protected_term
 from .intents import target_matches
+from .language import preference
 from .metadata import evidence
 from .model import Rejected, original_label, words
 from .policy import all_grants
@@ -152,6 +153,12 @@ async def mutate(rt, actor, kind, value, key=None, item=None, revision=None):
 
 
 async def recall(rt, actor, msg, sess, raw, s, pending):
+    if (
+        pending.get("type") == "remember"
+        and re.match(r"^(?:hast du|ist|wurde|did you|have you|was it|is it)\b", s)
+        and re.search(r"\b(?:gespeichert|gemerkt|notiert|saved|stored|remembered)\b", s)
+    ):
+        return msg.reply("memory_unsaved")
     if pending.get("type") == "remember" and s in {"ja", "ja bitte", "yes", "yes please", "no", "nein"}:
         if s in {"no", "nein"}:
             return msg.reply("cancelled")
@@ -165,7 +172,8 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
         and re.match(r"^(?:was|hast du|erinnerst du|weisst du|welche|do you|have you|what)", s)
     ):
         s = "was weisst du ueber mich"
-    if not re.match(
+    style = preference(s)
+    if not style and not re.match(
         r"^(?:merk(?:e)? dir|remember|vergiss|forget|nenn(?:e)? mich|call me|ich meinte mit|was hast du dir|was weisst du ueber mich|what do you (?:know|remember) about me|meine notiz\w*|my notes)\b",
         s,
     ):
@@ -175,14 +183,7 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
         raise Rejected("denied")
     await check_actor(rt, actor)
     if s.startswith(("was ", "what ", "meine notiz", "my notes")):
-        if not enabled(rt, actor, "memory_read"):
-            raise Rejected("denied")
-        values = [x for f in rows(rt, actor) if (x := visible(rt, actor, f))]
-        if not values:
-            return msg.reply("memory_empty")
-        if len(values) == 1:
-            return msg.reply("memory_one", text=values[0])
-        return msg.reply("memory_list", count=len(values), text=" · ".join(values[:8])[:1000])
+        return await list_reply(rt, actor, msg)
     if "?" in raw or PRIVATE.search(raw) or PRIVATE.search(s):
         raise Rejected("memory_refused")
     if s.startswith(("vergiss", "forget")):
@@ -206,9 +207,7 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
     item = None
     if m := re.fullmatch(r"(?:nenn(?:e)? mich|call me) (.+)", s):
         kind, value = "name", original_label(raw, m[1]) or m[1]
-    elif re.search(r"\b(?:kurze antworten|short answers)\b", s) and not re.search(
-        r"\b(?:nicht|no|not|keine)\b", s
-    ):
+    elif style == "short":
         kind, value = "short", msg.say("short_style")
     elif m := ALIAS.fullmatch(s):
         from .access import candidates
@@ -249,3 +248,15 @@ async def recall(rt, actor, msg, sess, raw, s, pending):
         "expires": monotonic() + 30,
     }
     return msg.reply("memory_confirm", text=value + (" → " + item.name if item else ""), ask=True)
+
+
+async def list_reply(rt, actor, msg):
+    await check_actor(rt, actor)
+    if not enabled(rt, actor, "memory_read"):
+        raise Rejected("denied")
+    values = [x for f in rows(rt, actor) if (x := visible(rt, actor, f))]
+    if not values:
+        return msg.reply("memory_empty")
+    if len(values) == 1:
+        return msg.reply("memory_one", text=values[0])
+    return msg.reply("memory_list", count=len(values), text=" · ".join(values[:8])[:1000])

@@ -3,8 +3,15 @@
 import re
 from dataclasses import dataclass
 from decimal import Decimal
+from math import ceil
 
 from .model import Rejected, words
+
+
+def countdown_seconds(remaining: float) -> int:
+    """Display unfinished seconds until they elapse. Never round a stored deadline."""
+    return max(0, ceil(remaining))
+
 
 TIME_CAP = 366 * 86400
 EN = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split()
@@ -153,7 +160,9 @@ def seconds(text, language="de"):
             else:
                 continue
         gap = text[end or max(0, offset - 10) : offset + left]
-        if re.search(r"(?:[.,+/\-−]|\b(?:minus|negative|negativ))\s*$", gap, re.I):
+        if re.search(
+            r"(?:[.,+/\-−‐‑‒–—―±＋﹣－∓⁻⁺≈~<>≤≥～＜＞]|\b(?:minus|negative|negativ))\s*$", gap, re.I
+        ):
             raise Rejected("duration")
         if first is not None and not re.fullmatch(r"\s*(?:,?\s*(?:und|and)|,)?\s*", gap, re.I):
             break

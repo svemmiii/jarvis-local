@@ -2,6 +2,7 @@
 
 import asyncio
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from . import equipment
@@ -19,7 +20,7 @@ STOP = {
     "that is all",
 }
 FOLLOW = re.compile(
-    r"(?:(?:und |and )?(?:jetzt |now )?)?(?:(?:mach|schalte|schalt|stell|turn|switch) (?:es |sie |ihn |die |it |them )?)?(?:wieder |back |again )?(an|ein|aus|on|off)(?: again)?"
+    r"(?:(?:und |and )?(?:jetzt |now )?)?(?:(?:mach|schalte|schalt|stell|turn|switch) (?:es |sie |ihn |die |it |them )?)?(?:wieder |noch ?mal |erneut |back |again )?(an|ein|aus|on|off)(?: again)?"
 )
 GREETINGS = {
     "hey friday",
@@ -66,7 +67,7 @@ POLITE_COMMAND = re.compile(
     r"^(?:kannst du|koenntest du|koennen sie|koennten sie|wuerdest du|wuerden sie|can you|could you|would you) (.+)$"
 )
 GERMAN_ENDING = re.compile(
-    r"(.+?) (einschalten|anschalten|ausschalten|anmachen|ausmachen|anknipsen|ausknipsen)"
+    r"(.+?) (einschalten|anschalten|ausschalten|abschalten|anmachen|ausmachen|anknipsen|ausknipsen)"
 )
 
 
@@ -77,8 +78,34 @@ class Command:
     percent: int | None = None
 
 
-def parse_command(text):
-    s = clean(text)
+def invalid_setting(raw):
+    """Inspect original numeric tokens before words() can discard signs and units."""
+    if not any(ch.isnumeric() for ch in raw):
+        return False
+    if any(ch.isnumeric() and not ch.isdecimal() for ch in raw):
+        return True
+    value = unicodedata.normalize("NFKC", raw)
+    return bool(
+        re.search(r"[-‐‑‒–—―−+±∓~≈<>≤≥/⁄∕]\s*\d|\d\s*[,.]\s*\d|\d\s*[‰‱]", value)
+        or value.count("%") > 1
+        or re.search(r"%(?!\s*(?:$|[.,!?]|[a-zA-Z]))", value)
+        or re.search(r"\b(?:minus|plus|negative|negativ)\s+\d", value, re.I)
+    )
+
+
+def invalid_ordinal(raw, text):
+    """An incomplete or signed number is not the ordinal printed in a choice."""
+    if re.fullmatch(r"(?:(?:der|den|die|das|the) )?(?:(?:nummer|number|option|nr\.?) )?\d+", text):
+        return not equipment.RAW_NUMBER.fullmatch(equipment.choice_body(raw))
+    if equipment.choice_number(text) is None:
+        return False
+    return not re.fullmatch(
+        r"(?:[a-zäöüß]+\s+)*(?:nr\.\s+)?[a-zäöüß]+[.!]?", equipment.choice_body(raw), flags=re.I
+    )
+
+
+def parse_command(text, *, form=None):
+    s = clean(text) if form is None else form
     polite = POLITE_COMMAND.fullmatch(s)
     if polite:
         s = polite[1]
@@ -88,7 +115,7 @@ def parse_command(text):
         or QUESTION.match(s)
         or "?" in text
         and not polite
-        or re.search(r"[-−+]\s*\d|\d[,.]\d", text)
+        or invalid_setting(text)
     ):
         return None
     if polite and (level := re.fullmatch(r"(.+?) auf (\d{1,3}) prozent (?:stellen|setzen|dimmen)", s)):
@@ -108,7 +135,7 @@ def parse_command(text):
             m[1],
         ):
             return None
-        return Command("off" if m[2].startswith("aus") else "on", m[1])
+        return Command("off" if m[2].startswith(("aus", "ab")) else "on", m[1])
     if not VERB.match(s):
         return None
     body = VERB.sub("", s, count=1).strip()
@@ -169,7 +196,13 @@ async def target_matches(target, items, grants=None):
     async for item in search_items(items):
         if "." in normalized and (item.entity_id == normalized or words(item.entity_id) == s):
             exact_ids.append(item)
-        if s == words(item.name) or any(s == words(alias) for alias in item.aliases):
+        if (
+            s == words(item.name)
+            or any(s == words(alias) for alias in item.aliases)
+            or item.domain == "media_player"
+            and item.device
+            and s == words(item.device)
+        ):
             exact_names.append(item)
     if exact_ids:
         return exact_ids, False
@@ -192,6 +225,9 @@ async def target_matches(target, items, grants=None):
             if possible and (
                 not possible.isdisjoint(domain_terms)
                 or words(item.name) in possible
+                or item.domain == "media_player"
+                and item.device
+                and words(item.device) in possible
                 or any(words(alias) in possible for alias in item.aliases)
             ):
                 hits.append(item)

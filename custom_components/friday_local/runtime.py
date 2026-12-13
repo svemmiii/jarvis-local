@@ -3,6 +3,7 @@
 import asyncio
 import hashlib
 import json
+import re
 from collections import Counter, deque
 from contextvars import Context as TaskContext
 from contextvars import ContextVar
@@ -25,7 +26,7 @@ from .context import Dialogs
 from .creative import local_reply
 from .delivery import job_rights
 from .history import CURRENT, complex_question, general_followup
-from .intents import FOLLOW, STOP, clean
+from .intents import BLOCK, FOLLOW, GERMAN_ENDING, MULTI, POLITE_COMMAND, STOP, VERB, clean
 from .journal import Journal
 from .maintenance import Maintenance
 from .messages import Messages, load_catalogs
@@ -50,14 +51,60 @@ class Turn:
     reason: str = ""
     finished: bool = False
     model_calls: int = 0
+    input_reserved: int = 0
+    output_reserved: int = 0
     decision: tuple = ()
     actor: object = None
     language: str = "de"
     task: asyncio.Task | None = None
+    confirmation: object = None
+    wake_requested: bool = False
+    had_pending: bool = False
+    stop_scope: tuple = ()
 
 
 _CURRENT_TURN: ContextVar[Turn | None] = ContextVar("friday_local_turn", default=None)
 MAX_IN_FLIGHT = 48
+
+# Hints only help to allocate capacity. They never select a handler,
+# remove replay protection, authorize an action or bypass a session check.
+_COMMAND_LIMIT = MAX_IN_FLIGHT - 8
+_ADDRESSED_HINT = re.compile(
+    r"(?:(?:now )?i (?:need|(?:d|would) like) you to (?:switch|turn) .+"
+    r"|ich (?:moechte|will)(?: gerne?)? dass du .+ (?:ein|an|aus|ab)(?:schaltest|machst)"
+    r"|(?:die|sie|es|diese) gleich wieder (?:ausmachen|abschalten|ausschalten|ausknipsen))"
+)
+_JOB_HINT = re.compile(
+    r"^(?:erinnere?|merke|starte?|pausiere?|verlaengere?|verkuerze?|setze?|remind|start|pause|resume)\b"
+)
+_CANCEL_HINT = re.compile(
+    r"^(?:abbrechen|brich|storniere?|beende?|stoppe?|loesche?|cancel|delete|stop|abort)\b"
+)
+_READ_HINT = re.compile(
+    r"^(?:restzeit|wie lang(?:e)? (?:ist|laeuft) (?:mein|der) timer|wie ?viel zeit bleibt|ist|sind|is|are|wie (?:warm|kalt)|wie (?:hoch|niedrig) ist (?:der |die |das )?(?:co2|temperatur|luftfeuchte)|how (?:warm|cold))\b"
+)
+
+
+def task_limit(normalized):
+    if normalized in STOP:
+        return MAX_IN_FLIGHT
+    if polite := POLITE_COMMAND.fullmatch(normalized):
+        if GERMAN_ENDING.fullmatch(polite[1]) or VERB.match(polite[1]):
+            return _COMMAND_LIMIT
+    if _CANCEL_HINT.match(normalized) or normalized in {"nein", "no", "ja", "yes", "ok", "okay"}:
+        return MAX_IN_FLIGHT - 4
+    if VERB.match(normalized) or FOLLOW.fullmatch(normalized) or _JOB_HINT.match(normalized):
+        return _COMMAND_LIMIT
+    if (
+        len(normalized) <= 160
+        and _ADDRESSED_HINT.fullmatch(normalized)
+        and not BLOCK.search(normalized)
+        and not MULTI.search(normalized)
+    ):
+        return _COMMAND_LIMIT
+    if _READ_HINT.match(normalized):
+        return MAX_IN_FLIGHT - 12
+    return MAX_IN_FLIGHT - 16
 
 
 class Runtime:
@@ -75,6 +122,7 @@ class Runtime:
         self.scheduler = Scheduler(self)
         self.presence = Presence(self)
         self.catalog.after = self.catalog_changed
+        self.catalog.prepare = lambda items: policy.prepare_catalog(self, items)
         self.provider = Provider(lambda: async_get_clientsession(hass))
         self.stop_handle = None
         self.stop_task = None
@@ -90,6 +138,7 @@ class Runtime:
         self.tasks = set()
         self.requests = {}
         self.stopped_at = {}
+        self.identifying = {}
         self.traces = deque(maxlen=min(128, max(16, self.settings["trace_count"])))
         self.automatic = {}
         self.trace_until = 0.0
@@ -97,6 +146,7 @@ class Runtime:
         self.trace_dropped = 0
         self.trace_sequence = 0
         self.trace_sizes = deque(maxlen=self.traces.maxlen)
+        self.trace_bytes = 0
         self.trace_salt = uuid4().bytes
         self._close_lock = asyncio.Lock()
         self._cleanup_done = False
@@ -104,16 +154,19 @@ class Runtime:
         for provider in (self.provider, self.paid):
             provider.before_generate = self.resources.before_generate
             provider.on_call = self.mark_model_call
+            provider.reserve = self.reserve_model
         self.provider.on_status = self.provider_changed
         self.listeners = {}
         self.closed = False
         self.pruner = None
         self.tables = {}
         self.counts = Counter()
+        self.pressure = Counter()
         self.last_ms = 0
         self.last_error = ""
         self.plans = {}
         self.rights_revision = 0
+        self.settings_revision = 0
         self.consent = None
 
     async def start(self):
@@ -143,8 +196,11 @@ class Runtime:
             if topic is None or topic == subscribed:
                 listener()
 
-    def catalog_changed(self):
-        policy.rebuild(self, self.catalog.delta)
+    def catalog_changed(self, prepared=None):
+        if prepared is None:
+            policy.rebuild(self, self.catalog.delta)
+        else:
+            self.automatic = prepared
         if self.planner.tasks:
             self.spawn(self.planner.review(), "review device jobs")
         self.presence.bind()
@@ -199,6 +255,7 @@ class Runtime:
             user.permissions.check_entity(item.entity_id, POLICY_CONTROL) for user in actor.users
         ):
             raise Rejected("offline")
+        turn.wake_requested = True
         self.provider.next_wake = monotonic() + 60
         await self.hass.services.async_call(
             "script", "turn_on", {"entity_id": item.entity_id}, blocking=True, context=actor.context
@@ -271,6 +328,24 @@ class Runtime:
             trace_data.record(resolved_intent=intent)
             turn.decision = (intent, role, scope, count)
 
+    def reserve_model(self, prompt, output, attempt):
+        turn = _CURRENT_TURN.get()
+        if turn is None:
+            return output
+        self.check_request()
+        # A retry is only reachable when the provider rejected the previous
+        # request as not accepted (loading). Count the HTTP call, not its tokens.
+        if turn.model_calls >= 2:
+            raise Rejected("model_budget")
+        if not attempt:
+            turn.input_reserved += prompt
+            output = min(output, 512 - turn.output_reserved)
+            if turn.input_reserved > 4096 or output < 64:
+                raise Rejected("model_budget")
+            turn.output_reserved += output
+        trace_data.record(input_reserved=turn.input_reserved, output_reserved=turn.output_reserved)
+        return output
+
     def mark_model_call(self):
         if turn := _CURRENT_TURN.get():
             turn.model_calls += 1
@@ -282,6 +357,8 @@ class Runtime:
         turn = _CURRENT_TURN.get()
         if turn is None:
             return
+        if turn.confirmation and turn.confirmation.invalidated:
+            raise Rejected("cancelled")
         if turn.reason or turn.finished:
             raise Rejected("cancelled")
         if monotonic() >= turn.deadline:
@@ -289,14 +366,16 @@ class Runtime:
         if turn.task and turn.task.cancelling():
             raise asyncio.CancelledError
 
-    def spawn(self, coro, name):
+    def spawn(self, coro, name, *, eager_start=True):
         if self.closed:
             coro.close()
             raise Rejected("offline")
         # Give maintenance tasks an independent execution lifetime.
         marker = _CURRENT_TURN.set(None) if name != "request" else None
         try:
-            task = self.entry.async_create_background_task(self.hass, coro, f"friday_local {name}")
+            task = self.entry.async_create_background_task(
+                self.hass, coro, f"friday_local {name}", eager_start=eager_start
+            )
         finally:
             if marker is not None:
                 _CURRENT_TURN.reset(marker)
@@ -311,14 +390,17 @@ class Runtime:
         if not self.closed:
             self.dialogs.prune(self.settings["context_ttl"])
             self.stopped_at = {
-                key: when
-                for key, when in self.stopped_at.items()
-                if key in self.dialogs.sessions and monotonic() - when < 60
+                key: when for key, when in self.stopped_at.items() if monotonic() - when <= 120
             }
-            if self.dialogs.sessions:
+            if self.dialogs.sessions or self.stopped_at or self.dialogs.seen or self.dialogs.filters:
                 self.pruner = self.hass.loop.call_later(30, self.prune)
 
-    def _stop(self, scope, session, started, polite=False):
+    def _stop(self, scope, session, started):
+        # A stop for an unknown session must never evict a protected session.
+        # Keep a time barrier for requests still awaiting identification.
+        if scope not in self.stopped_at and len(self.stopped_at) >= MAX_IN_FLIGHT:
+            oldest = min(self.stopped_at, key=self.stopped_at.get)
+            del self.stopped_at[oldest]
         self.stopped_at[scope] = max(started, self.stopped_at.get(scope, 0))
         for turn in self.requests.get(scope, ()):
             if turn.received > started:
@@ -326,44 +408,50 @@ class Runtime:
             turn.reason = "stop"
             if turn.task and not turn.task.done():
                 turn.task.cancel()
-        if session.last_request <= started:
-            session.reset(keep=polite)
-            session.turns = 0
-            session.started = monotonic()
+        if session is not None and session.last_request <= started:
+            if session.pending:
+                trace_data.record(slot_event="cancelled")
+            session.clear_dialog()
 
     async def _process(self, turn, actor, msg, sess, text):
         marker = _CURRENT_TURN.set(turn)
         turn.task = asyncio.current_task()
         turn.actor, turn.language = actor, msg.lang
+        previous = None
         try:
             try:
                 async with asyncio.timeout(2):
                     await sess.lock.acquire()
             except TimeoutError as err:
                 trace_data.record(stage="conversation_queue", timeout_kind="queue", phase_limit_s=2)
-                raise Rejected("busy") from err
+                raise Rejected("busy", capacity="conversation_queue") from err
             try:
                 self.check_request()
                 sess.last_request = max(sess.last_request, turn.received)
-                if monotonic() - sess.updated > self.settings["context_ttl"] or sess.turns >= 20:
-                    sess.reset()
-                    sess.started = monotonic()
-                    sess.turns = 0
-                if actor.shared and sess.voice_until and turn.received > sess.voice_until:
-                    sess.reset()
-                    sess.voice_until = 0
-                sess.language = msg.lang
+                before_context = monotonic()
+                previous = sess.start_turn(
+                    actor, msg.lang, self.rights_revision, self.settings["context_ttl"], turn.received
+                )
+                if previous:
+                    trace_data.record(previous_slot=previous.get("type", "none"))
+                turn.had_pending = bool(previous)
+                turn.confirmation = sess if previous else None
+                chat = CURRENT.get()
+                if chat:
+                    chat.history_limit = min(6, sess.turns)
+                trace_data.record(context_ms=round((monotonic() - before_context) * 1000, 3))
                 sess.active = turn.task
-                sess.turns += 1
                 try:
-                    result = await route(self, actor, msg, sess, text)
+                    with trace_data.measure("route_ms"):
+                        result = await route(self, actor, msg, sess, text)
                     if sess.kind:
                         sess.remember(
                             sess.kind, (sess.ids, sess.action, sess.role, sess.measurement, sess.creative)
                         )
+                    sess.complete(previous, chat.position if chat else None, self.rights_revision)
+                    sess.question_until = monotonic() + sess.ttl if result.ask and not sess.pending else 0
                     trace_data.record(
                         references=len(sess.refs),
-                        pending_slot=sess.pending.get("type", "none"),
                         topic=sess.kind or "none",
                     )
                 except Rejected as err:
@@ -371,10 +459,26 @@ class Runtime:
                         raise
                     sess.reset()
                     result = msg.reply("duration_format", ask=True)
+                trace_data.record(
+                    response_question=bool(result.ask),
+                    pending_slot=sess.pending.get("type", "open_question" if result.ask else "none"),
+                    slot_bound=bool(sess.pending),
+                )
                 self.check_request()
                 return result
             except Rejected as err:
+                if err.key == "capacity" and sess.active is None:
+                    raise
+                if sess.pending or previous:
+                    trace_data.record(slot_event="rejected")
+                sess.expired = ""
                 sess.reset(keep=True)
+                sess.refs.pop("control", None)
+                sess.refs.pop("already", None)
+                # Rejections bypass Session.complete. A failed weather or
+                # equipment lookup must also end the previous personal topic.
+                sess.refs.pop("personal_device", None)
+                sess.refs.pop("mobile", None)
                 sess.remember("error", err.key)
                 raise
             except BaseException:
@@ -383,16 +487,23 @@ class Runtime:
                 raise
             finally:
                 sess.active = None
+                sess.completed = True
                 sess.updated = monotonic()
                 sess.lock.release()
         finally:
             turn.finished = True
             turn.task = None
+            turn.confirmation = None
             _CURRENT_TURN.reset(marker)
 
-    async def handle(self, inp, cid):
+    async def handle(self, inp, cid, *, rejection_only=False, received=None):
+        """Authenticate all requests, including those received during overload.
+
+        A rejection-only probe cannot allocate a session, claim a replay key
+        or route anything. None means HA must open its normal chat first.
+        """
         msg = self.messages(inp.language)
-        started = monotonic()
+        started = monotonic() if received is None else received
         limit = self.settings["cold_timeout" if self.settings["cold"] else "warm_timeout"]
         if self.settings["auto_model"] and self.settings.get("local_url"):
             limit = min(120, max(self.settings["cold_timeout"], self.settings["warm_timeout"]))
@@ -424,7 +535,7 @@ class Runtime:
                 "fallback": None,
                 "history_pairs": 0,
                 "api_ms": 0.0,
-                "stored_read": sum(g.level > 0 for g in self.db.grants.values()),
+                "stored_read": self.db.granted_count,
             }
             if self.tracing()
             else None
@@ -433,20 +544,45 @@ class Runtime:
         deadline_token = trace_data.deadline.set(turn.deadline)
         was_open = not self.closed
         scope = None
+        reserved = None
         outcome = "failed"
         try:
             if self.closed:
                 raise Rejected("offline")
-            if len(inp.text) > MAX_REQUEST_BYTES or len(inp.text.encode()) > MAX_REQUEST_BYTES:
+            if len(inp.text) > MAX_REQUEST_BYTES:
                 raise Rejected("too_long")
-            stopping = clean(inp.text) in STOP
+            encoded = inp.text.encode()
+            if len(encoded) > MAX_REQUEST_BYTES:
+                raise Rejected("too_long")
+            normalized = clean(inp.text)
+            stopping = normalized in STOP
+            if rejection_only and stopping:
+                outcome = None
+                return None
             # Keep capacity for Stop even when all regular requests await authorization.
-            if sum(not task.done() for task in self.tasks) >= MAX_IN_FLIGHT + (4 if stopping else 0):
-                raise Rejected("busy")
+            ceiling = task_limit(normalized)
+            if sum(not task.done() for task in self.tasks) >= ceiling:
+                raise Rejected("busy", capacity="tasks")
             async with asyncio.timeout_at(turn.deadline):
-                actor = await self.spawn(
-                    identify(self, inp.context, inp.device_id, inp.satellite_id), "identify"
-                )
+                origin = (cid, inp.context.user_id, inp.device_id, inp.satellite_id)
+                self.identifying[turn] = origin
+                try:
+                    # A cached HA account and a local answer can both complete
+                    # synchronously. Hand control back to HA before authentication
+                    # so a caller cannot chain an entire burst in one callback.
+                    # Use the existing tracked task, with the original deadline.
+                    # Stop may interrupt pending identification immediately.
+                    actor = await self.spawn(
+                        identify(self, inp.context, inp.device_id, inp.satellite_id),
+                        "identify",
+                        eager_start=stopping,
+                    )
+                    # A queued task can finish just before an account change.
+                    # Revalidate before creating a session or claiming a replay ID.
+                    if not stopping and not self.closed and actor.users:
+                        await check_actor(self, actor)
+                finally:
+                    self.identifying.pop(turn, None)
                 if self.closed:
                     outcome = "unload"
                     return "", False
@@ -468,10 +604,18 @@ class Runtime:
                 )
                 if details is not None:
                     trace_data.record(
+                        auth_ms=round((monotonic() - started) * 1000, 3),
                         profile_ref=hashlib.blake2s(
                             actor.key.encode(), key=self.trace_salt, digest_size=6
                         ).hexdigest(),
-                        **job_rights(self, actor),
+                        **(
+                            job_rights(self, actor)
+                            if any(
+                                w in inp.text.casefold()
+                                for w in ("timer", "erinner", "remind", "alarm", "wecker")
+                            )
+                            else {}
+                        ),
                     )
                 msg = Messages(
                     msg.lang,
@@ -479,59 +623,89 @@ class Runtime:
                     memory.preferences(self, actor, preferences(self.settings, actor)),
                     owner=actor.owner or actor.personal,
                 )
-                scope = (actor.key, actor.channel, cid)
-                sess = self.dialogs.get(scope, self.settings["context_ttl"])
-                if (
-                    self.settings["handoff"]
-                    and actor.owner
-                    and not stopping
-                    and (
-                        general_followup(inp.text)
-                        or is_job_followup(clean(inp.text))
-                        or FOLLOW.fullmatch(clean(inp.text))
-                        or clean(inp.text)
-                        in {"und in ppm", "in ppm", "wie ist er jetzt", "what about there"}
-                    )
-                ):
-                    self.dialogs.transfer(scope, sess, msg.lang, self.settings["context_ttl"])
-                if self.pruner is None:
-                    self.pruner = self.hass.loop.call_later(30, self.prune)
-                if started < self.stopped_at.get(scope, 0):
+                scope = (actor.key, actor.channel, cid or uuid4().hex)
+                # A principal change invalidates old approvals even on overload.
+                self.dialogs.bind_scope(scope)
+                if turn.stop_scope == scope or started < self.stopped_at.get(scope, 0):
                     outcome = "stop"
                     return "", False
-                if stopping:
-                    self._stop(
-                        scope,
-                        sess,
-                        started,
-                        clean(inp.text) in {"danke", "danke friday", "thank you", "thanks"},
+                # No await between the replay check, session allocation and commit.
+                # A refused turn must not claim a slot or move another channel's reference.
+                if not stopping:
+                    replay = (
+                        actor.key,
+                        actor.channel,
+                        inp.context.id,
+                        hashlib.sha256(encoded).digest(),
                     )
+                    # Hints can only trade a completed read's exact slot for
+                    # compact duplicate protection. The new key is always exact.
+                    priority = ceiling >= _COMMAND_LIMIT
+                    if rejection_only:
+                        self.dialogs.check_replay(replay, priority=priority)
+                        outcome = None
+                        return None
+                    if sum(not task.done() for task in self.tasks) >= ceiling:
+                        raise Rejected("busy", capacity="tasks")
+                    sess, stamp = self.dialogs.reserve(
+                        replay, scope, self.settings["context_ttl"], priority=priority
+                    )
+                    reserved = sess
+                if self.pruner is None:
+                    self.pruner = self.hass.loop.call_later(30, self.prune)
+                if stopping:
+                    for waiting, source in self.identifying.items():
+                        if waiting.received <= started and source == origin:
+                            waiting.stop_scope = scope
+                    self._stop(scope, self.dialogs.sessions.get(scope), started)
                     outcome = "stop"
                     return msg.say("stop"), False
                 self.resources.on_local_request()
-                self.dialogs.admit(
-                    (actor.key, actor.channel, inp.context.id, hashlib.sha256(inp.text.encode()).digest())
-                )
-                if sum(not task.done() for task in self.tasks) >= MAX_IN_FLIGHT:
-                    raise Rejected("busy")
+                if (
+                    self.settings["handoff"]
+                    and cid
+                    and actor.owner
+                    and (
+                        general_followup(inp.text)
+                        or is_job_followup(normalized)
+                        or FOLLOW.fullmatch(normalized)
+                        or normalized in {"und in ppm", "in ppm", "wie ist er jetzt", "what about there"}
+                    )
+                ):
+                    self.dialogs.transfer(scope, sess, msg.lang, self.settings["context_ttl"])
                 self.requests.setdefault(scope, set()).add(turn)
                 result = await self.spawn(self._process(turn, actor, msg, sess, inp.text), "request")
                 if turn.reason or self.closed:
                     outcome = turn.reason or "unload"
                     return "", False
+                # Every admitted operation starts protected. Only a terminal
+                # positive read result can make its reservation reclaimable.
+                if (
+                    result.completed_read
+                    and not result.ask
+                    and not turn.wake_requested
+                    and not turn.had_pending
+                    and not sess.pending
+                    and (
+                        (result.completed_read == "read" and not turn.model_calls)
+                        or (result.completed_read == "local_model" and turn.model_calls == 1)
+                    )
+                ):
+                    self.dialogs.completed_read(replay, stamp, result.completed_read)
                 outcome = "model_answer" if turn.model_calls else "local_answer"
                 self.counts["answered"] += 1
                 now = monotonic()
                 voice = actor.shared and self.settings["voice_followup"]
                 keep = bool(
-                    (result.ask or voice and result.follow) and sess.turns < 10 and now - sess.started < 120
+                    (result.ask or voice and result.follow)
+                    and (not actor.shared or sess.voice_turns < 10 and now - sess.started < 120)
                 )
                 if voice:
                     sess.voice_until = (
                         min(now + self.settings["followup_seconds"], sess.started + 120) if keep else 0
                     )
-                if actor.shared and not keep and (sess.turns >= 10 or now - sess.started >= 120):
-                    sess.reset()
+                if actor.shared and not keep and (sess.voice_turns >= 10 or now - sess.started >= 120):
+                    sess.clear_dialog()
                 return result.text, keep
         except asyncio.CancelledError:
             caller = asyncio.current_task()
@@ -554,6 +728,18 @@ class Runtime:
                 if isinstance(err, TimeoutError)
                 else "failed"
             )
+            if isinstance(err, Rejected) and err.capacity:
+                self.pressure[err.capacity] += 1
+                trace_data.record(capacity_reason=err.capacity)
+                # Refusal at the local provider gate before any model request.
+                if (
+                    reserved is not None
+                    and err.capacity in {"model_queue", "model_backoff", "host_resources"}
+                    and not turn.model_calls
+                    and not turn.wake_requested
+                    and not turn.had_pending
+                ):
+                    self.dialogs.completed_read(replay, stamp, "local_model")
             self.last_error = code
             trace_data.record(error=code, exception=type(err).__name__)
             if code == "timeout" and details is not None:
@@ -579,7 +765,7 @@ class Runtime:
                 and sess.last_request == turn.received
             ):
                 answer = local_reply(actor, msg, sess, *chat.creative_hint, "timeout")
-                trace_data.record(provider_error=code)
+                trace_data.record(provider_error=code, response_question=bool(answer.ask))
                 outcome = "local_answer"
                 self.counts["answered"] += 1
                 return answer.text, answer.ask
@@ -587,20 +773,23 @@ class Runtime:
                 return msg.say("timeout") + " " + msg.say("model_time_budget"), False
             return msg.say(code), False
         finally:
-            if details is not None:
+            if details is not None and outcome is not None:
                 trace_data.finish(details, outcome)
             if outcome in {"caller_cancelled", "stop", "unload"}:
                 trace_data.record(error=outcome)
             trace_data.started_at.reset(clock_token)
             trace_data.current.reset(trace_token)
             trace_data.deadline.reset(deadline_token)
+            if reserved is not None:
+                reserved.participants -= 1
             if scope in self.requests:
                 self.requests[scope].discard(turn)
                 if not self.requests[scope]:
                     del self.requests[scope]
-            self.counts[outcome] += 1
-            self.last_ms = round((monotonic() - started) * 1000, 1)
-            if self.tracing() and details is not None and not self.closed:
+            if outcome is not None:
+                self.counts[outcome] += 1
+                self.last_ms = round((monotonic() - started) * 1000, 1)
+            if outcome is not None and details is not None and not self.closed and self.tracing():
                 chat = CURRENT.get()
                 details.update(
                     progress_events=int(bool(chat and chat.progress_sent)),
@@ -610,25 +799,17 @@ class Runtime:
                 )
                 self.trace_sequence += 1
                 if len(self.traces) == self.traces.maxlen:
-                    self.trace_dropped += 1
+                    self.drop_trace()
                 self.traces.append(
                     (
                         monotonic(),
                         {
                             "sequence": self.trace_sequence,
                             **(details or {}),
-                            "local_ms": round(
-                                max(
-                                    0,
-                                    self.last_ms
-                                    - details["api_ms"]
-                                    - details.get("dispatch_ms", 0)
-                                    - details.get("recorder_ms", 0)
-                                    - details.get("model_wait_ms", 0),
-                                ),
-                                1,
-                            ),
+                            "local_ms": trace_data.local_ms(self.last_ms, details),
                             **dict(zip(("intent", "metric", "scope", "candidates"), turn.decision)),
+                            "metric": (turn.decision[1] if turn.decision else "")
+                            or details.get("measurement_role", ""),
                             "path": "model" if turn.model_calls else "local",
                             "result": outcome,
                             "model_calls": turn.model_calls,
@@ -637,29 +818,48 @@ class Runtime:
                     )
                 )
 
-                self.trace_sizes.append(len(json.dumps(self.traces[-1][1], indent=2).encode()) + 512)
-                while self.traces and sum(self.trace_sizes) > 510000:
-                    self.trace_dropped += 1
-                    self.traces.popleft()
-                    self.trace_sizes.popleft()
+                size = len(json.dumps(self.traces[-1][1], indent=2).encode()) + 512
+                self.trace_sizes.append(size)
+                self.trace_bytes += size
+                while self.traces and self.trace_bytes > 510000:
+                    self.drop_trace()
+
+    def drop_trace(self, *, expired=False):
+        self.traces.popleft()
+        if self.trace_sizes:
+            self.trace_bytes -= self.trace_sizes.popleft()
+        if not expired:
+            self.trace_dropped += 1
+
+    def clear_traces(self):
+        self.traces.clear()
+        self.trace_sizes.clear()
+        self.trace_bytes = 0
 
     def report(self):
         while not self.trace_test_completed and self.traces and monotonic() - self.traces[0][0] > 7 * 86400:
-            self.traces.popleft()
-            if self.trace_sizes:
-                self.trace_sizes.popleft()
+            self.drop_trace(expired=True)
+        rows = [data for _, data in self.traces]
         return {
             "version": VERSION,
             "indexed": len(self.catalog.items),
             "index_over_limit": self.catalog.over_limit,
-            "granted": sum(g.level > 0 for g in self.db.grants.values()),
+            "granted": self.db.granted_count,
             "watched_sources": len(self.presence.ids),
             "sessions": len(self.dialogs.sessions),
             "dedup_records": len(self.dialogs.seen),
+            "capacity_rejections": dict(self.pressure),
+            "session_evictions": self.dialogs.evictions,
+            "recent_reads": {k: len(v) for k, v in self.dialogs.recent.items()},
+            "retired_read_bytes": sum(len(b) for b in self.dialogs.filters.values()),
             "tasks": sum(not t.done() for t in self.tasks),
             "stored_bytes": self.db.bytes + self.journal.bytes,
             "plans": len(self.planner.tasks),
             "jobs": len(self.db.jobs),
+            "delivery_results": dict(Counter(j["status"] for j in self.db.jobs.values() if "ended" in j)),
+            "delivery_routes": dict(
+                Counter(j.get("delivery_via", "unknown") for j in self.db.jobs.values() if "ended" in j)
+            ),
             "model_state": self.provider.status,
             "model_calls": self.provider.calls + self.paid.calls,
             "paid_model_state": self.paid.status,
@@ -674,7 +874,8 @@ class Runtime:
             "profile_listeners": self.presence.listener_count,
             "trace_dropped": self.trace_dropped,
             "trace_test_seconds": max(0, round(self.trace_until - monotonic())),
-            "diagnostic_trace": [data for _, data in self.traces],
+            "diagnostic_trace": rows,
+            "timing_summary": trace_data.latency_summary(rows) if rows else None,
             "storage_budget_bytes": 50_000_000,
             "store_payload_limit_bytes": 8_000_000,
             "model_active": self.provider.running + self.paid.running,
@@ -726,8 +927,7 @@ class Runtime:
         self.tasks.clear()
         self.listeners.clear()
         self.plans.clear()
-        self.dialogs.sessions.clear()
-        self.dialogs.seen.clear()
+        self.dialogs.clear()
         self.stopped_at.clear()
-        self.traces.clear()
+        self.clear_traces()
         await self.presence.flush()

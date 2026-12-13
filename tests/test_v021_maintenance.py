@@ -84,7 +84,7 @@ async def test_manual_token_no_warmup_and_one_waiting_query(server):
     assert not m.enabled and not m.next
     with pytest.raises(Rejected):
         await command(s, "reload", {"confirm": True})
-    await command(s, "save", dict(api.DEFAULT, confirm=True))
+    await command(s, "save", dict(api.DEFAULT, confirm=True, exclusive=True))
     assert m.enabled and not m.next
     for text in ("Merk dir, dass ich kurze Antworten bevorzuge.", "Ja"):
         await say(s.hass, s.entry, s.user.id, text, "memory-reload")
@@ -378,3 +378,75 @@ async def test_daily_callback_defers_exactly_once_and_skips_stale(server, monkey
         await m.wait()
     assert m.last["reason"] == "busy"
     assert len(s.calls) == 2 and not m.retry
+
+
+async def test_busy_or_unparseable_provider_never_receives_management_post(server, monkeypatch):
+    s = server
+    await command(s, "save", dict(api.DEFAULT, confirm=True, exclusive=True))
+    monkeypatch.setattr(api, "POLL", 0.005)
+    for probe, reason in [
+        (dict(READY, version=[]), "unknown"),
+        (dict(READY, queue_depth=False), "unknown"),
+        (dict(READY, metrics={"is_inferring": False, "queued_requests": 2}), "busy"),
+        (dict(READY, active_requests=1), "busy"),
+        (
+            web.Response(
+                text='{"status":"ok","model":"fixture","is_idle_unloaded":false,"metrics":{"is_inferring":true,"is_inferring":false}}',
+                content_type="application/json",
+            ),
+            "invalid_response",
+        ),
+    ]:
+        s.states = [probe]
+        assert await s.m.run("manual") == reason
+    assert len(s.calls) == 5 and all(c[0] == "GET" for c in s.calls)
+    s.states = [dict(READY, version="1.2.3-beta.1"), dict(READY, version="1.2.4", uptime_seconds=1)]
+    assert await s.m.run("manual") == "changed"
+    assert sum(c[0] == "POST" for c in s.calls) == 1 and s.m.probe_required
+    assert s.rt.settings["local_token"] == "local-fixture"
+    s.states = [dict(READY, version="1.2.4"), dict(READY, version="1.2.4", uptime_seconds=1)]
+    assert await s.m.run("manual") == "ready"
+    assert not s.m.probe_required
+
+
+async def test_job_arriving_during_probe_stops_reload_without_blocking_ha(server, monkeypatch):
+    s = server
+    await command(s, "save", AUTO)
+    begun, release = asyncio.Event(), asyncio.Event()
+    real = s.m.probe
+
+    async def pause():
+        result = await real()
+        begun.set()
+        await release.wait()
+        return result
+
+    monkeypatch.setattr(s.m, "probe", pause)
+    await command(s, "reload", {"confirm": True})
+    job = s.m.active
+    try:
+        await asyncio.wait_for(begun.wait(), 2)
+        assert s.m.phase == "checking"
+        async with asyncio.timeout(1):
+            assert "72" in (await say(s.hass, s.entry, s.user.id, "Was sind 9 mal 8?", "local"))[0]
+        s.m.waiters += 1
+        release.set()
+        assert await job == "busy"
+        assert len(s.calls) == 1 and s.calls[0][0] == "GET"
+    finally:
+        s.m.waiters = 0
+        release.set()
+    assert s.m.phase == "idle" and not s.m.gate.locked()
+
+
+async def test_manual_legacy_consent_does_not_authorize_shared_server(server):
+    s = server
+    m = s.m
+    await command(s, "save", dict(api.DEFAULT, confirm=True))
+    assert m.enabled and not m.next
+    # F18: a pre-0.2.2 manual configuration alone must not manage a shared provider.
+    with pytest.raises(Rejected, match="maintenance_invalid"):
+        await command(s, "reload", {"confirm": True})
+    assert await m.run("manual") == "revoked"
+    assert not s.calls
+    assert m.last["reason"] == "revoked"

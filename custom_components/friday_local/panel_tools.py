@@ -116,8 +116,7 @@ def ws_trace(hass, conn, msg):
         if mode := msg.get("mode"):
             if mode != "stop":
                 rt.trace_dropped = 0
-                rt.traces.clear()
-                rt.trace_sizes.clear()
+                rt.clear_traces()
             if mode == "test":
                 rt.traces = deque(maxlen=128)
                 rt.trace_sizes = deque(maxlen=128)
@@ -137,8 +136,7 @@ def ws_trace(hass, conn, msg):
         if not enabled:
             rt.trace_until = 0
             rt.trace_test_completed = False
-            rt.traces.clear()
-            rt.trace_sizes.clear()
+            rt.clear_traces()
         conn.send_result(msg["id"], {"enabled": enabled})
     except Rejected as err:
         conn.send_error(msg["id"], err.key, err.key)

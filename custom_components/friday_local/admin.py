@@ -211,7 +211,14 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
         if mode == "revoke" and old:
             changes[key] = None
             continue
-        if not item or item.excluded or (not item.bulk and (scope != "selected" or len(ids) != 1)):
+        # Explicit control uses the chosen IDs and the normal preview/confirmation.
+        # A name collision must never add a light to an automatic read import.
+        explicit_control = scope == "selected" and mode == "control" and item and item.selection_only
+        if (
+            not item
+            or item.excluded
+            or (not item.bulk and not explicit_control and (scope != "selected" or len(ids) != 1))
+        ):
             excluded_ids.append(key)
             continue
         try:
