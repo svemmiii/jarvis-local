@@ -1,0 +1,5 @@
+# Only the exact historical findings from the unrelated upload, removed in 265bb6c.
+# Two CO2 translation keys and one mock config-entry ID. No path or rule exemption.
+015c6a0dbd14f79ebf6590b1df549e367dac3a21:custom_components/lueftungsberater/engine.py:generic-api-key:2509
+015c6a0dbd14f79ebf6590b1df549e367dac3a21:custom_components/lueftungsberater/localization.py:generic-api-key:534
+015c6a0dbd14f79ebf6590b1df549e367dac3a21:tests/test_v0122_config.py:generic-api-key:96
