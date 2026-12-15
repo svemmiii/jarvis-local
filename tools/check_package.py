@@ -16,6 +16,7 @@ COMPONENT = Path("custom_components/friday_local")
 ROOT_FILES = (
     ".gitignore",
     ".gitleaks.toml",
+    ".gitleaksignore",
     "CHANGELOG.md",
     "LICENSE",
     "README.md",
