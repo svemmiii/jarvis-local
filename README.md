@@ -1,119 +1,148 @@
-# FRIDAY Local
+<p align="center">
+  <img src="custom_components/lueftungsberater/brand/icon.png" alt="Lüftungsassistent" width="96">
+</p>
 
-## v0.2.2 · Arbeitsstand 32 vom 13. Dezember 2026
+# Lüftungsassistent
 
-[GitHub-Prüfung vom 13. Dezember 2026](docs/CI-FIX-v0.2.2-32.md) · Die Korrektur betrifft die Erkennung einer wiederkehrenden Dateiprüfsumme und ihre Berücksichtigung beim Packen. Der Code der Integration ist identisch mit Stand 32.
+**Deutsch** · [English](README.en.md)
 
-**Testversion für eine getrennte Installation.** Die vollständige Hauptsuite besteht auf beiden stabilen HA-Versionen mit je 1.892 Tests. Darin sind alle 1.841 früheren Testkennungen enthalten. B0202 ist korrigiert. Bei den sechs Kelvinfragen bleibt eine unbestätigte Zahl gesperrt. Die ursprüngliche Wertung erreicht 992/998 einschließlich 66/66 englischer Einzelanfragen.
+[![Community catalog](https://img.shields.io/badge/HACS-listed-41BDF5)](https://github.com/hacs/default/blob/master/integration)
+[![GitHub release](https://img.shields.io/github/v/release/svemmiii/lueftungsberater?include_prereleases)](https://github.com/svemmiii/lueftungsberater/releases)
+![Home Assistant 2026.6.0+](https://img.shields.io/badge/Home_Assistant-2026.6.0%2B-18BCF2)
+[![License MIT](https://img.shields.io/github/license/svemmiii/lueftungsberater)](LICENSE)
+![Alpha](https://img.shields.io/badge/Status-Alpha-orange)
 
-**Einstieg** · [Raspberry Pi und Docker, Sicherung und Wiederherstellung](docs/PI-DOCKER-v0.2.2-32.md) · [Prüfbericht](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-32) · [Sprachfälle](docs/SPRACHTEST-v0.2.2-32.md) · [Zeitmessungen](docs/LEISTUNG-v0.2.2-32.md) · [Offene Abnahme](docs/FREIGABE-v0.2.2-32.md)
+**Wissen, wann Lüften sinnvoll ist – und wann das Fenster besser geschlossen bleibt.**
 
-Diese ZIP enthält das vollständige Projekt. Für die spätere Praxisinstallation wird nur der Ordner `custom_components/friday_local` in die Testkonfiguration kopiert. Lasttests ausschließlich auf einem separaten Testsystem durchführen. Die Pi-Messung, echte Geräte, das reale Modell, unbekannte Anfragen und die gemeinsame Auswertung stehen noch aus. Keine öffentliche oder produktive Freigabe.
+Lüftungsassistent ist eine Integration für **Home Assistant**. Sie verbindet die Messwerte deiner Räume mit Wetter, Außenluftqualität und amtlichen Warnungen und macht daraus verständliche Empfehlungen. Statt starrer Zeitpläne berücksichtigt sie, was gerade drinnen und draußen passiert.
 
-**Seit Stand 31** gibt FRIDAY bei aufeinanderfolgenden Anfragen schon vor der Kontoprüfung die Ereignisschleife für andere HA-Aufgaben frei. Autorisiertes Stopp kann weiterhin sofort eingreifen. Auch bei einer Wiederholung genau am Ende der 120 Sekunden bleibt der ursprüngliche Schaltauftrag geschützt. Es sind keine neuen Einstellungen nötig. [Testergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-31) · [Vergleich auf dem Pi](docs/Pi-Vergleich-v0.2.2.md#vergleich-für-stand-31)
+> [!IMPORTANT]
+> **Alpha-Version:** Das Projekt wird weiterentwickelt und ist noch nicht in jeder Geräte- und Warnquellenkombination getestet. Die Empfehlungen ersetzen weder amtliche Warnungen noch die eigene Einschätzung vor Ort.
 
-**Seit Stand 30** benötigt die Prüfung der Gerätedaten weniger CPU-Zeit. FRIDAY liest bei der aktuellen Prüfung weiterhin die Zuordnung aus Home Assistant und prüft die Berechtigungen. Sind alle Angaben unverändert, verwendet FRIDAY die bereits vorhandene Gerätebeschreibung erneut. Es gibt keine zusätzlichen Einstellungen oder Datenmigrationen. [Ergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-30) · [Prüfung auf dem Pi](docs/Pi-Vergleich-v0.2.2.md#vergleich-für-stand-30)
+**Voraussetzungen:** Home Assistant **2026.6.0 oder neuer** · Marketplace oder HACS für die empfohlene Installation · je Raum ein Temperatur- und ein Luftfeuchtesensor
 
-**Seit Stand 29** versteht FRIDAY direkte englische Schaltwünsche für eine eindeutig benannte Leuchte und passende Folgeanweisungen. Auch bei voller Modellwarteschlange kann FRIDAY für einen deutschen oder englischen Schaltwunsch einen erledigten Leseeintrag kompakt speichern. Alle laufenden und geschützten Einträge bleiben erhalten. [Prüfergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-29) · [Prüfung auf dem Pi](docs/Pi-Vergleich-v0.2.2.md#vergleich-für-stand-29)
+## Auf einen Blick
 
-**Seit Stand 28** führt das Prüfwerkzeug für den Pi die Kapazitäts-, Geschwindigkeits- und Lasttests nacheinander aus. Der Ergebnisbericht trennt verzögerte Automationen von langen Geräteabfragen. [Prüfergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-28)
-
-**Seit Stand 27** wartet die persönliche Verwaltungsansicht beim Öffnen kurz auf eine bereits eingeplante Katalogaktualisierung. Das verhindert unnötige Konflikte kurz nach dem Start. Eine veraltete Ansicht kann weiterhin keine neueren Einstellungen überschreiben. Die [neue Lastdiagnose](docs/Pi-Vergleich-v0.2.2.md#vergleich-für-stand-27) ist nur in der Testumgebung aktiv. [Prüfergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-27)
-
-**Seit Stand 26** sind eine sparsamere Aufbereitung langer Gesprächsverläufe und eine Korrektur bei Verlaufsabfragen. FRIDAY gibt abgeschlossene Datenbankabfragen bei Platzmangel sofort frei. Laufende Abfragen bleiben geschützt. [Prüfergebnisse und Einschränkungen](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-26)
-
-**Seit Stand 25** sind direkte Schaltwünsche wie „Ich möchte, dass du das Fensterlicht ausschaltest“ und der Folgebefehl „Die bitte gleich wieder ausmachen“. Bei einer Verneinung mit widersprüchlichem Timerabbruch bleibt der Timer erhalten. FRIDAY nennt bei eindeutigem Bezug den Timer und fragt nach. [Änderungen und Prüfergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-25)
-
-**Seit Stand 24** sind die einheitliche Anzeige der Timerrestzeit und die erweiterten Prüfungen bei Überlast. Eine angebrochene Sekunde bleibt sichtbar, bis sie verstrichen ist. Das Pausieren erhält die exakte Restzeit. Wenn alle 512 Einträge belegt sind, kann für einen Schaltauftrag oder eine Bestätigung noch Platz aus einer abgeschlossenen Leseanfrage gewonnen werden. [30 Prüfungen auf dem Pi](docs/Pi-Vergleich-v0.2.2.md#kapazitätsprüfung-für-stand-24) · [Prüfergebnisse](docs/TESTBERICHT-v0.2.2.md#arbeitsstand-24) · [Freigabestand](docs/FREIGABE-v0.2.2-24.md)
-
-**Seit Stand 23** kann bei 32 belegten Gesprächsplätzen der älteste abgeschlossene Kontext entfallen. Aktive Gespräche, offene Rückfragen und wartende Aufgaben bleiben geschützt. [Gespräche und Überlast](docs/BEDIENUNG-v0.2.2.md#bei-überlast)
-
-**Seit Stand 21** ist eine schnellere Vorauswahl für Fragen nach CO₂, Luftfeuchtigkeit und Temperatur. FRIDAY prüft die Freigabe und den aktuellen Wert weiterhin bei jeder Frage. Wenn zwei Ansichten gleichzeitig geöffnet sind, schützt FRIDAY die neuere Einstellung der Wartezeit vor dem Überschreiben. [Hinweise zur Bedienung](docs/BEDIENUNG-v0.2.2.md#gleichzeitige-änderungen) · [Zeitvergleich](docs/LEISTUNG-v0.2.2-21.md#direkter-vergleich-mit-stand-20)
-
-**Seit Stand 20** sind weitere Formulierungen für Timer, verzögertes Ein- und Ausschalten und das Überarbeiten von Geschichten. FRIDAY versteht zusätzliche Suchwünsche und fragt vor dem Abruf nach deiner Freigabe. Bei „Senke sie auf 31 Prozent“ prüft FRIDAY kurz vor dem Senden, ob die Leuchte noch eingeschaltet und hell genug ist. [Beispiele](docs/BEDIENUNG-v0.2.2.md#timer-und-folgeaufträge) · [Offene Sprachfälle](docs/FEHLER-v0.2.2-24.md)
-
-**Seit Stand 19** sind kürzere Abläufe für eindeutige Fragen nach dem Zustand einer Leuchte. Beim Raumwechsel kann FRIDAY dieselbe Messgröße neu abfragen. Auch Rückfragen nach dem Ladestatus oder nach den aktuellen Werten des eigenen Handys werden besser erkannt. Die Freigaben werden erneut geprüft. Bei fehlendem Gerätebezug klärt FRIDAY Rückfragen zur Helligkeit und Farbtemperatur lokal. [Beispiele](docs/BEDIENUNG-v0.2.2.md#messwerte-im-gespräch-abfragen) · [Offene Sprachfälle](docs/FEHLER-v0.2.2-24.md)
-
-**Seit Stand 18** sind weitere Lichtbefehle mit Raumangabe sowie Rückfragen zur Auswahl gleichnamiger Leuchten. Eine veraltete Auswahl darf nach einer Änderung des Geräteverzeichnisses keine Schaltung auslösen. Einen noch offenen Schaltauftrag kannst du im selben Gespräch mit „Nimm den Schaltauftrag zurück“ stornieren. [Beispiele und Grenzen](docs/BEDIENUNG-v0.2.2.md#leuchten-auswählen-und-pläne-zurücknehmen)
-
-**Seit Stand 17** gibt es weitere Formulierungen für lokale Berechnungen, Lichtabfragen und Timer. Bei „Schlag im Netz unter Sägefisch nach“ zeigt FRIDAY den Begriff zur Bestätigung an. Für diese Funktion muss die Wikipedia-Suche in den Einstellungen aktiviert sein.
-
-**Seit Stand 16.** Themenwechsel beenden den persönlichen Gerätebezug. Nach einer Geräteauswahl versteht FRIDAY auch „Nummer zwei“. Der neue Sprachversuch zeigt erhebliche Lücken bei freier Formulierung.
-
-**Seit Stand 15.** Bei zwei gleichnamigen Leuchten kannst du auf eine nummerierte Rückfrage mit „Nr. 2“ oder „die zweite“ antworten. FRIDAY prüft die ursprüngliche Schreibweise vor dem Schalten. Für aktuelle Messwerte entfällt ein Teil der Arbeit für historische Abfragen. Die Grenzen für Speicher, Anfragen und Reaktionszeiten bleiben gleich.
-
-FRIDAY verwirft mehrdeutige Zustimmungen. Ein fragendes „Ja？“ oder ein zitiertes „okay ‚Ja‘“ gibt keine Aktion frei. Nach dem Dimmen kannst du im selben Gespräch „Wie hell ist sie?“ fragen. Die Antwort verwendet den aktuellen Zustand der Leuchte. Auch die Farbtemperatur, die Lautstärke und die Restzeit eines Timers lassen sich abfragen. [Beispiele und Grenzen](docs/BEDIENUNG-v0.2.2.md#rückfragen-zu-aktuellen-werten)
-
-FRIDAY prüft Duplikate vor der Vergabe von Gesprächsplätzen. Neutral formulierte Fragen nach dem Handyakku können im persönlichen Assist-Chat beantwortet werden. Bei einem bloßen Zustandswunsch wie „Ich hätte das Fensterlicht gerne eingeschaltet“ fragt FRIDAY weiterhin nach.
-
-Die [aktuellen Lastmessungen](docs/LEISTUNG-v0.2.2-26.md) zeigen, wie schnell die übrigen Automationen unter Last reagieren und wann die Kapazitätsgrenzen greifen. Ein [Vergleich für den Pi 5](docs/Pi-Vergleich-v0.2.2.md) ist vorbereitet.
-
-Unter **System & Diagnose** siehst du nach einer freiwilligen Testaufzeichnung, wie lange lokale Antworten, bestätigte Schaltungen und Modellantworten gedauert haben. Die [Anleitung](docs/BEDIENUNG-v0.2.2.md#antwortzeiten-ablesen) erklärt die Werte und Grenzen.
-
-Fehlt bei einer einfachen Erinnerung die Zeiteinheit, kannst du sie im selben Gespräch ergänzen. Sind mehrere Timer gemeint, zeigt FRIDAY eine nummerierte Liste mit Zeitangaben. Wenn sich ein Eintrag während der Rückfrage ändert, musst du ihn erneut auswählen.
-
-Bei einem eindeutigen Lichtbefehl mit falsch geschriebener Einheit kann FRIDAY jetzt gezielt nach „Prozent“ oder „Kelvin“ fragen. Bei fehlenden Zeitangaben bleibt die Auswahl an das ursprüngliche Gerät gebunden. Die [Dialogbeispiele](docs/BEDIENUNG-v0.2.2.md#eine-rückfrage-beantworten) erklären, wann der vollständige Auftrag erneut nötig ist.
-
-## Vorversionen
-
-Ein lokaler Assist-Agent für Home Assistant. FRIDAY liest freigegebene Messwerte, vergleicht Räume, bedient eindeutig zugeordnete Geräte und führt persönliche Timer. Deutsch und Englisch sind enthalten. Die lokale Steuerung und der HA-Recorder funktionieren auch ohne Sprachmodell.
-
-**v0.2.1 · Privater Testbuild für Home Assistant ab 2026.11.0.** Die Abnahme auf dem Referenzgerät und einer unabhängigen Installation steht noch aus. [Bedienung und Rückweg](docs/BEDIENUNG-v0.2.1.md) · [Testbericht](docs/TESTBERICHT-v0.2.1.md) · [Einstellungen im Vergleich](docs/EINSTELLUNGEN-v0.2.0-bis-0.2.1.md)
-
-## Update von v0.2.0
-
-1. Sichere Home Assistant einschließlich der Konfiguration und des Speichers. Ersetze den Ordner `custom_components/friday_local` vollständig und starte HA neu. Behalte den vorhandenen Integrationseintrag.
-2. Öffne **FRIDAY Local → Übersicht**. Bei einer offenen Übernahme führt der Hinweis zu **Geräte & Zugriff → Automatische Gerätefreigabe**. Prüfe „Vorhandene Geräte übernehmen“ und die Vorschau. Die Bestätigung erweitert den Zugriff nur im angezeigten Umfang. Individuelle Sperren bleiben wirksam.
-3. Prüfe unter **Personen & Geräte** deine Companion-Geräte und in Assist einen bekannten Messwert sowie eine bestehende Sperre. Für die neuen Auswertungen ist unter **Persönlichkeit & Lernen → Gewohnheiten** eine ausdrückliche Zustimmung erforderlich.
-
-## Neuinstallation
-
-Den Ordner `custom_components/friday_local` in das Konfigurationsverzeichnis kopieren, HA neu starten und unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** **FRIDAY Local** wählen. Die automatische Gerätefreigabe lässt sich bei der Einrichtung anhand einer Vorschau prüfen und bestätigen. Aktive persönliche HA-Konten werden anschließend direkt erkannt. Sonderregeln, gemeinsame Sprachgeräte und das lokale Sprachmodell sind optional.
-
-In **Einstellungen → Sprachassistenten** FRIDAY Local als Gesprächsagent auswählen. STT, TTS und Wake Word bleiben in der HA-Pipeline. Das Zahnrad am Integrationseintrag öffnet den nativen Konfigurationsdialog. Über die Seitenleiste verwaltest du Geräte, Sicherheit und deine eigenen Zeitaufträge und Gedächtniseinträge. [Installationsanleitung](docs/INSTALLATION.md)
-
-## Beispiele
-
-| Eingabe | Verhalten bei passender Freigabe |
+| | Das bringt dir Lüftungsassistent |
 | --- | --- |
-| „Wie hoch ist das CO₂ im Wohnzimmer?“ | Liest die Innenraumkonzentration in ppm. „Und in ppm?“ liest denselben Sensor neu. |
-| „Welcher Raum ist am wärmsten?“ | Vergleicht plausible Raumtemperaturen. Gleichstand und erkannte Datenlücken werden benannt. |
-| „Ist das Licht im Flur an?“ | Liest den Zustand. Ein gleichnamiges Ziel in einem anderen Raum kann über eine Rückfrage aufgelöst werden. |
-| „Schalte das Licht im Wohnzimmer aus.“ → „Und die Küche?“ | FRIDAY fragt, ob du den Zustand wissen oder dort ebenfalls ausschalten möchtest. „Nur den Zustand“ liest das Küchenlicht, „Auch ausschalten“ schaltet es. |
-| „Stelle das Flurlicht auf 35 Prozent.“ | Prüft Steuerrecht und Dimmbarkeit und wartet auf die Rückmeldung von HA. |
-| „Regnet es heute Abend?“ | Liest die Stundenprognose für 18 bis 24 Uhr aus der freigegebenen Wetterquelle. Die Antwort nennt Ort, Quelle und verfügbare Niederschlags- und Temperaturwerte. |
-| „Stelle einen Timer für mein Baguette für 7 Minuten.“ | „Wie lange braucht mein Baguette noch?“ nennt die Restzeit. „Verlängere ihn um 1,5 Minuten“ addiert 90 Sekunden. „Mach den Timer aus, FRIDAY“ beendet den zugeordneten Timer. |
-| „Erinnere mich morgen um 18:00 an Müll rausbringen.“ | Speichert den Termin. Unklare Ortszeiten beim Wechsel der Sommerzeit führen zu einer Rückmeldung. |
-| „Was meldet der Messfühler neben dem Sofa?“ | Kann das lokale Modell mit einer kleinen Auswahl erlaubter Quellen zum Zuordnen der Frage nutzen. Anschließend wird der Wert frisch aus HA gelesen. |
-| „Wie hoch ist der Mount Everest?“ → „Und in welchem Land liegt er?“ | Das lokale Modell erhält vollständige, zum Thema passende Gesprächspaare des bestätigten Profils. |
-| „Bring die Lampe beim Sofa zum Leuchten.“ | Das lokale Modell kann unter freigegebenen Geräten eines vorschlagen. FRIDAY nennt das Gerät und wartet auf ein ausdrückliches Ja. |
-| „Was sind 25 mal 4?“ / „Wie viel sind 1.500 Watt in Kilowatt?“ | Berechnet 100 bzw. 1,5 kW lokal. |
-| „Erzähl mir eine Geschichte.“ → „Noch eine.“ | Nutzt das konfigurierte lokale Modell. Bei fehlender Verbindung steht eine kleine lokale Sammlung bereit. |
-| „Hey FRIDAY“ | Begrüßt im Textchat oder nach aktivierter Spracheingabe. Das physische Aktivierungswort wird separat am Sprachgerät eingerichtet. |
+| 🌡️ **Raumklima** | Empfehlungen anhand von Temperatur, relativer und absoluter Feuchte; optional CO₂, Luftschadstoffe und weitere Sensoren |
+| 🌤️ **Außenbedingungen** | Wetter, Regen, Wind und Außenluftqualität – auf Wunsch automatisch passend zum Standort |
+| 🛡️ **Sicherheit** | Amtliche Warnungen, nachvollziehbare Sperrgründe und vorsichtiger Umgang mit unklaren Daten |
+| 🌙 **Nachtlüftung** | Ein zusätzlicher Ausblick, wann längeres Lüften in der Nacht sinnvoll sein könnte |
+| 🪟 **Fensterkontakte** | Erkennt laufende Lüftungen, unterscheidet Mindestdauer von Erfolg und schützt die Raumampel vor reinen Fenster-Umschalt-Effekten |
+| 📊 **Dashboard & Verlauf** | Kompakte Raumkarten, Mehrraumübersicht und eine optionale Historienkarte |
+| 🏠 **Mehrere Installationen** | Mehrere lokale Instanzen und optionaler Zugriff auf ein zweites Home Assistant über Tailscale |
 
-Das Eigentümerprofil kann einen Schlaf-Helper, einen DND-Sensor, GPS- oder Routerquellen zuordnen. Eine wochenalte Standortmeldung genügt FRIDAY nicht für „anwesend“. Ohne belastbare Beobachtungszeit bleibt die Bewertung unklar.
+Die optionale Raumeinstellung **Passive Belüftung** sowie das lokale, begrenzte Raumlernen können eine dauerhaft gute Luftversorgung berücksichtigen, ohne eine vermutete Frischluftzufuhr als nachgewiesenes Fensterlüften zu behandeln. Die Luftaustauscherkennung ist zunächst im Beobachtungsmodus. Für die Unterdrückung einer reinen 24-Stunden-Routine werden auch CO₂-Schwankungen, Messlücken und die Aktualität des CO₂-Sensors geprüft. Die Einstellung verkürzt bei stabil guten Messwerten die erforderliche Beobachtungszeit, ersetzt aber keinen Messnachweis.
 
-Unter **Konfigurieren → Sprachgeräte und Modellstart** lassen sich weitere Sprachgeräte, gemeinsame Raumtimer, Folgegespräche sowie eine eigene leise Piper-Ausgabe einrichten. Dort kannst du auch auswählen, welcher gebundene Satellit bei einer Modellanfrage dein lokales Startskript auslösen darf. Unter **KI & Sprache** können Administratoren die standardmäßig ausgeschaltete OlliteRT-Wartung einrichten. Auch für bestehende Stoppskripte ist nach dem Update eine ausdrückliche Freigabe mit geprüftem Wiederanlauf erforderlich. [Kaltstart und Tablet-Standby](docs/MODELLSTART.md) Unter **Wetterorte** ordnest du HA-Zonen ihre tatsächlichen Wetterquellen zu.
+Du brauchst dafür keine komplette Sensorlandschaft: **Temperatur und Luftfeuchtigkeit innen genügen für den Einstieg.** CO₂, Fensterkontakte, zusätzliche Luftsensoren und eigene Außensensoren sind optional.
 
-## Projektstand
+In der **Raumansicht** kann eine erfolglose Feuchtelüftung **Grün mit Schließempfehlung** ergeben, obwohl die Raumfeuchte noch erhöht ist. Das bedeutet nicht, dass die Feuchte behoben wäre. In der **Lüftungsampel** bedeutet Grün dagegen wie bisher, dass die Außenbedingungen zum Lüften günstig sind. Details stehen unter [laufender Lüftung und Fensterkontakten](docs/FUNKTIONEN.md#laufende-lüftung-und-fensterkontakte).
 
-- [Entwicklungsauftrag](docs/ENTWICKLUNGSAUFTRAG.md)
-- [Architektur und Datenfluss](docs/ARCHITEKTUR.md)
-- [Datenschutz, Berechtigungen und Grenzen](docs/SICHERHEIT.md)
-- [Prüfverfahren und Pi-Messung](docs/PRUEFUNG.md)
-- [Auftrag mit den 31 Punkten](docs/AUFTRAG-v0.1.2.md)
-- [Entwicklungsauftrag für v0.1.3](docs/AUFTRAG-v0.1.3.md)
-- [Entwicklungsauftrag für v0.2.0](docs/AUFTRAG-v0.2.0.md)
-- [Entwicklungsauftrag für v0.2.1](docs/AUFTRAG-v0.2.1.md)
-- [Aktueller Entwicklungs- und Testbericht](docs/TESTBERICHT-v0.2.1.md)
-- [Änderungen](CHANGELOG.md)
+Motorisierte Dachfenster kannst du in den Raumeinstellungen ausdrücklich als **Fensterkontakt** auswählen. Entitäten der Domain `cover` lassen sich mit binären Kontakten kombinieren. Der Assistent liest Zustand und gegebenenfalls Position aus. Er fährt keine Fenster oder Rollläden.
 
-Die Manifestlinks sind für `svemmiii/friday-local` vorbereitet. Den Inhalt des entpackten Archivs einschließlich `.github` ins Stammverzeichnis des eigenen Checkouts übernehmen. Falls im Checkout noch `custom_components/jarvis_local` liegt, diesen alten Quellordner im selben Commit als gelöscht erfassen. Beim bloßen Überkopieren blieben beide Integrationen im Repository. Vor dem eigenen Upload das Ziel prüfen. Der Stand ist für private Tests vorgesehen. Es wurde kein Tag erstellt.
+## In wenigen Schritten starten
 
-## Lizenz und Mitarbeit
+Der Lüftungsassistent ist im offiziellen HACS-Community-Katalog gelistet. Du musst das Repository nicht manuell hinzufügen.
 
-FRIDAY Local ist ein kostenloses Gemeinschaftsprojekt. Für den eigenen Projektcode gilt die **PolyForm Noncommercial License 1.0.0** (`PolyForm-Noncommercial-1.0.0`). Du darfst ihn privat und für andere von der Lizenz erlaubte nichtkommerzielle Zwecke verwenden, verändern und weitergeben. Bei Weitergabe gehören der Lizenztext oder dessen URL sowie erforderliche Hinweise dazu. Der Verkauf einer abgeleiteten kommerziellen Version braucht eine gesonderte Erlaubnis. Für die in der Lizenz bezeichneten gemeinnützigen und öffentlichen Organisationen gelten deren ausdrückliche Bestimmungen. Das Projekt ist *Source Available*. Separat installierte Projekte wie Home Assistant und Piper behalten ihre eigenen Lizenzen.
+1. Öffne ab Home Assistant **2026.11** den **Marketplace** unter **Einstellungen**. Mit **2026.6 bis 2026.10** öffnest du **HACS**.
+2. Suche nach **Lüftungsassistent** oder öffne den [Katalogeintrag direkt in deinem Home Assistant](https://my.home-assistant.io/redirect/hacs_repository/?owner=svemmiii&repository=lueftungsberater&category=integration).
+3. Installiere **Lüftungsassistent** und starte Home Assistant neu.
+4. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **Lüftungsassistent**.
+5. Lass Wetter und Warnungen zunächst auf **Automatisch**, wenn du keine eigenen Quellen verwenden möchtest.
+6. Lege deinen ersten Raum an und wähle Temperatur- und Feuchtesensor aus.
+7. Füge im Dashboard die Karte **Lüftungsassistent – Raum** oder **Lüftungsassistent – Übersicht** hinzu.
 
-Der ursprüngliche Urheberrechtshinweis gehört zur Weitergabe. [Verbindlicher Required Notice](custom_components/friday_local/NOTICE)
+Alles Weitere – von eigenen Warnquellen über Fensterkontakte bis zu Benachrichtigungen – lässt sich später ergänzen. Wenn bereits eine Installation vorhanden ist, **aktualisiere sie regulär über Marketplace oder HACS, statt sie zu löschen**. Vor einem Update empfiehlt sich ein Home-Assistant-Backup.
 
-[Verbindlicher englischer Lizenztext](LICENSE) · [PolyForm-Projekt](https://polyformproject.org/licenses/noncommercial/1.0.0) · [Open Source Definition](https://opensource.org/osd)
+[**Einrichtung und Optionen im Detail →**](docs/EINRICHTUNG.md)
+
+## Was zeigt die Empfehlung an?
+
+Der Assistent wägt mehrere Gründe gemeinsam ab: Ist die Luft im Raum zu feucht? Hilft die Außenluft beim Abkühlen? Ist der CO₂-Wert hoch? Würden Regen, Wind oder schlechte Außenluft das Lüften gerade unvorteilhaft machen?
+
+Beide Ansichten greifen auf dieselbe intelligente Entscheidung zurück, aber die **Farben bedeuten nicht dasselbe**:
+
+| Ansicht | Grün | Orange/Rot |
+| --- | --- | --- |
+| **Raumluft-Ampel (`room_air`, Standard)** | Fenster schließen oder geschlossen lassen | Fensterlüftung empfohlen / dringend nötig |
+| **Lüftungsampel (`ventilation`)** | Außenbedingungen sind zum Lüften günstig | Außenbedingungen sind ungünstig bis sehr ungünstig |
+
+Gelb signalisiert in der Raumluft-Ampel einen Hinweis oder eine Lüftungsmöglichkeit, in der Lüftungsampel eingeschränkte Außenbedingungen. Fehlende Sensordaten bleiben in den Hinweisen gelb gekennzeichnet, auch wenn ein optionaler Fensterkontakt ausfällt. Beide Ansichten zeigen amtliche Sperren gesondert an.
+
+Beide Darstellungen verwenden dieselbe Entscheidungslogik. Die Raumkarte erklärt zusätzlich, **warum** sie etwas empfiehlt. Eine echte Sicherheitssperre wird in Weiß mit einem **🔒** angezeigt und hat Vorrang vor normalen Lüftungsempfehlungen.
+
+Wenn mehrere wichtige Gründe zur Empfehlung passen, wechselt die Raumkarte stündlich zwischen höchstens drei davon. Ist ein Wert wieder unauffällig oder fehlt er, kann die Karte einmal darauf hinweisen, dass er zuvor auffällig war. Bis zum Ende der laufenden Stunde bleibt dieser Hinweis auch bei weiteren Schwankungen stehen. Messwerte, Störungen, geänderte Fensterempfehlungen, Warnungen und Entwarnungen siehst du weiterhin sofort. Das Standortlernen erkennt auch ungewöhnlich niedrige Schadstoffwerte. Allein dadurch entsteht kein Lüftungsbedarf.
+
+Für eigene Automationen kannst du beim jeweiligen lokalen Raum unter **Einstellungen → Geräte & Dienste → Entitäten** den standardmäßig deaktivierten Binärsensor **Lüftung empfohlen** aktivieren. Er ist bei einer konkreten Empfehlung zum Öffnen oder Weiterlüften an. Bei einer Sicherheitssperre ist er aus. Fehlt eine verlässliche Bewertung, ist er nicht verfügbar. **Der Sensor gibt eine Empfehlung und ersetzt keine vollständige Sicherheitssteuerung für motorisierte Fenster.**
+
+[**Mehr zur Entscheidungslogik →**](docs/FUNKTIONEN.md)
+
+## Amtliche Warnungen und Fenstersicherheit
+
+Eine passende amtliche Warnung mit **eindeutig angekündigten Böen ab 90 km/h** kann das Lüften bereits **30 Minuten vor dem erwarteten Beginn** sperren. Auch eine ausdrücklich geltende amtliche Anweisung zum Schließen von Fenstern oder zum Vermeiden von Außenluft kann eine Sperre auslösen. Standort, Gültigkeitszeit und Einschränkungen werden dabei berücksichtigt.
+
+**Wichtig:** Starke *gemessene* Windböen ohne passende amtliche Meldung beeinflussen die normale Wetterbewertung, erzeugen aber nicht automatisch denselben amtlichen Hardlock. Eine Warnfarbe allein bedeutet ebenfalls noch keine absolute Fenstersperre. Bei fehlender Warnabdeckung wird keine Entwarnung vorgetäuscht.
+
+Jede angezeigte amtliche Warnung macht kenntlich, ob sie eine Sicherheitssperre auslöst, erst später auslösen kann, keine Sperre verursacht oder nicht eindeutig bewertet werden kann. Rein informative Warnungen werden bei aktivierter entsprechender Einstellung angezeigt.
+
+Automatische amtliche Quellen hängen vom Land ab: In Deutschland ist unter anderem NINA eingebunden, in weiteren unterstützten Regionen nationale Dienste oder Wetterwarnungen über CAP/MeteoAlarm bzw. NWS. Welche Warnarten tatsächlich abgedeckt sind, wird kenntlich gemacht.
+
+[**Warnungen, Hardlocks und Quellen genau erklärt →**](docs/WARNUNGEN.md) · [**Abdeckung der Anbieter →**](PROVIDER_COVERAGE.md)
+
+## Karten und Verlauf
+
+<p align="center">
+  <a href="docs/images/room.png"><img src="docs/images/room.png" width="348" alt="Raumkarte mit Lüftungsempfehlung, Begründung und Innen- und Außenmesswerten"></a>
+  <a href="docs/images/history.png"><img src="docs/images/history.png" width="348" alt="Historienkarte mit Messwertverlauf, Raumstatus und Einzelwerten"></a>
+</p>
+<p align="center"><em>Raumkarte und Historienkarte</em></p>
+
+<p align="center">
+  <a href="docs/images/locations.png"><img src="docs/images/locations.png" width="430" alt="Standortübersicht Locations mit Home und Motorhome"></a>
+</p>
+<p align="center"><em>Übersicht mehrerer Standorte und Räume</em></p>
+
+- **Raumkarte:** Zeigt Empfehlung und Status im kompakten Modus. Das Fenstersymbol rechts zeigt den Kontaktzustand und klappt bei einem Tipp die Details auf oder zu. Ein gelbes Fragezeichen bedeutet unbekannt, ein neutrales steht für einen Raum ohne Fensterkontakt. Nachtlüftungshinweise und aktive Sperren bleiben sichtbar. Im visuellen Editor lässt sich die Hintergrund-Deckkraft optional auf 0–100 % einstellen; ohne Änderung bleibt dein Theme erhalten.
+- **Übersicht:** Fasst mehrere Räume zusammen; die Detailkarte öffnet sich erst beim Antippen.
+- **Historienkarte:** Zeigt vorhandene Messwertverläufe. Optional können zusätzliche Historien ab der Aktivierung aufgezeichnet werden – frühere Werte werden nicht nachträglich erfunden.
+
+[**Dashboard-Karten →**](docs/DASHBOARD.md) · [**Historienkarte einrichten →**](docs/HISTORIE.md)
+
+In der Historie wählst du einen Zeitpunkt direkt im Graphen mit Maus oder Finger. Der Pfeil unter dem Graphen merkt sich, ob du die Einzelwerte im Alltag sehen möchtest. Am rechten Rand oder nach fünf Minuten ohne Interaktion kehrt die Karte zur Liveansicht zurück.
+
+## Sprachen, Daten und Datenschutz
+
+Die Länderkarte und die 402 [Kreiswarngebiete des Deutschen Wetterdienstes](custom_components/lueftungsberater/assets/SOURCES.md) sind im Paket enthalten. NINA kann damit Teilgebiete einer deutschen Warnung schon beim ersten Start unterscheiden. Erst bei der ersten Nutzung von MeteoAlarm lädt Home Assistant einmalig zwei [geprüfte Originaldateien](custom_components/lueftungsberater/assets/SOURCES.md) mit zusammen rund 31,5 MB im Hintergrund. Hierfür werden keine Koordinaten mitgeschickt. Deutschland mit NINA allein und reine Remote-Empfänger benötigen diesen Download nicht. Vorhandene Installationen behalten ihre Einstellungen. Ein Neustart oder Ortswechsel lädt denselben gültigen Datenstand nicht erneut. [Details zu Aktualisierung und Ausfällen](docs/GEODATEN.md).
+
+Die Benutzeroberfläche und die eigenen Empfehlungen stehen auf **Deutsch, Englisch und Türkisch** zur Verfügung. Amtliche Originaltexte werden nicht automatisch übersetzt. Die Auswertung strukturierter Warnfelder ist von der Oberflächensprache getrennt; bei Freitexten hängt die Erkennung weiterhin von den unterstützten Sprachmodulen und Formulierungen ab.
+
+Eigene Außensensoren haben Vorrang. Fällt ein automatischer Außenluftwert aus, bleiben andere gültige Messwerte nutzbar. Fehlende Werte werden nicht erfunden. Die Integrationsdiagnostik zeigt unter anderem Datenalter, Quellenwechsel und den Stand des CO₂-Modelllaufs.
+
+Ohne Tailscale-Remote bleiben deine Raum- und Home-Assistant-Sensordaten lokal. Für automatische Wetter-, Luftqualitäts- und Warnquellen werden externe Dienste mit den für den jeweiligen Abruf benötigten Standortangaben abgefragt. Eine eingerichtete Tailscale-Verbindung überträgt aktuelle, freigegebene Raum-Snapshots, aber keine vollständige Recorder-Historie.
+
+[**Tailscale-Remote →**](docs/REMOTE.md)
+
+## Dokumentation
+
+| Thema | Beschreibung |
+| --- | --- |
+| [Einrichtung](docs/EINRICHTUNG.md) | Installation, Sensoren, Einstellungen, mobile Standorte und Benachrichtigungen |
+| [Funktionen](docs/FUNKTIONEN.md) | Raumklima, Wetter, Nachtlüftung, Sitzungen und Datenqualität |
+| [Warnungen](docs/WARNUNGEN.md) | Sicherheitsregeln, amtliche Quellen, Grenzen und mehrsprachiges CAP |
+| [Dashboard](docs/DASHBOARD.md) | Raumkarte, Übersicht und Anzeigeoptionen |
+| [Historie](docs/HISTORIE.md) | Historienkarte, Beispielkonfiguration, Recorder und Aufbewahrung |
+| [Tailscale-Remote](docs/REMOTE.md) | Einrichtung, Berechtigungen, Datenschutz und Fehlerfälle |
+| [Häufige Fragen](docs/FEHLERBEHEBUNG.md) | Typische Probleme und Hinweise zur Fehlermeldung |
+| [Übersetzen](docs/UEBERSETZEN.md) | Sprachdateien, Profilsprache und Benachrichtigungen |
+| [Entwicklungsbericht v0.12.3 Alpha](docs/ENTWICKLUNGSBERICHT-v0.12.3.md) | Begründungen, Fensterkontakte, Binärsensor, Geodaten, Laufzeiten und Grenzen |
+| [Entwicklungsbericht v0.12.2](docs/ENTWICKLUNGSBERICHT-v0.12.2.md) | Änderungen, Datenquellenrecherche, Tests, Messungen und Dateiliste |
+| [Änderungen](CHANGELOG.md) | Änderungen pro Version, einschließlich v0.12.3 |
+
+## Probleme melden und mithelfen
+
+Etwas funktioniert nicht wie erwartet? Bitte öffne ein [GitHub-Issue](https://github.com/svemmiii/lueftungsberater/issues) und nenne nach Möglichkeit deine Home-Assistant-Version, die Version des Lüftungsassistenten, betroffene Sensoren und die entsprechenden Protokollmeldungen. **Bitte keine Zugangstoken, Standortkoordinaten oder anderen privaten Daten veröffentlichen.**
+
+Die Integration ist als **Alpha** gekennzeichnet. Nicht jeder Wetterdienst und nicht jedes Land besitzt eine vollständige amtliche Warnabdeckung.
+
+**Lizenz:** [MIT](LICENSE) · **Releases:** [GitHub](https://github.com/svemmiii/lueftungsberater/releases)
