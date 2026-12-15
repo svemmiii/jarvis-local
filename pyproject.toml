@@ -2,6 +2,7 @@
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+python_files = ["test_*.py", "*_test.py", "probe_personal_023.py"]
 pythonpath = ["."]
 
 [tool.ruff]

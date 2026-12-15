@@ -160,7 +160,14 @@ async def test_capability_dialog_and_counts(installed):
         assert expected in await ask(q)
     await ask("Schalte Fensterlicht an")
     h.states.async_set(
-        eid, "on", {**h.states.get(eid).attributes, "brightness": 100, "color_temp_kelvin": 3500}
+        eid,
+        "on",
+        {
+            **h.states.get(eid).attributes,
+            "brightness": 100,
+            "color_mode": "color_temp",
+            "color_temp_kelvin": 3500,
+        },
     )
     for q, field, want in (
         ("Mach sie heller", "brightness_pct", 49),

@@ -1,5 +1,7 @@
 # Installation und Bedienung
 
+**Interner Teststand 0.2.3, Stand 11.** [Einstellungen speichern und Testinstallation zurücksetzen](SPEICHERN-v0.2.3-11.md) · [Getrenntes Green-Labor](GREEN-v0.2.3-11.md). Frühere Anleitungen weiter unten beziehen sich auf die jeweils genannte Version.
+
 **Arbeitsstand 0.2.2 in Prüfung.** Für diesen Stand gelten [Bedienung](BEDIENUNG-v0.2.2.md) und [Update von 0.2.1 mit Rückweg](MIGRATION.md). Die Freigabe steht aus.
 
 **Vorversion 0.2.1, privater Testbuild.** Die [Bedienung für 0.2.1](BEDIENUNG-v0.2.1.md) zeigt die aktuellen Menüs. Für den Umstieg von 0.2.0 sind insbesondere die [Übernahme und der Rückweg](MIGRATION.md) wichtig.

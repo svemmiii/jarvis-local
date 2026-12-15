@@ -1,0 +1,94 @@
+{
+  "mode": "http_fixture",
+  "ha": [
+    "2026.11.3"
+  ],
+  "probe_sha256": "9d24c510ff6fe0f48bfa51edceb9be1decd8bb177f8097f71f4ba1dd8b4e7a31",
+  "pytest_exit": 0,
+  "cases": 45,
+  "passed": 45,
+  "interpretations": 30,
+  "clarifications": 10,
+  "local_vetoes": 5,
+  "model_identity_verified": false,
+  "hardware_verified": false,
+  "complete_pass": true,
+  "issues": [],
+  "failed": {},
+  "times_ms": {
+    "ready": {
+      "cases": 40,
+      "ms": {
+        "n": 40,
+        "p50": 7.1,
+        "p95": 15.8,
+        "max": 23.9
+      },
+      "api_ms": {
+        "n": 40,
+        "p50": 0.4,
+        "p95": 2.5,
+        "max": 12.5
+      },
+      "model_queue_ms": {
+        "n": 40,
+        "p50": 0.002,
+        "p95": 0.005,
+        "max": 0.03
+      }
+    },
+    "loading": {
+      "cases": 0,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "api_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "model_queue_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      }
+    },
+    "unknown": {
+      "cases": 0,
+      "ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "api_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      },
+      "model_queue_ms": {
+        "n": 0,
+        "p50": null,
+        "p95": null,
+        "max": null
+      }
+    },
+    "local": {
+      "cases": 5,
+      "ms": {
+        "n": 5,
+        "p50": 1.7,
+        "p95": 10.6,
+        "max": 10.6
+      }
+    }
+  },
+  "component_sha256": "ece00c96a5c6bd3985018cb3663a38ad231ae4a6534e85a4a43936b5f79a66b0",
+  "log_sha256": "0c1949f24486f3509772298f6b303383a535a1ed8b4288ca15203d21d038b5ca"
+}

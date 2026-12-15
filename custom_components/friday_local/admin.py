@@ -12,6 +12,7 @@ from homeassistant.components import websocket_api as ws
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.core import Context, callback
 
+from . import policy
 from .access import PURPOSES, edited_grant, identify
 from .const import DOMAIN, MAX_INDEX, PANEL, ROLES
 from .messages import Messages
@@ -171,6 +172,8 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
     if scope == "revoke_all":
         mode = "revoke"
         ids = list(rt.db.grants)
+        if getattr(rt, "settings", {}).get("household_read"):
+            ids.extend(rt.automatic)
     elif scope in {"all", "assist"}:
         ids = [i.entity_id for i in items.values() if scope != "assist" or i.exposed]
     ids = list(dict.fromkeys(ids))
@@ -205,7 +208,7 @@ async def prepare(rt, uid, scope, mode, ids, role=None, minutes=None, purpose=No
             if new != old:
                 changes[key], snapshot[key] = new, item
             continue
-        if mode == "revoke" and item and rt.settings.get("everyday"):
+        if mode == "revoke" and item and policy.active(rt.settings):
             changes[key], snapshot[key] = edited_grant(item, old, "block"), item
             continue
         if mode == "revoke" and old:

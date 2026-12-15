@@ -184,7 +184,7 @@ async def test_local_refusals_do_not_call_providers(installed):
         ("Zeige meine Einkaufsliste", "no_source"),
         ("Setze Brot auf die Einkaufsliste?", "unsupported"),
         ("Timer bitte nicht starten", "unsupported"),
-        ("Bin ich zu Hause?", "denied"),
+        ("Bin ich zu Hause?", "presence_help_disabled"),
         ("Ich bin abwesend", "denied"),
         ("Schalte nichts an", "unsupported"),
     )

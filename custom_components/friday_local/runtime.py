@@ -166,6 +166,7 @@ class Runtime:
         self.last_error = ""
         self.plans = {}
         self.rights_revision = 0
+        self.settings_epoch = uuid4().hex  # A browser may survive an integration reload.
         self.settings_revision = 0
         self.consent = None
 
@@ -432,6 +433,9 @@ class Runtime:
                 previous = sess.start_turn(
                     actor, msg.lang, self.rights_revision, self.settings["context_ttl"], turn.received
                 )
+                if previous and turn.received < previous.get("issued", 0):
+                    # An input queued before a model's preview cannot confirm or edit it.
+                    raise Rejected("no_pending")
                 if previous:
                     trace_data.record(previous_slot=previous.get("type", "none"))
                 turn.had_pending = bool(previous)

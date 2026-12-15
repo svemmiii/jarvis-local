@@ -10,7 +10,10 @@ from . import (
     abilities,
     encyclopedia,
     equipment,
+    group_language,
     habits,
+    homecoming,
+    household,
     interpreter,
     light_phrases,
     live_questions,
@@ -27,7 +30,14 @@ from .actions import switch
 from .bindings import bound
 from .catalog import ROOM_METRICS
 from .const import MAX_GROUP
-from .control_proposal import alternative_command, light_wish, propose
+from .control_proposal import (
+    alternative_command,
+    confirmation,
+    light_wish,
+    numbered_proposal,
+    propose,
+    revised_percent,
+)
 from .corrections import learned_targets, propose_correction, save
 from .creative import narrative
 from .creative import respond as creative_reply
@@ -40,6 +50,7 @@ from .intents import (
     QUESTION,
     STOP,
     VERB,
+    Command,
     clean,
     guard_exact,
     invalid_ordinal,
@@ -48,18 +59,30 @@ from .intents import (
     search_items,
     target_matches,
 )
-from .language import inventory, uncertain_negation
-from .local_facts import local_answer
-from .metadata import description, subject
+from .language import POSSIBLE_WRITE, inventory, uncertain_negation
+from .levels import Relative, adjust
+from .local_facts import calendar_duration, local_answer
+from .meaning import Intent, Request
+from .metadata import correction, description, known_rooms, subject
 from .model import Rejected, Reply, words
-from .plans import date_text, plan_stamp, resume_schedule, timed
+from .plans import date_text, plan_stamp, resume_schedule, retract_reviewed, timed
 from .policy import all_grants, effective
 from .provider import quote
 from .public_questions import eligible
 from .queries import energy_history, query, valid_refs, where
 from .readings import reading, sources, weather
-from .schedule import conversational_job, is_job_followup, is_timer_withdrawal, named_time_left
+from .schedule import (
+    CHECK_TIMERS,
+    KEEP_NAMED_TIMER,
+    KEEP_TIMER,
+    conversational_job,
+    is_job_followup,
+    named_time_left,
+    timer_transition,
+    withdrawal_request,
+)
 from .semantic import semantic_read
+from .timer_questions import running_request, timer_question
 from .understanding import identity, knowledge, needs_live, self_reply, social
 
 # Keep punctuation available to all handlers, including confirmations that
@@ -93,7 +116,9 @@ def refs(items):
     return tuple((i.entity_id, i.identity) for i in items)
 
 
-async def operate(rt, actor, msg, sess, items, action, pct=None, *, retry=None, decrease_only=False):
+async def operate(
+    rt, actor, msg, sess, items, action, pct=None, *, retry=None, decrease_only=False, approval=None
+):
     if not items:
         raise Rejected("no_target")
     if len(items) == 1 and (
@@ -109,7 +134,7 @@ async def operate(rt, actor, msg, sess, items, action, pct=None, *, retry=None, 
     key = (refs(items), action)
     repeated = retry == key and len(items) == 1 and action == "on" and pct is None
     ok, sent, errors = await switch(
-        rt, actor, items, action, pct, repeat=repeated, decrease_only=decrease_only
+        rt, actor, items, action, pct, repeat=repeated, decrease_only=decrease_only, approval=approval
     )
     if len(ok) != len(items):
         if len(items) > 1:
@@ -213,6 +238,19 @@ def sensor_reply(rt, actor, msg, sess, pool, role):
         return choice(rt, actor, msg, sess, pool, "", None, role)
     text = reading(rt, actor, msg, pool[0], role)
     sess.kind, sess.ids, sess.role = "read", refs(pool), role
+    # Session.complete discards control on other topics. A state check may
+    # keep the same confirmed lighting target, never a new switch.
+    if (
+        not role
+        and (
+            pool[0].domain == "light"
+            or pool[0].domain == "switch"
+            and effective(rt, pool[0]).purpose == "lighting"
+        )
+        and (prior := sess.recall("control"))
+        and prior[0] == sess.ids
+    ):
+        sess.kind = "control"
     return Reply(text, completed_read="read")
 
 
@@ -369,11 +407,526 @@ async def scoped_items(rt, actor, text, raw, *, narrow=False):
     return items, scope
 
 
+def current_brightness(rt, actor, item):
+    interpreter.check_dimmer(rt, actor, item)
+    state = rt.hass.states.get(item.entity_id)
+    if state.state != "on":
+        raise Rejected("light_off")
+    value = state.attributes.get("brightness")
+    if type(value) is not int or not 1 <= value <= 255:
+        raise Rejected("brightness_unknown")
+    return value
+
+
+def validate_light_preview(rt, actor, slot, item):
+    if (
+        slot["expires"] <= monotonic()
+        or slot["catalog"] != rt.catalog.selection_version
+        or slot["revision"] != rt.rights_revision
+        or slot["metadata"] != item
+        or effective(rt, item).purpose != slot["purpose"]
+    ):
+        raise Rejected("targets_changed")
+    interpreter.check_dimmer(rt, actor, item)
+    if "relative_base" in slot and current_brightness(rt, actor, item) != slot["relative_base"]:
+        raise Rejected("brightness_changed")
+
+
+async def device_request(rt, actor, msg, sess, request, pool, *, group=False, retry=None, proposed=False):
+    """Apply local authorization to a bound device meaning regardless of origin."""
+    rt.check_request()
+    if request.negation_scope != "none":
+        raise Rejected("uncertain_negation")
+    if request.intent == Intent.CONTROL:
+        if proposed:
+            if len(pool) != 1:
+                raise Rejected("which_target")
+            if request.operation == "step":
+                if (
+                    request.metric != "brightness"
+                    or request.relative_direction not in {"up", "down"}
+                    or request.value is not None
+                ):
+                    raise Rejected("schema")
+                base = current_brightness(rt, actor, pool[0])
+                direction = 1 if request.relative_direction == "up" else -1
+                percent = adjust(max(1, base * 100 / 255), 1, 100, Relative(direction * 5))
+                if (round(255 * percent / 100) - base) * direction <= 0:
+                    return msg.reply("brightness_limit")
+                rt.note("control_proposal", "brightness", count=1)
+                result = confirmation(
+                    rt, actor, msg, sess, pool[0], Command("level", pool[0].name, percent)
+                )
+                sess.pending["relative_base"] = base
+                return result
+            if request.operation == "level":
+                if request.metric != "brightness" or request.unit != "percent":
+                    raise Rejected("schema")
+                interpreter.check_dimmer(rt, actor, pool[0])
+            elif request.operation not in {"on", "off"} or request.value is not None:
+                raise Rejected("which_target")
+            # Approval binds metadata, purpose, identity, actor, revision and expiry.
+            # Only a separate, unambiguous user turn may call operate().
+            rt.note("control_proposal", count=1)
+            return confirmation(
+                rt, actor, msg, sess, pool[0], Command(request.operation, pool[0].name, request.value)
+            )
+        return await select_control(
+            rt, actor, msg, sess, pool, group, request.operation, request.value, retry=retry
+        )
+    if request.intent != Intent.READ:
+        raise Rejected("schema")
+    if request.operation == "level":
+        if len(pool) != 1:
+            raise Rejected("which_target")
+        item = pool[0]
+        require(rt, actor, item)
+        rt.note("read", request.metric)
+        response = abilities.live_level(msg, item, rt.hass.states.get(item.entity_id), request.metric)
+        sess.kind, sess.ids, sess.role = "read", refs(pool), request.metric
+        return response
+    role = request.metric
+    if proposed and pool[0].domain == "sensor":
+        role = effective(rt, pool[0]).role or pool[0].kind
+    rt.note("state", role, count=len(pool))
+    return sensor_reply(rt, actor, msg, sess, pool, role)
+
+
+def presence_status(rt, actor, msg, request):
+    if not actor.owner:
+        raise Rejected("denied")
+    if not rt.settings.get("presence_enabled"):
+        trace_data.record(presence_reason="disabled")
+        raise Rejected("presence_help_disabled")
+    rt.note("presence")
+    rt.presence.update()
+    state = rt.presence.rest if request.operation == "quiet" else rt.presence.state
+    if state == "unknown" and request.operation == "status":
+        trace_data.record(presence_reason=rt.presence.reason)
+        if rt.presence.reason == "conflict":
+            return msg.reply("presence_conflict")
+        reason, _ = rt.presence.guidance()
+        if reason in {"conflict", "configured"}:
+            return msg.reply("presence_conflict" if reason == "conflict" else "presence_no_evidence")
+        trace_data.record(presence_reason=reason)
+        return msg.reply("presence_help_" + reason)
+    return msg.reply("assessment", value=msg.say("state_" + state))
+
+
+async def interpret_unmatched(rt, actor, msg, sess, raw, text, previous, prior, *, brightness=None):
+    result = await interpreter.fallback(rt, actor, msg, raw, text, previous, prior, brightness=brightness)
+    if result is None:
+        return None
+    proposal, item = result
+    rt.check_request()
+    if item is not None:
+        return await device_request(rt, actor, msg, sess, proposal, [item], proposed=True)
+    if proposal.intent == Intent.TIMER:
+        job = rt.db.jobs.get(prior[0])
+        if not job or job["kind"] != "timer":
+            raise Rejected("no_job")
+        rt.note("job")
+        return await rt.scheduler.handle_request(
+            actor, msg, raw, "restzeit timer", session=sess, reference=prior[0]
+        )
+    if proposal.intent == Intent.PRESENCE:
+        return presence_status(rt, actor, msg, proposal)
+    if proposal.intent == Intent.SOCIAL and not PRIVATE.search(text):
+        rt.note("social")
+        return msg.reply("greeting" if proposal.operation == "greeting" else "social_" + proposal.operation)
+    if proposal.intent == Intent.GENERAL and not (
+        PRIVATE.search(text)
+        or needs_live(text)
+        or PERSONAL.search(raw)
+        or POSSIBLE_WRITE.search(text)
+        or subject(text)
+        or previous in {"job", "control", "read"}
+    ):
+        rt.note("knowledge")
+        answer, ask = await local_general_answer(
+            rt, actor, msg, sess, raw, previous_general=previous == "general"
+        )
+        return Reply(answer, ask)
+    rt.note("clarify")
+    return msg.reply(
+        {"target": "which_target", "metric": "which_source"}.get(proposal.question, "semantic_unclear"),
+        ask=True,
+    )
+
+
+async def interpret_level(rt, actor, msg, sess, raw, text, previous, prior, brightness):
+    rt.note("brightness_request")
+    answer = await interpret_unmatched(
+        rt, actor, msg, sess, raw, text, previous, prior, brightness=brightness
+    )
+    return answer or msg.reply("brightness_rephrase", ask=True)
+
+
+async def group_reply(rt, actor, msg, sess, raw, text, old_kind, prior, old_ids, pending):
+    """Route one read-only group intent. Never forward a follow-up to a model."""
+
+    def clarify():
+        rt.note("clarify")
+        return msg.reply("group_rephrase", ask=True)
+
+    if not pending and old_kind != "creative":
+        follows = old_kind == "contact_read" or bool(prior and prior[0] in household.CONTACT)
+        if contact := live_questions.named_contact(rt, actor, raw, text, follows):
+            answer = await checked_search(rt, actor, household.single_contact(rt, actor, msg, contact))
+            # The next turn can ask about another explicit contact. Never
+            # retain a target for operation, or an earlier sensor value.
+            sess.kind = "contact_read"
+            rt.note("state", count=1)
+            return answer
+    query = household.parse(rt.hass, text)
+    if not query and not pending:
+        if old_kind == "aggregate" and group_language.frame(text):
+            if not group_language.literal_read(raw) or not (
+                query := household.follow(rt.hass, text, prior)
+            ):
+                return clarify()
+        elif hint := household.group_hint(rt.hass, text):
+            if hint.direct:
+                if (
+                    not group_language.literal_read(raw)
+                    or old_kind == "creative"
+                    or interpreter.mentions(text, rt.catalog.exact_names)
+                    or people.companion_mentioned(rt, text)
+                ):
+                    return clarify()
+                trace_data.record(mapping="local")
+            else:
+                result = await interpreter.fallback(
+                    rt, actor, msg, raw, text, old_kind, old_ids, group=hint
+                )
+                if result is None or result[0].intent != Intent.AGGREGATE:
+                    return clarify()
+                rt.check_request()
+            query = hint.question
+        elif survey := household.opening_survey(rt.hass, text):
+            if (
+                old_kind == "creative"
+                or not group_language.literal_read(raw)
+                or interpreter.mentions(text, rt.catalog.exact_names)
+                or people.companion_mentioned(rt, text)
+            ):
+                return clarify()
+            query = survey
+            trace_data.record(mapping="local")
+        elif group_language.filtered_read(text):
+            return clarify()
+    if not query:
+        return None
+    rt.note("state")
+    binding = household.context(rt.hass, query)
+    answer = await checked_search(rt, actor, household.answer(rt, actor, msg, query))
+    if binding != household.context(rt.hass, query):
+        raise Rejected("targets_changed")
+    sess.measurement = binding
+    sess.kind = "aggregate"
+    if query.switch_only:
+        return Reply(msg.say("outlet_switch_only") + " " + answer.text)
+    return answer
+
+
+def _single_light(rt, item):
+    """Recheck the kind, purpose and current state after access was verified."""
+    state = rt.hass.states.get(item.entity_id)
+    return (
+        item.physical
+        and not equipment.display_light(item)
+        and (
+            item.domain == "light" or item.domain == "switch" and effective(rt, item).purpose == "lighting"
+        )
+        and state is not None
+        and state.state in {"on", "off"}
+        and "entity_id" not in state.attributes
+    )
+
+
+def _verify_named_light(rt, actor, sess, item, catalog, rights):
+    """The actual HA dispatch may happen after a registry or purpose edit."""
+    if (
+        sess.invalidated
+        or catalog != rt.catalog.selection_version
+        or not rt.catalog.selection_ready
+        or rights != rt.rights_revision
+        or rt.catalog.exact_names.get(words(item.name), ()) != {item.entity_id}
+        or any(row["entity"] == item.entity_id for row in rt.planner.tasks.values())
+    ):
+        raise Rejected("targets_changed")
+    require(rt, actor, item, 2)
+    if not _single_light(rt, item):
+        raise Rejected("targets_changed")
+
+
+async def _operate_named_light(rt, actor, msg, sess, order, retry):
+    target, action = order
+    (item,) = restore_items(rt, actor, (target,), 2)
+    catalog, rights = rt.catalog.selection_version, rt.rights_revision
+
+    def verify():
+        _verify_named_light(rt, actor, sess, item, catalog, rights)
+
+    verify()
+    rt.note("control", count=1)
+    trace_data.record(mapping="local", reference_source="explicit")
+    return await operate(rt, actor, msg, sess, [item], action, retry=retry, approval=verify)
+
+
+def direction_question(rt, actor, msg, sess, raw, s):
+    """Ask for a new instruction. Never retain a guessed direction or a proposal."""
+    rt.note("clarify")
+    if (actor.owner or actor.personal) and not actor.shared and not rt.catalog.over_limit:
+        item = light_phrases.direction_subject(raw, s, rt.catalog)
+        if item and rt.catalog.selection_ready and permitted(rt, actor, item, 2, fresh=True):
+            if _single_light(rt, item) and not any(
+                row["entity"] == item.entity_id for row in rt.planner.tasks.values()
+            ):
+                sess.kind = "direction_question"
+                sess.remember(
+                    "direction_target",
+                    (sess.sequence + 1, item, rt.catalog.selection_version, rt.rights_revision),
+                )
+                return msg.reply("power_direction", name=item.name, ask=True)
+    return msg.reply("power_rephrase", ask=True)
+
+
+async def direction_answer(rt, actor, msg, sess, action, saved, raw, text):
+    issued, (sequence, item, catalog, rights) = saved
+    expires = issued + min(30, sess.ttl)
+
+    def verify():
+        if (
+            actor.shared
+            or not (actor.owner or actor.personal)
+            or sess.sequence != sequence
+            or sess.last_request < issued
+            or monotonic() >= expires
+        ):
+            raise Rejected("targets_changed")
+        _verify_named_light(rt, actor, sess, item, catalog, rights)
+
+    verify()
+    if item.domain == "switch" and action not in {"on", "off", "state"}:
+        return msg.reply("lamp_read_choice", ask=True)
+    if action == "interpret_read":
+        hint = interpreter.light_read_hint(raw, text, rt.catalog)
+        if hint:
+            result = await interpreter.fallback(
+                rt,
+                actor,
+                msg,
+                raw,
+                text,
+                "direction_question",
+                refs([item]),
+                light_read=hint,
+                verify_read=verify,
+            )
+            verify()
+            if result and result[0].intent == Intent.READ and result[1] == item:
+                return await device_request(rt, actor, msg, sess, result[0], [item], proposed=True)
+        return msg.reply("lamp_read_choice", ask=True)
+    if action == "state":
+        rt.note("state", count=1)
+        return sensor_reply(rt, actor, msg, sess, [item], "")
+    if action in {"brightness", "kelvin", "brightness_kelvin"}:
+        request = Request(Intent.READ, "level", target_description="", metric=action)
+        return await device_request(rt, actor, msg, sess, request, [item])
+    if action not in {"on", "off"}:
+        raise Rejected("unsupported")
+    rt.note("control", count=1)
+    return await operate(rt, actor, msg, sess, [item], action, approval=verify)
+
+
+async def clarify_scope(rt, actor, msg, sess, raw, text, previous, pending, goal):
+    """Reuse a single existing local read question before an unrelated fallback."""
+    if (
+        msg.lang != "de"
+        or pending
+        or actor.shared
+        or not (actor.owner or actor.personal)
+        or rt.catalog.over_limit
+        or MULTI.search(text)
+        or VERB.match(text)
+        or BLOCK.search(text)
+        or not re.fullmatch(r"[a-zäöüß ,]+[.!?]?", raw.strip(), re.I)
+        or interpreter.mentions(text, rt.catalog.exact_names)
+    ):
+        return None
+    options = interpreter.choices(text, previous)
+    if len(options) != 1 or options[0].intent != goal:
+        return None
+    if goal == interpreter.Goal.HISTORIC:
+        days = re.findall(r"\b(?:heute|gestern|vorgestern)\b", text)
+        if days != [options[0].period]:
+            return None
+    elif goal != interpreter.Goal.MOBILE:
+        return None
+    return await interpreter.execute(rt, actor, msg, sess, options[0], raw, text, previous)
+
+
+async def _lamp_state(rt, actor, msg, sess, lamp):
+    # The exact index contains inaccessible devices too. The read uses
+    # require(fresh=True) and the standard account and revision check.
+    async def exact_state():
+        guard_exact(rt, actor, lamp.name, 1)
+        return sensor_reply(rt, actor, msg, sess, [lamp], "")
+
+    answer = await checked_search(rt, actor, exact_state())
+    trace_data.record(authorized_candidates=1)
+    rt.note("state", count=1)
+    return answer
+
+
+async def _lamp_level(rt, actor, msg, sess, values, old_kind, old_ids):
+    target, metric = values
+    if target:
+        guard_exact(rt, actor, target, 1)
+        item = rt.catalog.live(next(iter(rt.catalog.exact_names[target])))
+        if not item or item.domain != "light":
+            raise Rejected("which_target")
+        pool = [item]
+    else:
+        pool = restore_items(rt, actor, old_ids)
+    trace_data.record(
+        mapping="local", ability=metric, reference_source="explicit" if target else "previous"
+    )
+    request = Request(Intent.READ, "level", target_description=target, metric=metric)
+    reply = await device_request(rt, actor, msg, sess, request, pool)
+    if old_kind == "control" and old_ids == sess.ids:
+        sess.kind = "control"
+    return reply
+
+
+async def _read_during_choice(rt, actor, msg, sess, raw, text):
+    """A complete new question cannot commit or inherit an older selection."""
+    if rt.catalog.over_limit:
+        return None
+    values = live_questions.lamp_properties(raw, text, rt.catalog, focused=False)
+    lamp = None if values else live_questions.named_light(rt, actor, raw, text)
+    if not lamp and not (values and values[0]):
+        return None
+    trace_data.record(slot_reason="topic_change")
+    if not rt.catalog.selection_ready:
+        raise Rejected("targets_changed")
+    if lamp:
+        return await _lamp_state(rt, actor, msg, sess, lamp)
+    return await _lamp_level(rt, actor, msg, sess, values, "", ())
+
+
+def replaceable_question(pending):
+    """Only unbound power targets and read slots can yield to a fresh fragment."""
+    if pending.get("type") == "feature":
+        return (
+            pending.get("needs_name")
+            and pending.get("op") in {"on", "off"}
+            and pending.get("value") is None
+        )
+    return pending.get("type") == "intent_slot" and pending["option"].intent in {
+        interpreter.Goal.HISTORIC,
+        interpreter.Goal.MOBILE,
+    }
+
+
+async def changed_question(rt, actor, msg, sess, raw, text, pending):
+    """Resolve self-contained reads or a new direction prompt, never dispatch a write."""
+    if rt.catalog.over_limit or BLOCK.search(text) or len(raw) > 165 or pending["expires"] <= monotonic():
+        return None
+    if (
+        light_phrases.uncertain_direction(text)
+        or light_phrases.rephrase_power(text, rt.catalog.exact_names)
+    ) and light_phrases.direction_subject(raw, text, rt.catalog):
+        return direction_question(rt, actor, msg, sess, raw, text)
+    if (
+        actor.shared
+        or not (actor.owner or actor.personal)
+        or not equipment.fragment(text)
+        or not re.fullmatch(r"[a-zäöüß ,]+[.!?]?", raw.strip(), re.I)
+        or MULTI.search(text)
+        or interpreter.mentions(text, rt.catalog.exact_names)
+    ):
+        return None
+    current = pending["option"].intent if pending.get("type") == "intent_slot" else None
+    if current != interpreter.Goal.MOBILE and people.OWNER.search(text):
+        mobile = people.MobileQuery.parse(text)
+        if mobile.own and not mobile.foreign() and (read := mobile.type_answer(raw, msg.lang)):
+            if read.metric in {"battery", "charging"}:
+                result = await people.answer(rt, actor, msg, sess, text, (), query=read)
+                if result is None:
+                    raise Rejected("device_binding")
+                return result
+    if current != interpreter.Goal.HISTORIC and (
+        match := re.fullmatch(r"(?:(?:der|die|das|den) )?([a-z]+) (?:im|in der|in dem) (.+)", text)
+    ):
+        role = subject(match[1])
+        if role not in ROOM_METRICS or retrospect.HISTORY.search(text):
+            return None
+        rooms = [
+            name
+            for name, aliases in known_rooms(rt.hass).items()
+            if match[2] in {words(r) for r in (name, *aliases)}
+        ]
+        if len(rooms) != 1:
+            return None
+        _, areas, floors = where(rt, actor, text, ())
+        if areas != set(rooms) or floors:
+            return None
+        items, _ = await scoped_items(rt, actor, text, raw)
+        return await checked_search(rt, actor, query(rt, actor, msg, sess, text, role, items, ()))
+    return None
+
+
+async def _room_lamp(rt, actor, text, label):
+    """Bind the spoken area exactly, before filtering by the caller's access."""
+    rooms, areas, floors = where(rt, actor, text, ())
+    if len(areas) != 1 or floors:
+        raise Rejected("ask_location")
+    room = next(iter(areas))
+    if label not in {words(name) for name in (room, *rooms[room])}:
+        raise Rejected("ask_location")
+    if not rt.catalog.selection_ready:
+        raise Rejected("targets_changed")
+    version = rt.catalog.selection_version, rt.rights_revision
+    matches = []
+    async for item in search_items(rt.catalog.items.values()):
+        if item.domain not in {"light", "switch"}:
+            continue
+        grant = effective(rt, item)
+        alias, override = correction(item, grant)
+        if alias and words(alias) in {label, "licht", "licht im " + label}:
+            raise Rejected("which_target")
+        if room not in {item.area, override}:
+            continue
+        if equipment.function(item, grant) != "lighting":
+            continue
+        if (
+            item.area != room
+            or (item.domain == "switch" and (not grant or grant.purpose != "lighting"))
+            or (override and override != room)
+            or not item.physical
+            or equipment.display_light(item)
+        ):
+            raise Rejected("which_target")
+        state = rt.hass.states.get(item.entity_id)
+        if not state or item.platform == "group" or "entity_id" in state.attributes or matches:
+            raise Rejected("which_target")
+        matches.append(item)
+    if version != (rt.catalog.selection_version, rt.rights_revision) or not rt.catalog.selection_ready:
+        raise Rejected("targets_changed")
+    return restore_items(rt, actor, refs(matches), 2)
+
+
 async def route(rt, actor, msg, sess, raw):
     before = monotonic()
     if not raw.isascii():
         raw = QUESTION_MARKS.sub("?", raw)
     s = clean(raw)
+    # A complete read-out request names exactly one sensor. Preserve the raw
+    # ID for permission checks, punctuation and the explicit-ID constraint below.
+    if match := re.fullmatch(r"lies (sensor\.[a-z0-9_]+) vor[.!]?", raw.strip(), re.I):
+        s = "wie ist der zustand von " + words(match[1])
     retry = sess.recall("already", 30)
     sess.refs.pop("already", None)
     trace_data.record(
@@ -385,6 +938,11 @@ async def route(rt, actor, msg, sess, raw):
         s = "prozent"
     if not s:
         raise Rejected("unsupported")
+    if sess.rights_changed and re.fullmatch(
+        r"(?:und )?(?:(?:mache?|schalte?|knipse?) )?(?:es|sie|ihn|das) (?:jetzt )?(?:wieder )?(?:an|ein|aus|einschalten|ausschalten)",
+        s,
+    ):
+        raise Rejected("targets_changed")
     if sess.expired and s in {"ja", "yes", "nein", "no"}:
         if sess.expired == "paid":
             raise Rejected("denied")
@@ -396,10 +954,40 @@ async def route(rt, actor, msg, sess, raw):
         sess.role,
         sess.pending,
     )
-    previous = sess.measurement if old_kind == "read" else ()
+    previous: tuple = sess.measurement if old_kind == "read" else ()
+    previous_group = sess.measurement if old_kind == "aggregate" else ()
     peer_pair = sess.pair if sess.from_peer else ()
     previous_creative = sess.creative if old_kind == "creative" else ()
     sess.reset(keep=True)
+    direction = sess.refs.pop("direction_target", None)
+    if direction and not pending and msg.lang == "de" and old_kind == "direction_question":
+        action = light_phrases.new_direction(raw)
+        if action == "withdraw":
+            return msg.reply("power_unchanged")
+        if action == "unclear":
+            return msg.reply("power_rephrase", ask=True)
+        if not action and re.fullmatch(
+            r"(?:und )?wie ?viel prozent hat (?:sie|die|es)(?: denn)?(?: noch)?", s
+        ):
+            # Could also be a charge level. Do not send it to a prose model.
+            return msg.reply("lamp_read_choice", ask=True)
+        if not action and not rt.catalog.over_limit:
+            if values := live_questions.lamp_properties(raw, s, rt.catalog, focused=True):
+                target, metric = values
+                if not target:
+                    action = metric
+        if not action and not rt.catalog.over_limit and not BLOCK.search(s):
+            # Reuse the read-only parser, never the action parser. An explicit
+            # new device must still be resolved as a fresh topic.
+            target = spoken.state_target(s, rt.catalog.exact_names) or read_target(s)
+            if target in {"sie", "es", "die", "das"}:
+                action = "state"
+            elif interpreter.light_read_hint(raw, s, rt.catalog):
+                action = "interpret_read"
+        if action:
+            if rt.catalog.over_limit or interpreter.mentions(words(raw), rt.catalog.exact_names):
+                raise Rejected("which_target")
+            return await direction_answer(rt, actor, msg, sess, action, direction, raw, s)
     # A named third-party registration must not reach the unscoped battery
     # search, private follow-up selection, or a model prompt. Public lookups
     # check *all* registrations again, including the owner's, before sending.
@@ -432,12 +1020,144 @@ async def route(rt, actor, msg, sess, raw):
         part in ADDRESS_WORDS for part in words(raw[: mark.start()]).split()
     ):
         raise Rejected("unsupported")
+    if msg.lang == "de" and memory.private_request(s):
+        if answer := await memory.recall(rt, actor, msg, sess, raw, s, pending):
+            return answer
+        raise Rejected("memory_refused")
+    if (
+        msg.lang == "de"
+        and pending.get("type") == "proposed_control"
+        and pending.get("action") == "level"
+        and ("%" in raw or "prozent" in s)
+    ):
+        # A fresh absolute proposal replaces the previous slot, preserving its original deadline.
+        # Neither the old nor the new value is dispatched on this turn.
+        if (
+            (value := revised_percent(raw))
+            and "relative_base" not in pending
+            and light_phrases.literal_span(words(raw).split(), rt.catalog.exact_names) is None
+        ):
+            (item,) = restore_items(rt, actor, pending["ids"], 2)
+            validate_light_preview(rt, actor, pending, item)
+            rt.note("control_proposal", "brightness", count=1)
+            trace_data.record(
+                mapping="local", parameter_check="literal_percent", reference_source="pending"
+            )
+            result = confirmation(rt, actor, msg, sess, item, Command("level", item.name, value))
+            sess.pending["expires"] = min(pending["expires"], sess.pending["expires"])
+            return result
+        trace_data.record(slot_reason="uncertain_consent")
+        return msg.reply("brightness_rephrase", ask=True)
+    # A stand-alone ordinal without an open list has no position to bind.
+    # Never ask an interpreter to reconstruct discarded device choices.
+    if (
+        msg.lang == "de"
+        and not pending
+        and old_kind not in {"general", "creative"}
+        and s.startswith(("die ", "den ", "der ", "das ", "nummer ", "nr ", "nr. ", "option "))
+        and equipment.choice_number(s) is not None
+    ):
+        rt.note("clarify")
+        return msg.reply("selection_missing", ask=True)
     if pending and pending.get("type") != "unit" and invalid_ordinal(raw, s):
         sess.pending = pending
         return msg.reply("ordinal_format", ask=True)
+    if not pending and old_kind == "plan" and len(old_ids) == 1 and msg.lang == "de":
+        if re.fullmatch(
+            r"(?:(?:ihn |sie )?nicht abbrechen|brich (?:die geplante schaltung|den plan|ihn|sie) nicht ab"
+            r"|(?:loesche?|storniere?) (?:die geplante schaltung|den plan|ihn|sie) nicht)",
+            s,
+        ):
+            return msg.reply("plan_keep")
+        if withdrawal := withdrawal_request(raw, s, plan=True):
+            if (
+                actor.shared
+                or not (actor.owner or actor.personal)
+                or rt.catalog.over_limit
+                or interpreter.mentions(s, rt.catalog.exact_names)
+            ):
+                return msg.reply("plan_cancel_help")
+            return await retract_reviewed(
+                rt, actor, msg, sess, old_ids[0], elliptical=withdrawal == "elliptical"
+            )
+    if (
+        not pending
+        and old_kind == "job"
+        and len(old_ids) == 1
+        and (actor.owner or actor.personal)
+        and not rt.catalog.over_limit
+        and "timer" not in rt.catalog.exact_names
+        and withdrawal_request(raw, s)
+    ):
+        return await rt.scheduler.withdrawal_end(actor, msg, sess, old_ids[0])
+    # Only the preceding, fully parsed withdrawal can bind a negated desire
+    # to an affirmative cancellation. Other negations remain vetoes.
+    bound_timer = (
+        not pending
+        and old_kind == "job"
+        and len(old_ids) == 1
+        and (actor.owner or actor.personal)
+        and rt.db.jobs.get(old_ids[0], {}).get("kind") == "timer"
+    )
+    if veto := KEEP_NAMED_TIMER.fullmatch(s):
+        if (
+            bound_timer
+            and not rt.catalog.over_limit
+            and veto[1] not in rt.catalog.exact_names
+            and re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I)
+        ):
+            return await rt.scheduler.transition(actor, msg, sess, old_ids[0], None, keep_name=veto[1])
+        return msg.reply("timer_keep")
+    if KEEP_TIMER.fullmatch(s) or bound_timer and s in {"nicht abbrechen", "ihn nicht abbrechen"}:
+        if bound_timer and re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I):
+            return await rt.scheduler.transition(actor, msg, sess, old_ids[0], None)
+        return msg.reply("timer_keep")
+    if bound_timer and (change := timer_transition(raw, s)):
+        return await rt.scheduler.transition(actor, msg, sess, old_ids[0], change)
+    if msg.lang == "de" and (running := running_request(raw, s)):
+        rt.note("job")
+        if running.operation == "cancel" and (
+            pending or rt.catalog.over_limit or "timer" in rt.catalog.exact_names
+        ):
+            raise Rejected("name_job")
+        return await rt.scheduler.running_timers(actor, msg, sess, running, s)
+    if CHECK_TIMERS.fullmatch(s):
+        rt.note("job")
+        return await rt.scheduler.handle_request(actor, msg, raw, "liste timer", session=sess)
     if uncertain_negation(s):
         trace_data.record(mapping="possible_negation")
         return msg.reply("uncertain_negation")
+    if (
+        msg.lang == "de"
+        and not pending
+        and old_kind in {"control", "read"}
+        and re.fullmatch(
+            r"(?:(?:und|dann) )?lass(?:e)? (?:es|sie|ihn|das licht) (?:lieber |doch )?(?:aus|an)", s
+        )
+        and re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I)
+    ):
+        rt.note("clarify")
+        return msg.reply("power_unchanged")
+    if msg.lang == "de" and not pending and light_phrases.ambiguous_power(raw, s):
+        # Ambiguity is not a proposed action. Even a following "yes"
+        # must not select a target or one of two opposite directions.
+        rt.note("clarify")
+        return msg.reply("power_rephrase", ask=True)
+    if msg.lang == "de":
+        replaceable = replaceable_question(pending)
+        if (
+            (not pending or replaceable)
+            and interpreter.MOBILE_CLASS.search(s)
+            and not people.other_person(s)
+            and (
+                answer := await clarify_scope(
+                    rt, actor, msg, sess, raw, s, old_kind, {}, interpreter.Goal.MOBILE
+                )
+            )
+        ):
+            return answer
+        if replaceable and (answer := await changed_question(rt, actor, msg, sess, raw, s, pending)):
+            return answer
     if re.fullmatch(
         r"(?:(?:nein|no) )?(?:abbrechen|abbruch|stoppen|cancel|nein|no|vergiss es|never mind)", s
     ) and pending.get("type") in {
@@ -449,16 +1169,18 @@ async def route(rt, actor, msg, sess, raw):
         "habit_day",
         "battery_source",
         "model_question",
+        "note_choice",
         "cancel_plan",
         "plan_intent",
         "unit",
         "timed",
         "job_choice",
         "timer_end",
+        "job_duration",
     }:
         trace_data.record(slot_reason="cancelled")
         return msg.reply("cancelled")
-    if pending.get("type") in {"job_choice", "timer_end"} or sess.expired == "timer_end":
+    if pending.get("type") in {"job_choice", "timer_end", "job_duration"} or sess.expired == "timer_end":
         if answer := await rt.scheduler.resume(actor, msg, raw, s, sess, pending):
             return answer
     if pending.get("type") in {"unit", "timed"}:
@@ -467,6 +1189,9 @@ async def route(rt, actor, msg, sess, raw):
         return answer
     if answer := await unit_dialog.resume(rt, actor, msg, sess, pending, raw, s):
         return answer
+    if msg.lang == "de" and pending.get("type") in {"select", "feature"}:
+        if answer := await _read_during_choice(rt, actor, msg, sess, raw, s):
+            return answer
     if pending.get("type") in {
         "feature",
         "history_source",
@@ -502,7 +1227,25 @@ async def route(rt, actor, msg, sess, raw):
         and (answer := await habits.handle(rt, actor, msg, sess, s, (), pending))
     ):
         return answer
-    mobile = people.MobileQuery.parse(s)
+    if msg.lang == "de" and homecoming.dated(raw, s):
+        return await homecoming.answer(rt, actor, msg, raw)
+    # Resolve the written contraction only in a closed charging question
+    # after a verified personal device. A standalone "s" may be a name.
+    mobile_text = s
+    if (
+        msg.lang == "de"
+        and old_kind == "mobile"
+        and not pending
+        and re.fullmatch(
+            r"(?:und )?(?:womit )?wird['’]s (?:(?:denn|schon|gerade|aktuell) ){0,2}(?:auf)?geladen[?.]?",
+            raw.strip(),
+            re.I,
+        )
+        and not interpreter.mentions(s, rt.catalog.exact_names)
+        and not people.companion_mentioned(rt, s)
+    ):
+        mobile_text = s.replace("wird s ", "wird es ", 1)
+    mobile = people.MobileQuery.parse(mobile_text)
     if mobile.foreign() and (
         mobile.kind
         or mobile.metric in {"battery", "charging", "dnd"}
@@ -535,16 +1278,13 @@ async def route(rt, actor, msg, sess, raw):
         raise Rejected("device_binding" if mobile.own else "mobile_private")
     if not pending and not mobile.kind and not mobile.metric and not mobile.own:
         if lamp := live_questions.named_light(rt, actor, raw, s):
-            # The exact index contains inaccessible devices too. The read uses
-            # require(fresh=True) and the standard account and revision check.
-            async def exact_state():
-                guard_exact(rt, actor, lamp.name, 1)
-                return sensor_reply(rt, actor, msg, sess, [lamp], "")
-
-            answer = await checked_search(rt, actor, exact_state())
-            trace_data.record(authorized_candidates=1)
-            rt.note("state", count=1)
-            return answer
+            return await _lamp_state(rt, actor, msg, sess, lamp)
+    if msg.lang == "de" and (
+        answer := await group_reply(
+            rt, actor, msg, sess, raw, s, old_kind, previous_group, old_ids, pending
+        )
+    ):
+        return answer
     if form := narrative(s, previous_creative):
         if PERSONAL.search(raw):
             raise Rejected("general_topic")
@@ -616,6 +1356,27 @@ async def route(rt, actor, msg, sess, raw):
         if s in {"jetzt ausschalten", "sofort ausschalten", "switch off now"}:
             return await operate(rt, actor, msg, sess, [item], "off")
         return msg.reply("plan_cancelled", name=item.name, when=date_text(row["due"]))
+    if not pending and msg.lang == "de" and not rt.catalog.over_limit:
+        focused = (
+            old_kind in {"control", "read"}
+            and not previous
+            and len(old_ids) == 1
+            and old_ids[0][0].startswith("light.")
+        )
+        if values := live_questions.lamp_properties(raw, s, rt.catalog, focused=focused):
+            return await _lamp_level(rt, actor, msg, sess, values, old_kind, old_ids)
+    # An explicit light question takes priority over room-temperature lookup.
+    # An unknown lamp cannot be resolved by falling back to an ambient sensor.
+    if not pending and (light_query := live_questions.named_light_level(s, rt.catalog.exact_names)):
+        target, metric = light_query
+        guard_exact(rt, actor, target, 1)
+        pool, _ = await target_matches(target, await candidates(rt, actor), all_grants(rt))
+        lamps = [i for i in pool if i.domain == "light"]
+        request = Request(Intent.READ, "level", target_description=target, metric=metric)
+        reply = await device_request(rt, actor, msg, sess, request, lamps)
+        if old_kind == "control" and old_ids == sess.ids:
+            sess.kind = "control"
+        return reply
     # A missing device binding is not an invitation to guess the current
     # state in a model. Revocation also clears the conversation references.
     if not pending and (old_kind not in {"control", "read"} or previous):
@@ -623,6 +1384,29 @@ async def route(rt, actor, msg, sess, raw):
             s, rt.catalog.exact_names
         ):
             raise Rejected("which_target")
+    if (
+        old_kind == "general"
+        and not pending
+        and msg.lang == "de"
+        and (actor.owner or actor.personal)
+        and not actor.shared
+        and not rt.catalog.over_limit
+        and not peer_pair
+        and re.fullmatch(r"[a-zäöüß ]+[.!?]?", raw.strip(), re.I)
+        and re.fullmatch(
+            r"(?:(?:dazu|hierzu|darueber) (?:haette|moechte) ich (?:gerne? )?(?:weitere|mehr) (?:details|informationen)"
+            r"|(?:vertiefe?|erweitere?|erlaeutere?) (?:die|deine) (?:letzte|vorherige) (?:erklaerung|antwort))",
+            s,
+        )
+        and not interpreter.mentions(s, rt.catalog.exact_names)
+    ):
+        if not rt.settings.get("local_url"):
+            return msg.reply("no_model")
+        rt.note("knowledge")
+        text, ask = await local_general_answer(
+            rt, actor, msg, sess, raw, previous_general=True, clarification=True
+        )
+        return Reply(text, ask, completed_read="local_model")
     if (
         old_kind in {"general", "creative"}
         and not (VERB.match(s) or BLOCK.search(s) or PRIVATE.search(s))
@@ -657,7 +1441,9 @@ async def route(rt, actor, msg, sess, raw):
         # Keep the verified device but no earlier action to repeat in a new room.
         sess.kind, sess.ids, sess.role = old_kind, old_ids, metric
         return reply
-    if not pending and (request := live_questions.room_question(rt.hass, s, previous)):
+    if not pending and (
+        request := live_questions.room_question(rt.hass, s, previous, rt.catalog.exact_names)
+    ):
         room, role, follow, wording = request
         if follow:
             valid_refs(rt, actor, previous)
@@ -666,6 +1452,11 @@ async def route(rt, actor, msg, sess, raw):
             raise Rejected("ask_location")
         items, _ = await scoped_items(rt, actor, wording, wording, narrow=True)
         return await checked_search(rt, actor, query(rt, actor, msg, sess, wording, role, items, previous))
+    if s.startswith(("wieviel", "wie viel")) and re.match(r"wie ?viele? (sekunden|minuten|stunden)\b", s):
+        # Resolve complete duration questions before 'ein' can be a power verb.
+        if result := calendar_duration(raw, msg, sess) or local_answer(raw, msg, sess):
+            rt.note("calculation_or_clock")
+            return result
     if old_kind == "conversion" and re.match(
         r"^(?:und|and|mach das|das gleiche|dasselbe|do the same|wie |what )", s
     ):
@@ -684,15 +1475,13 @@ async def route(rt, actor, msg, sess, raw):
     if unit_typo:
         raise Rejected("unit_unclear")
     if (
-        not pending
-        and old_kind == "job"
-        and len(old_ids) == 1
+        msg.lang == "de"
         and (actor.owner or actor.personal)
         and not rt.catalog.over_limit
-        and "timer" not in rt.catalog.exact_names
-        and is_timer_withdrawal(raw, s)
+        and (question := timer_question(raw, s, rt.catalog.exact_names))
     ):
-        return await rt.scheduler.withdrawal_end(actor, msg, sess, old_ids[0])
+        rt.note("job")
+        return await rt.scheduler.timer_status(actor, msg, sess, question)
     if variant := conversational_job(raw, s, old_kind == "job" and bool(old_ids), rt.catalog.exact_names):
         phrasing, request, bind_previous = variant
         if bind_previous and (
@@ -788,11 +1577,27 @@ async def route(rt, actor, msg, sess, raw):
                 return msg.reply("cancelled")
             if pending["expires"] <= monotonic():
                 return msg.reply("no_pending")
+            if "catalog" in pending and pending["catalog"] != rt.catalog.selection_version:
+                raise Rejected("targets_changed")
             confirmed = restore_items(rt, actor, pending["ids"], 2)
             if confirmed != [pending["metadata"]] or (
                 "purpose" in pending and effective(rt, confirmed[0]).purpose != pending["purpose"]
             ):
                 raise Rejected("denied")
+            if pending["action"] == "level":
+
+                def approval():
+                    validate_light_preview(rt, actor, pending, confirmed[0])
+
+                approval()
+                rt.note("control", "brightness", count=1)
+                trace_data.record(
+                    mapping="approved_level",
+                    parameter_check="small_change" if "relative_base" in pending else "literal_percent",
+                )
+                return await operate(
+                    rt, actor, msg, sess, confirmed, "level", pending["percent"], approval=approval
+                )
             return await operate(rt, actor, msg, sess, confirmed, pending["action"])
         if pending.get("type") != "paid":
             return msg.reply("no_pending")
@@ -840,13 +1645,73 @@ async def route(rt, actor, msg, sess, raw):
                         rt, actor, msg, sess, [selected], pending["action"], pending["pct"]
                     )
                 return sensor_reply(rt, actor, msg, sess, [selected], pending["role"])
+            if pending.get("pct") is None and (
+                suggestion := await numbered_proposal(
+                    rt,
+                    actor,
+                    msg,
+                    sess,
+                    raw,
+                    re.sub(r"^(?:die|das|der|den) ", "", choice),
+                    pool,
+                    pending["action"],
+                    expires=pending["expires"],
+                )
+            ):
+                return suggestion
             sess.pending = pending
             return msg.reply("choose", ask=True, names=equipment.source_labels(pool))
+    if (
+        not pending
+        and old_kind in {"control", "volume_sent"}
+        and old_action in {"step", "volume"}
+        and len(old_ids) == 1
+        and old_ids[0][0].startswith("media_player.")
+        and re.fullmatch(r"[a-zäöüß, ]+[?!.]?", raw.strip(), re.I)
+        and (
+            follow := re.fullmatch(
+                r"(?:und |dann )?(?:mach(?:e)? (?:ihn |es )?)?(?:(noch|wieder) )?(?:(?:etwas|ein wenig) )?(leiser|lauter)",
+                s,
+            )
+        )
+        and (follow[1] or "?" not in raw)
+    ):
+        (item,) = restore_items(rt, actor, old_ids, 2)
+        if old_kind == "volume_sent" and sess.recall("volume_address", 30) != (sess.sequence, item):
+            raise Rejected("targets_changed")
+        rt.note("control", count=1)
+        trace_data.record(follow_up=old_kind, mapping="local", ability="step")
+        return await abilities.send(rt, actor, msg, sess, item, "step", 1 if follow[2] == "lauter" else -1)
     manual = spoken.manual(
         raw, rt.catalog.exact_names, continuation=old_kind == "control" and len(old_ids) == 1
     )
     if not pending and old_kind not in {"plan", "unconfirmed"} and not rt.catalog.over_limit:
         previous_light = old_ids[0] if old_kind == "control" and len(old_ids) == 1 else None
+        if (
+            msg.lang == "de"
+            and old_kind != "creative"
+            and (actor.owner or actor.personal)
+            and (order := light_phrases.room_order(raw, s, rt.catalog.exact_names))
+        ):
+            target_items = await _room_lamp(rt, actor, s, order[0])
+            rt.note("control", count=1)
+            trace_data.record(mapping="local")
+            return await operate(rt, actor, msg, sess, target_items, order[1], retry=retry)
+        if (
+            msg.lang == "de"
+            and old_kind != "creative"
+            and (actor.owner or actor.personal)
+            and not actor.shared
+            and (direct := light_phrases.direct_light(raw, s, rt.catalog))
+        ):
+            return await _operate_named_light(rt, actor, msg, sess, direct, retry)
+        if (
+            msg.lang == "de"
+            and old_kind != "creative"
+            and (actor.owner or actor.personal)
+            and (literal := light_phrases.framed_light(raw, s, rt.catalog))
+        ):
+            return await _operate_named_light(rt, actor, msg, sess, literal, retry)
         if (actor.owner or actor.personal) and (
             request := light_phrases.addressed_light(raw, s, rt.catalog, previous_light)
         ):
@@ -854,11 +1719,32 @@ async def route(rt, actor, msg, sess, raw):
             (item,) = restore_items(rt, actor, (target,), 2)
             rt.note("control", count=1)
             return await operate(rt, actor, msg, sess, [item], action, retry=retry)
+        if (
+            msg.lang == "de"
+            and (actor.owner or actor.personal)
+            and previous_light
+            and previous_light[0].startswith("light.")
+            and (step := light_phrases.small_step(raw, s, rt.catalog.exact_names))
+        ):
+            (item,) = restore_items(rt, actor, old_ids, 2)
+            if equipment.display_light(item):
+                raise Rejected("which_target")
+            if "das ganze" in s:
+                # A singular conversation reference cannot authorize a broader scope.
+                state = rt.hass.states.get(item.entity_id)
+                if not state or item.platform == "group" or "entity_id" in state.attributes:
+                    raise Rejected("which_target")
+            rt.note("control", step[0], count=1)
+            trace_data.record(follow_up=old_kind, mapping="local", reference_source="previous")
+            return await abilities.send(rt, actor, msg, sess, item, *step)
         if value := light_phrases.lower_level(raw, s, rt.catalog, previous_light):
             (item,) = restore_items(rt, actor, old_ids, 2)
             rt.note("control", count=1)
             return await operate(rt, actor, msg, sess, [item], "level", value, decrease_only=True)
-        if expanded := light_phrases.light_form(raw, s, rt.catalog, previous_light):
+        if msg.lang == "de" and light_phrases.uncertain_direction(s):
+            if not (manual := light_phrases.located_swap(raw, s, rt.catalog)):
+                return direction_question(rt, actor, msg, sess, raw, s)
+        elif expanded := light_phrases.light_form(raw, s, rt.catalog, previous_light):
             manual = expanded
     if (m := FOLLOW.fullmatch(manual)) and "?" not in raw:
         trace_data.record(follow_up=old_kind or "none", mapping="local")
@@ -887,6 +1773,33 @@ async def route(rt, actor, msg, sess, raw):
             restore_items(rt, actor, old_ids, 2),
             "on" if m[1] in {"on", "an", "ein"} else "off",
         )
+    if (
+        not pending
+        and msg.lang == "de"
+        and re.fullmatch(
+            r"und (?:(?:(?:wie ist (?:denn )?)?der (?:stand|wert|messwert)|wie hoch ist (?:er|sie)) )?(?:jetzt|nun|momentan|aktuell|inzwischen|mittlerweile)",
+            s,
+        )
+    ):
+        # Refresh one authorized source. No comparison, historical estimate,
+        # device control or generic model can stand in for the measurement.
+        if (
+            old_kind != "read"
+            or old_role not in {"carbon_dioxide", "temperature", "humidity"}
+            or len(old_ids) != 1
+            or previous
+            and (len(previous) < 4 or previous[3])
+        ):
+            return msg.reply("which_source", ask=True)
+        if previous:
+            valid_refs(rt, actor, previous)
+        pool = restore_items(rt, actor, old_ids)
+        if pool[0].domain != "sensor":
+            return msg.reply("which_source", ask=True)
+        rt.note("read", old_role, count=1)
+        reply = sensor_reply(rt, actor, msg, sess, pool, old_role)
+        sess.measurement = previous
+        return reply
     if s in {
         "und in ppm",
         "in ppm",
@@ -991,7 +1904,7 @@ async def route(rt, actor, msg, sess, raw):
             unbound=sum(not i.device_id for i in items),
         )
     if re.fullmatch(
-        r"(?:ist (?:es|die lampe|das licht|sie|er) (?:jetzt |nun )?(?:an|ein|aus)|is (?:it|the light) (?:now )?(?:on|off)(?: now)?)",
+        r"(?:ist (?:es|die lampe|das licht|sie|er) (?:(?:denn|schon|jetzt|gerade|nun|momentan|noch|wieder|eigentlich) ){0,3}(?:an|ein|aus|eingeschaltet|angeschaltet|ausgeschaltet|abgeschaltet)|is (?:it|the light) (?:now )?(?:on|off)(?: now)?)",
         s,
     ) and (old_kind == "control" or not old_kind and sess.recall("control")):
         prior = restore_items(rt, actor, old_ids if old_kind == "control" else sess.recall("control")[0])
@@ -1000,6 +1913,7 @@ async def route(rt, actor, msg, sess, raw):
             or prior[0].domain == "light"
             or effective(rt, prior[0]).purpose == "lighting"
         ):
+            rt.note("state", count=1)
             return sensor_reply(rt, actor, msg, sess, prior, "")
     if (
         m := re.fullmatch(
@@ -1014,6 +1928,12 @@ async def route(rt, actor, msg, sess, raw):
             query(rt, actor, msg, sess, "wie warm ist es im " + m[1], "temperature", items, previous),
         )
     if intent := identity(s):
+        if intent in {"permissions", "capabilities"} and (
+            answer := await clarify_scope(
+                rt, actor, msg, sess, raw, s, old_kind, pending, interpreter.Goal.MOBILE
+            )
+        ):
+            return answer
         rt.note("self")
         return self_reply(rt, actor, msg, intent, items)
     if (
@@ -1093,26 +2013,45 @@ async def route(rt, actor, msg, sess, raw):
         )
         await rt.presence.set_override(change)
         return msg.reply("presence_saved")
-    if s in {
-        "bin ich zuhause",
-        "bin ich zu hause",
+    if re.fullmatch(
+        r"(?:(?:weisst du|kannst du (?:mir )?sagen|sag mir) )?(?:bin ich|ob ich) "
+        r"(?:(?:jetzt|momentan|gerade|aktuell|noch|schon|wieder|zurzeit|denn) ){0,3}(?:daheim|zu ?hause|anwesend)"
+        r"(?: (?:gerade|momentan|aktuell|zurzeit|jetzt))?(?: bin)?",
+        s,
+    ) or s in {
         "am i home",
         "wie ist mein ruhestatus",
         "what is my quiet status",
     }:
-        if not actor.owner or not rt.settings.get("presence_enabled"):
-            raise Rejected("denied")
-        rt.presence.update()
-        return msg.reply(
-            "assessment",
-            value=msg.say(
-                "state_" + (rt.presence.rest if "ruhe" in s or "quiet" in s else rt.presence.state)
-            ),
+        return presence_status(
+            rt, actor, msg, Request(Intent.PRESENCE, "quiet" if "ruhe" in s or "quiet" in s else "status")
         )
     if result := await relations.handle(rt, actor, msg, sess, raw, s):
         return result
+    brightness = None
+    if (
+        msg.lang == "de"
+        and not pending
+        and old_kind not in {"creative", "unconfirmed", "plan"}
+        and not rt.catalog.over_limit
+        and ("%" in raw or "prozent" in s or "ich" in s)
+    ):
+        brightness = interpreter.brightness_hint(rt, raw, s, old_kind, old_ids)
+    if brightness and brightness.direction:
+        return await interpret_level(rt, actor, msg, sess, raw, s, old_kind, old_ids, brightness)
     if result := await abilities.handle(
-        rt, actor, msg, sess, raw, s, items, old_kind, old_ids, pending, form=manual
+        rt,
+        actor,
+        msg,
+        sess,
+        raw,
+        s,
+        items,
+        old_kind,
+        old_ids,
+        pending,
+        form=manual,
+        defer_level=brightness.percent if brightness else None,
     ):
         return result
     if result := light_wish(rt, actor, msg, sess, raw, s):
@@ -1143,11 +2082,19 @@ async def route(rt, actor, msg, sess, raw):
         pool = list(dict.fromkeys((*pool, *learned)))
         rt.note("control", count=len(pool))
         if not pool:
-            return await propose(rt, actor, msg, sess, command, allowed)
+            if (
+                command.action == "level"
+                and brightness is not None
+                and brightness.percent == command.percent
+            ):
+                return await interpret_level(rt, actor, msg, sess, raw, s, old_kind, old_ids, brightness)
+            return await propose(rt, actor, msg, sess, command, allowed, raw=raw)
         pool = equipment.one_per_device(pool)
-        return await select_control(
-            rt, actor, msg, sess, pool, group, command.action, command.percent, retry=retry
+        return await device_request(
+            rt, actor, msg, sess, Request.from_command(command), pool, group=group, retry=retry
         )
+    if brightness is not None:
+        return await interpret_level(rt, actor, msg, sess, raw, s, old_kind, old_ids, brightness)
     if command := alternative_command(raw):
         guard_exact(rt, actor, command.target)
         allowed = await candidates(rt, actor, 2)
@@ -1158,7 +2105,7 @@ async def route(rt, actor, msg, sess, raw):
                 return await select_control(
                     rt, actor, msg, sess, hits, False, command.action, None, retry=retry
                 )
-        return await propose(rt, actor, msg, sess, command, allowed)
+        return await propose(rt, actor, msg, sess, command, allowed, raw=raw)
     if (
         QUESTION.match(s)
         and BLOCK.search(s)
@@ -1181,6 +2128,10 @@ async def route(rt, actor, msg, sess, raw):
     ):
         raise Rejected("unsupported")
     if re.search(r"\b(gestern|yesterday|letzte woche|last week)\b", s) and subject(s) != "energy":
+        if answer := await clarify_scope(
+            rt, actor, msg, sess, raw, s, old_kind, pending, interpreter.Goal.HISTORIC
+        ):
+            return answer
         raise Rejected("historical")
     if s.startswith(("warum ist", "wieso ist", "why is")) and re.search(r"\b(an|ein|on|off|aus)\b", s):
         if label := read_target(s.split(" ", 1)[1]):
@@ -1204,8 +2155,9 @@ async def route(rt, actor, msg, sess, raw):
         pool, _ = await checked_search(rt, actor, target_matches(target, items, all_grants(rt)))
         learned = await checked_search(rt, actor, learned_targets(rt, actor, target, items))
         pool = list(dict.fromkeys((*pool, *learned)))
-        rt.note("state", count=len(pool))
-        return sensor_reply(rt, actor, msg, sess, pool, "")
+        return await device_request(
+            rt, actor, msg, sess, Request(Intent.READ, "state", target_description=target), pool
+        )
     read_text = spoken.measurement(s, rt.catalog.exact_names)
     # Exact IDs are constraints. An unrecognized or revoked ID can never be
     # broadened into a whole-house measurement or passed to a model.
@@ -1255,6 +2207,12 @@ async def route(rt, actor, msg, sess, raw):
         general = True
     if not general:
         role = subject(read_text)
+        if role and scope == "all":
+            # Never infer "window" from a named light or a room temperature
+            # from a luminaire. Other words remain independent evidence.
+            masked = interpreter.literal_device(rt, read_text)
+            if masked != read_text:
+                role = subject(masked)
         if (
             previous
             and not role
@@ -1275,7 +2233,8 @@ async def route(rt, actor, msg, sess, raw):
             except Rejected as err:
                 if err.key != "ask_location":
                     raise
-                sess.pending = {"type": "location", "role": role or previous[0]}
+                if role or previous:
+                    sess.pending = {"type": "location", "role": role or previous[0]}
                 return msg.reply("ask_location", ask=True)
             if result is not None:
                 return result
@@ -1289,6 +2248,13 @@ async def route(rt, actor, msg, sess, raw):
         and ("?" in raw or QUESTION.match(s))
     ):
         return msg.reply("plan_cancel_help")
+    if (
+        msg.lang == "de"
+        and not pending
+        and not general
+        and light_phrases.rephrase_power(s, rt.catalog.exact_names, raw=raw)
+    ):
+        return direction_question(rt, actor, msg, sess, raw, s)
     # Keep unresolved household operations out of the free-form knowledge model.
     if re.search(
         r"\b(?:schalt\w*|einschalt\w*|ausschalt\w*|leiser|lauter|heller|dunkler|percent|prozent|turn|switch|quieter|louder|dimmer|brighter)\b|%",
@@ -1298,6 +2264,16 @@ async def route(rt, actor, msg, sess, raw):
         return msg.reply("hypothetical")
     if old_kind == "mobile" and people.unresolved_follow(s, mobile.metric):
         raise Rejected("mobile_private")
+    # Let named devices, measurements, history and schedules go first. If
+    # a scoped group question remains unresolved, never send its room to the
+    # unscoped interpreter or the general answer model.
+    if msg.lang == "de" and (
+        group_language.may_be_group(s)
+        or (change := group_language.frame(s))
+        and (change[0] != "view" or not old_kind)
+    ):
+        rt.note("clarify")
+        return msg.reply("group_rephrase", ask=True)
     if result := await creative_reply(rt, actor, msg, sess, raw, s, previous_creative):
         return result
     if (intent := social(s)) and intent != "joke":
@@ -1321,10 +2297,7 @@ async def route(rt, actor, msg, sess, raw):
         semantic_reply = await semantic_read(rt, actor, msg, sess, raw, items)
         if semantic_reply is not None:
             return semantic_reply
-    if (not general and PRIVATE.search(s)) or needs_live(s):
-        raise Rejected("no_source")
-    rt.note("knowledge")
-    if not (
+    prose = bool(
         QUESTION.match(s)
         or clarify
         or old_kind == "general"
@@ -1332,7 +2305,35 @@ async def route(rt, actor, msg, sess, raw):
         or general_followup(raw)
         or raw.rstrip().endswith("?")
         or re.match(r"^(erklaere|erzaehle|nenne|beschreibe|explain|tell|describe|define)\b", s)
-    ):
+    )
+    if not general and not needs_live(s) and msg.lang == "de" and not pending:
+        named = interpreter.mentions(s, rt.catalog.exact_names)
+        is_household = bool(
+            named
+            or PRIVATE.search(s)
+            or old_kind in {"control", "read", "job"}
+            and interpreter.REFERENCE.search(s)
+        )
+        if (
+            is_household
+            or not prose
+            or (
+                old_kind != "general"
+                and not QUESTION.match(s)
+                and not general_followup(raw)
+                and not re.match(r"^(?:woher|wohin|womit|wodurch|wozu|wofuer|wessen|wen|wem)\b", s)
+                and raw.rstrip().endswith("?")
+            )
+        ):
+            answer = await interpret_unmatched(rt, actor, msg, sess, raw, s, old_kind, old_ids)
+            if answer is not None:
+                return answer
+            if is_household:
+                return msg.reply("semantic_unclear", ask=True)
+    if (not general and PRIVATE.search(s)) or needs_live(s):
+        raise Rejected("no_source")
+    rt.note("knowledge")
+    if not prose:
         raise Rejected("unsupported")
     if rt.settings["local_url"]:
         try:

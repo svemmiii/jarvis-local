@@ -43,8 +43,20 @@ def default_control(item):
     return ""
 
 
+def display_light(item):
+    return item.domain == "light" and item.platform in {"browser_mod", "fully_kiosk"}
+
+
 def terms(item, grant=None):
+    if display_light(item):
+        return []
     primary = VOCABULARY.get(item.domain, "").split()
+    if item.domain == "media_player":
+        tv = {"tv", "fernseher", "fernsehgeraet", "television"}
+        if item.kind != "tv":
+            primary = [word for word in primary if word not in tv]
+        if item.kind == "tv":
+            primary = [word for word in primary if word not in {"lautsprecher", "speaker"}]
     if item.domain == "switch" and (role := FUNCTION_DOMAINS.get(function(item, grant))):
         primary.extend(VOCABULARY[role].split())
     return primary

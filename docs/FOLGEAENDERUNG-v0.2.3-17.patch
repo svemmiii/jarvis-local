@@ -1,0 +1,37 @@
+--- a/custom_components/friday_local/router.py
++++ b/custom_components/friday_local/router.py
+@@ -835,6 +835,20 @@
+     if uncertain_negation(s):
+         trace_data.record(mapping="possible_negation")
+         return msg.reply("uncertain_negation")
++    if (
++        msg.lang == "de"
++        and pending.get("type") == "feature"
++        and pending.get("needs_name")
++        and pending.get("op") in {"on", "off"}
++        and pending.get("value") is None
++        and not rt.catalog.over_limit
++        and (light_phrases.uncertain_direction(s)
++             or light_phrases.rephrase_power(s, rt.catalog.exact_names))
++        and light_phrases.direction_subject(raw, s, rt.catalog)
++    ):
++        # A fresh ambiguous command supersedes the missing target. Never
++        # combine its subject with the earlier request's direction.
++        return direction_question(rt, actor, msg, sess, raw, s)
+     if re.fullmatch(
+         r"(?:(?:nein|no) )?(?:abbrechen|abbruch|stoppen|cancel|nein|no|vergiss es|never mind)", s
+     ) and pending.get("type") in {
+@@ -903,6 +917,13 @@
+         return answer
+     if msg.lang == "de" and homecoming.dated(raw, s):
+         return await homecoming.answer(rt, actor, msg, raw)
++    if old_kind == "mobile" and not pending and msg.lang == "de":
++        # A class-selection question is not a request about the previous
++        # handset. A fresh slot must never implicitly disclose its values.
++        if answer := await clarify_scope(
++            rt, actor, msg, sess, raw, s, old_kind, pending, interpreter.Goal.MOBILE
++        ):
++            return answer
+     mobile = people.MobileQuery.parse(s)
+     if mobile.foreign() and (
+         mobile.kind

@@ -1,0 +1,9 @@
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.08, "friday_p95_ms": 1.35, "delta_ms": 0.27}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.099, "friday_p95_ms": 1.432, "delta_ms": 0.334}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 1.848, "friday_p95_ms": 5.015, "delta_ms": 3.167}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 2.749, "longest_wall_ms": 1.74, "longest_thread_cpu_ms": 1.741}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 3.536, "longest_wall_ms": 1.768, "longest_thread_cpu_ms": 1.768}
+.AUTO_SCALE 1000 1000 21.52 3.8
+AUTO_SCALE 3000 3000 82.44 1.79
+AUTO_SCALE 8000 8000 230.72 3.47
+AUTO_SCALE 10000 10000 239.46 1.79
+.
+3 passed, 8 warnings in 7.39s

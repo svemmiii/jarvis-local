@@ -1,4 +1,5 @@
 {
-  "name": "Lüftungsassistent",
-  "homeassistant": "2026.6.0"
+  "name": "FRIDAY Local",
+  "homeassistant": "2026.11.0",
+  "render_readme": true
 }

@@ -21,6 +21,7 @@ from .metadata import (
     OUTDOOR,
     SITE_LABEL,
     TECHNICAL,
+    VARIANT,
     alternate_site,
     contains,
     known_rooms,
@@ -364,6 +365,21 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
     if detail:
         role = previous[0]
     known, areas, floors = where(rt, actor, text, previous)
+    # A short change of measurement after a temperature comparison retains
+    # only a single, still visible winner. An explicit room always takes priority.
+    if (
+        role == "humidity"
+        and (not previous or (len(previous) >= 4 and previous[3] and previous[0] == "temperature"))
+        and not areas
+        and not floors
+        and re.fullmatch(r"und (?:wie feuchte?(?: ist es)?|(?:die )?(?:luft)?feuchtigkeit)", text)
+    ):
+        if not previous:
+            raise Rejected("ask_location")
+        refs = valid_refs(rt, actor, previous)
+        if not previous[2] or not any(item.area == previous[2] for item in refs):
+            raise Rejected("ask_location")
+        areas.add(previous[2])
     if previous and THERE.search(text):
         valid_refs(rt, actor, previous)
     compare = bool(COMPARISON.search(text))
@@ -441,6 +457,12 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
         location_term = ""
     requested_ids = equipment.guard_read(rt, actor, text) if role in selection.CLIMATE else set()
     technical = TECHNICAL.search(text) if role == "temperature" else None
+    # A request for a derived sensor must never fall back to a room reading.
+    # Require an exact name or ID, then apply the same area and site filters.
+    derived = ""
+    if role in selection.CLIMATE and not (compare or detail or history):
+        derived = next((form for form in ("trend", "setpoint") if VARIANT[form].search(text)), "")
+    named_values = []
     pool, conflicts, known_areas = [], False, set(areas)
     unlocated = False
     async for item in search_items(items):
@@ -508,8 +530,18 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             trace_data.exclude("unit_conflict")
             conflicts = True
             continue
+        explicit = item.entity_id in requested_ids or contains(text, item.entity_id)
+        special = (
+            role in selection.CLIMATE
+            and info.form in {"trend", "setpoint"}
+            and not (compare or detail or history)
+            and (explicit or (info.form == derived and contains(text, item.name)))
+        )
+        if derived and (not special or info.form != derived):
+            continue
         if (
             role not in {"ventilation", "availability"}
+            and not special
             and info.form != "current"
             and not (info.form == "equipment" and (technical or requested_ids))
             and not (info.form == "weather" and outdoor)
@@ -532,6 +564,11 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             and OUTDOOR.search(all_names)
         ):
             trace_data.exclude("outdoor")
+            continue
+        if special:
+            named_values.append((item, info.form))
+            if len(named_values) > 1:
+                raise Rejected("which_source")
             continue
         if (
             device_words
@@ -561,6 +598,20 @@ async def query(rt, actor, msg, sess, text, role, items, previous=()):
             trace(rt, "clarify", role, scope, len(pool))
             sess.pending = {"type": "location", "role": role}
             return msg.reply("narrow_sources", ask=True)
+    if named_values:
+        item, form = named_values[0]
+        require(rt, actor, item)
+        # The broader trend family also includes dew points and heat indices.
+        # Only a difference in the sensor's own name or ID is a signed change.
+        delta = form == "trend" and bool(
+            re.search(
+                r"differenz|delta|difference|anstieg|abfall|aenderung|zunahme|abnahme",
+                words(item.name + " " + item.entity_id),
+            )
+        )
+        return msg.read_reply("named_" + form, text=reading(rt, actor, msg, item, role, delta=delta))
+    if derived:
+        raise Rejected("no_sensor")
     if device_words and role not in {"availability"}:
         matched = [
             r

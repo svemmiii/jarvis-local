@@ -1,5 +1,7 @@
 # Entwicklungstests und Messprotokoll
 
+**Ab v0.2.3 Stand 03 gilt [Home Assistant Green unter HAOS](GREEN-v0.2.3-08.md) als Referenz.** Die folgenden Docker- und Pi-Schritte bleiben für frühere Messungen und optionale Vergleiche erhalten.
+
 [Aktueller Prüfbericht 0.2.2](TESTBERICHT-v0.2.2.md#arbeitsstand-32) · [Getrenntes Docker-Labor](PI-DOCKER-v0.2.2-32.md) · [Prüfbericht für v0.2.1 mit A01–A45, B01–B60 und C01–C48](TESTBERICHT-v0.2.1.md) · [Frühere Prüfung von v0.1.4](TESTBERICHT-v0.1.4.md)
 
 ## Tests wiederholen
@@ -14,8 +16,8 @@ python tools/test_requirements.py > /tmp/friday-test-deps.txt
 python -m pip install -r /tmp/friday-test-deps.txt
 python -m ruff check .
 python -m mypy custom_components/friday_local/model.py
-python -m pytest -qs --ignore=tests/test_responsiveness.py --cov=custom_components.friday_local --cov-branch --cov-report=term-missing --cov-fail-under=90
-python -m coverage report --fail-under=100 --include="*/friday_local/access.py,*/friday_local/admin.py,*/friday_local/config_flow.py"
+python -m pytest -q -n 2 --dist=load --maxschedchunk=4 --max-worker-restart=0 --durations=15 --ignore=tests/test_responsiveness.py --cov=custom_components.friday_local --cov-branch --cov-report=term-missing --cov-fail-under=90
+python -m coverage report --precision=2 --fail-under=100 --include="*/friday_local/access.py,*/friday_local/admin.py,*/friday_local/config_flow.py"
 python -m pytest -qs -p no:cov tests/test_responsiveness.py
 ```
 

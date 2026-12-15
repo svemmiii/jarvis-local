@@ -1,0 +1,142 @@
+--- a/custom_components/friday_local/memory.py
++++ b/custom_components/friday_local/memory.py
+@@ -167,7 +167,7 @@
+ )
+ _LOOKUP = re.compile(
+     r"(?:(?:weisst du noch|sag mir|verraetst du mir) )?"
+-    r"(?:(?:was|wie) (?:(?:ist|sind|lautet|heisst) (?:noch mal |nochmal |wieder )?|"
++    r"(?:(?:was|wie) (?:(?:ist|sind|lautet|heisst) (?:denn )?(?:noch mal |nochmal |wieder )?|"
+     r"(?:war|hiess|lautete) noch ?mal )|(?:wie|was) )"
+     r"mein(?:e|en|er|es)? " + _SUBJECT
+ )
+@@ -175,6 +175,16 @@
+ # if a long or ambiguous subject fails the grammar it stays off the prose path.
+ _ABOUT_PERSONAL = re.compile(
+     r"was (?:weisst du|hast du)(?: denn)?(?: noch)?(?: alles)? (?:ueber|zu) mein(?:e[mnrs]?)?\b"
++)
++# Keep the entire private request inside the memory handler, even if its
++# value cannot be extracted. Match the payload in the original spelling.
++_POLITE_MEMORY = re.compile(
++    r"(?:bitte +)?(?:kannst|könntest|koenntest|würdest|wuerdest) +du +(?:bitte +)?dir +(?:bitte +)?"
++    r"merken\s*,? +dass +((?:mein(?:e|en|er|es)? +)[^?!;:“”„\"<>\n]+?)[.?!]?",
++    re.I,
++)
++_MEMORY_SCOPE = re.compile(
++    r"^(?:(?:kannst|koenntest|wuerdest) du .*?\bmerken|.*?\bdir (?:\w+ ){0,3}merken)\b"
+ )
+ _ABOUT_SUBJECT = re.compile(_ABOUT_PERSONAL.pattern + " " + _SUBJECT)
+ _PERSONAL_DOMAIN = re.compile(
+@@ -344,7 +354,46 @@
+     )
+ 
+ 
++def private_request(text):
++    """Classify a request before any free-form, research or interpreter path."""
++    return ("merken" in text and _MEMORY_SCOPE.match(text)) or re.match(
++        r"^(?:was|wie) (?:ist|sind|lautet|heisst) (?:denn )?mein(?:e[mnrs]?)? lieblings", text
++    )
++
++
++def preview(rt, msg, sess, kind, value, item=None):
++    valid(kind, value)
++    sess.pending = {
++        "type": "remember",
++        "fact": {"kind": kind, "value": value, "item": item, "revision": rt.journal.data["revision"]},
++        "expires": monotonic() + 30,
++    }
++    return msg.reply("memory_confirm", text=value + (" → " + item.name if item else ""), ask=True)
++
++
+ async def recall(rt, actor, msg, sess, raw, s, pending):
++    if "merken" in s and _MEMORY_SCOPE.match(s):
++        rt.note("personal_memory")
++        if actor.shared or not enabled(rt, actor, "memory_write"):
++            raise Rejected("denied")
++        await check_actor(rt, actor)
++        rt.check_request()
++        match = _POLITE_MEMORY.fullmatch(raw.strip())
++        if not match or PRIVATE.search(raw) or PRIVATE.search(s) or BLOCK.search(s) or MULTI.search(s):
++            raise Rejected("memory_refused")
++        value = match[1].strip()
++        fact = _EMBEDDED.fullmatch(words(value))
++        if not fact or _unavailable_subject(fact[1]) or fact[1] in rt.catalog.exact_names:
++            raise Rejected("memory_refused")
++        if not enabled(rt, actor, "memory_write"):
++            raise Rejected("denied")
++        return preview(rt, msg, sess, "note", value)
++    if (
++        pending.get("type") == "remember"
++        and pending["fact"]["kind"] == "note"
++        and re.fullmatch(r"ja,? +mach +das[.!]?", raw.strip(), re.I)
++    ):
++        s = "ja"
+     if s in {"wie nennst du mich", "wie sollst du mich nennen", "wie sprichst du mich an"}:
+         return await lookup(
+             rt, actor, msg, sess, Request(Intent.MEMORY, "recall", metric="address", scope="self")
+@@ -361,6 +410,7 @@
+     ):
+         return msg.reply("memory_unsaved")
+     if pending.get("type") == "remember" and s in {"ja", "ja bitte", "yes", "yes please", "no", "nein"}:
++        rt.note("personal_memory")
+         if s in {"no", "nein"}:
+             return msg.reply("cancelled")
+         if "?" in raw or pending["expires"] <= monotonic():
+@@ -378,7 +428,7 @@
+             raise Rejected("memory_refused")
+         if request.target_description not in rt.catalog.exact_names:
+             return await lookup(rt, actor, msg, sess, request)
+-    if _ABOUT_PERSONAL.match(s):
++    if _ABOUT_PERSONAL.match(s) or private_request(s):
+         # A conflicting label, domain or protected term must not turn a
+         # personal lookup into a public question or free-form answer.
+         raise Rejected("memory_refused")
+@@ -421,6 +471,21 @@
+                 label,
+             )
+         ]
++        # "wieder" may be a particle or part of a literal key. Never delete
++        # on spelling repair, a longer matching key or two possible notes.
++        if key.endswith(" wieder") and re.fullmatch(
++            r"(?:bitte )?vergiss (?:bitte )?mein(?:e|en|er|es)? [a-zäöüß]+ wieder[.!]?",
++            raw.strip(),
++            re.I,
++        ):
++            short = key.removesuffix(" wieder")
++            if hits or _unavailable_subject(short) or short in rt.catalog.exact_names:
++                raise Rejected("memory_which")
++            hits = [
++                row for row in rows(rt, actor, True) if row["type"] == "note" and fact_key(row) == short
++            ]
++            if len(hits) != 1:
++                raise Rejected("memory_which")
+         if len(hits) > 1:
+             return choose_note(rt, actor, msg, sess, hits, "forget")
+         if not hits:
+@@ -469,13 +534,7 @@
+                 flags=re.I,
+             ).rstrip(".!"),
+         )
+-    valid(kind, value)
+-    sess.pending = {
+-        "type": "remember",
+-        "fact": {"kind": kind, "value": value, "item": item, "revision": rt.journal.data["revision"]},
+-        "expires": monotonic() + 30,
+-    }
+-    return msg.reply("memory_confirm", text=value + (" → " + item.name if item else ""), ask=True)
++    return preview(rt, msg, sess, kind, value, item)
+ 
+ 
+ async def list_reply(rt, actor, msg):
+--- a/custom_components/friday_local/router.py
++++ b/custom_components/friday_local/router.py
+@@ -934,6 +934,10 @@
+         part in ADDRESS_WORDS for part in words(raw[: mark.start()]).split()
+     ):
+         raise Rejected("unsupported")
++    if msg.lang == "de" and memory.private_request(s):
++        if answer := await memory.recall(rt, actor, msg, sess, raw, s, pending):
++            return answer
++        raise Rejected("memory_refused")
+     if (
+         msg.lang == "de"
+         and pending.get("type") == "proposed_control"

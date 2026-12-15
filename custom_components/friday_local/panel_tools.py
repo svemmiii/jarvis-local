@@ -8,7 +8,9 @@ import probatio as vol
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api as ws
 from homeassistant.core import callback
+from homeassistant.helpers import entity_registry as er
 
+from . import policy
 from .access import permitted
 from .const import DOMAIN
 from .corrections import save
@@ -16,8 +18,47 @@ from .metadata import known_rooms
 from .model import Rejected
 
 
+def read_reason(rt, actor, item, row, grant, entry):
+    """Explain a denied read without exposing state values or another profile."""
+    s = rt.settings
+    if row["effective"]:
+        return ""
+    if not entry or item.excluded or entry.disabled_by:
+        return "disabled"
+    if row["stale_grant"]:
+        return "stale"
+    if grant and not grant.level:
+        return "denied" if grant.block_bulk or grant.rule == "deny" else "legacy_zero"
+    if (
+        item.entity_id in s.get("blocked_entities", ())
+        or item.domain in s.get("blocked_domains", ())
+        or item.device_id
+        and item.device_id in s.get("blocked_devices", ())
+    ):
+        return "blocked"
+    if not actor.users or policy.denied(s, actor.key) or any(policy.blocked(s, u) for u in actor.users):
+        return "profile"
+    if any(not u.permissions.check_entity(item.entity_id, POLICY_READ) for u in actor.users):
+        return "ha"
+    if row["level"]:
+        return "profile"
+    if item.platform == "mobile_app":
+        return "personal"
+    if reason := policy.household_reason(item, entry):
+        return reason
+    if s.get("everyday") and entry.created_at.timestamp() <= s.get("legacy_before", 0):
+        return "legacy"
+    if not actor.owner:
+        return "profile"
+    if s.get("everyday") and not item.exposed:
+        return "exposure"
+    return "opt_in"
+
+
 async def list_rows(rt, describe, actor=None):
     revision, grants = rt.catalog.selection_version, rt.db.grants
+    policy_revision = getattr(rt, "rights_revision", 0)
+    registry = er.async_get(rt.hass) if actor is not None else None
     known = known_rooms(rt.hass)
     rows = []
     for position, item in enumerate(rt.catalog.items.values()):
@@ -81,8 +122,18 @@ async def list_rows(rt, describe, actor=None):
                     for u in actor.users
                 )
             )
+            row["read_reason"] = read_reason(
+                rt, actor, item, row, grant, registry.async_get(item.entity_id)
+            )
+            auto = rt.automatic.get(item.entity_id)
+            row["household"] = bool(auto and auto.rule == "inherit" and not grant)
         rows.append(row)
-    if rt.closed or revision != rt.catalog.selection_version or grants is not rt.db.grants:
+    if (
+        rt.closed
+        or revision != rt.catalog.selection_version
+        or grants is not rt.db.grants
+        or policy_revision != getattr(rt, "rights_revision", 0)
+    ):
         raise Rejected("targets_changed")
     return rows
 

@@ -35,7 +35,9 @@ CONTINUE = re.compile(
 
 
 STORY_EDIT = re.compile(
-    r"(?:(?:und|and) )?(?:(?:sorg[e]? dafuer|mach[e]? es so|schreib[e]? es so|aender[e]? es so) dass .{2,160}"
+    r"(?:(?:und|and) )?(?:(?:sorg[e]? dafuer|mach[e]? es so|schreib[e]? es so|aender[e]? es so) dass? .{2,160}"
+    r"|(?:in (?:der|dieser) (?:geschichte|erzaehlung|szene)|im (?:maerchen|text)) .{3,160}"
+    r"|(?:und )?(?:dann|daraufhin|ploetzlich) [a-z]+ (?:sich )?(?:der|die|das|er|sie|es) .{2,140}"
     r"|(?:make sure|rewrite it so|change it so|let) (?:that )?.{2,160}"
     r"|(?:lass[e]?|gib|zeichne|beschreibe|verpasse) (?:der|die|dem|den|dieser|ihm|ihr) .{2,120}"
     r"|(?:die|der|das|the) [\w-]{2,36} (?:soll(?:te)?|sollte lieber|should|needs to) .{2,124})|"

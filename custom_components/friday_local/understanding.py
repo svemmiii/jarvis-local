@@ -133,6 +133,8 @@ ANCHOR = {k: re.compile(v) for k, v in ANCHOR.items()}
 def social(text):
     if len(text) > 112 or len(text.split()) > 14 or OBJECTS.search(text) or any(c.isdigit() for c in text):
         return ""
+    if re.fullmatch(r"h[ae]+y+(?:h?o+)?(?: h?o+)?", text):
+        return "greeting"
     if len(text) <= 3:
         # A short edit-distance match is safe only in this read-only greeting class.
         return "greeting" if re.fullmatch(r"h[aei][yi]|hey|hi|na", text) else ""

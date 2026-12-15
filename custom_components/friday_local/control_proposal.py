@@ -83,7 +83,13 @@ async def ranked_targets(target, items):
     areas = await requested_areas(words(target), items)
     ranks = []
     async for item in search_items(items):
-        if item.restricted or item.excluded or areas and item.area not in areas:
+        if (
+            item.restricted
+            or item.excluded
+            or equipment.display_light(item)
+            or areas
+            and item.area not in areas
+        ):
             continue
         name_terms = {word for label in (item.name, *item.aliases) for word in words(label).split()}
         names = len(terms & name_terms)
@@ -93,11 +99,86 @@ async def ranked_targets(target, items):
     return sorted(ranks, key=lambda row: (-row[0], row[1].entity_id))
 
 
-async def propose(rt, actor, msg, sess, command, items):
+def numbered_name(label, name):
+    """One edit in one alphabetic word. Numeric tokens must agree byte for byte."""
+    source = label.split()
+    other = words(name).split()
+    if not 3 <= len(source) == len(other) <= 8 or not any(token.isdecimal() for token in source):
+        return False
+    differences = [(a, b) for a, b in zip(source, other, strict=True) if a != b]
+    if len(differences) != 1:
+        return False
+    a, b = differences[0]
+    return (
+        a.isalpha()
+        and b.isalpha()
+        and 3 <= min(len(a), len(b))
+        and max(len(a), len(b)) <= 24
+        and distance(a, b) == 1
+    )
+
+
+async def numbered_proposal(rt, actor, msg, sess, raw, label, items, action, *, expires=None):
+    if (
+        action not in {"on", "off"}
+        or actor.shared
+        or not (actor.owner or actor.personal)
+        or not re.fullmatch(r"[a-zäöüß0-9 ]+[.!]?", raw.strip(), re.I)
+        or not re.search(r"\b[0-9]+\b", label)
+        or label in rt.catalog.exact_names
+        or BLOCK.search(label)
+        or MULTI.search(label)
+        or re.search(r"\b(?:alle|beide|saemtliche|ausser|kein\w*|oder|statt)\b", label)
+    ):
+        return None
+
+    async def find():
+        matches = []
+        async for i in search_items(items):
+            if i.domain != "light" or i.restricted or i.excluded or equipment.display_light(i):
+                continue
+            if any(numbered_name(label, name) for name in (i.name, *i.aliases)):
+                matches.append(i)
+                if len(matches) > 8:
+                    raise Rejected("too_many")
+        return matches
+
+    matches = await checked_search(rt, actor, find())
+    if not matches:
+        return None
+    for item in matches:
+        require(rt, actor, item, 2)
+    trace_data.record(mapping="near_name")
+    deadline = min(expires if expires is not None else float("inf"), monotonic() + 30)
+    if deadline <= monotonic():
+        raise Rejected("no_pending")
+    if len(matches) == 1:
+        response = confirmation(rt, actor, msg, sess, matches[0], Command(action, label))
+        sess.pending["expires"] = min(deadline, sess.pending["expires"])
+        sess.pending["catalog"] = rt.catalog.selection_version
+        return response
+    sess.pending = {
+        "type": "select",
+        "action": action,
+        "ids": tuple((i.entity_id, i.identity) for i in matches),
+        "catalog": rt.catalog.selection_version,
+        "pct": None,
+        "role": "",
+        "expires": deadline,
+    }
+    return msg.reply("choose", names=equipment.source_labels(matches), ask=True)
+
+
+async def propose(rt, actor, msg, sess, command, items, *, raw=""):
     """Offer one named target for explicit confirmation. No service is called here."""
     if command.action not in {"on", "off"}:
         raise Rejected("no_target")
     label = re.sub(r"^(?:(?:den|dem|der|das|die|the) )+", "", words(command.target))
+    if re.search(r"\b[0-9]+\b", label):
+        if proposed := await numbered_proposal(rt, actor, msg, sess, raw, label, items, command.action):
+            return proposed
+        # A model ranking must never reinterpret an unmatched number.
+        raise Rejected("no_target")
     if (
         6 <= len(label) <= 22
         and label.isalpha()
@@ -108,7 +189,7 @@ async def propose(rt, actor, msg, sess, command, items):
         async def near_names():
             matches = []
             async for i in search_items(items):
-                if i.restricted or i.excluded:
+                if i.restricted or i.excluded or equipment.display_light(i):
                     continue
                 for candidate in (i.name, *i.aliases):
                     normalized = words(candidate)
@@ -133,6 +214,7 @@ async def propose(rt, actor, msg, sess, command, items):
             sess.pending = {
                 "type": "select",
                 "action": command.action,
+                "catalog": rt.catalog.selection_version,
                 "ids": tuple((i.entity_id, i.identity) for i in proposed),
                 "pct": None,
                 "role": "",
@@ -193,6 +275,22 @@ async def propose(rt, actor, msg, sess, command, items):
     return confirmation(rt, actor, msg, sess, item, command)
 
 
+_REPLACEMENT = re.compile(
+    r"(?:(?:nein|dann),? )?(?:doch )?(?:nimm )?(?:lieber|besser|stattdessen|korrektur|ich meinte|aendere das)"
+    r",? (?:auf )?([1-9][0-9]?|100) *(?:prozent|%)[.!]?"
+)
+
+
+def revised_percent(raw):
+    """A complete, explicit replacement. It cannot itself express consent."""
+    if len(raw) > 100 or not re.fullmatch(r"[a-zäöüß0-9 ,%]+[.!]?", raw.strip(), re.I):
+        return None
+    text = " ".join(w for w in raw.strip().casefold().replace("ä", "ae").split() if w != "bitte")
+    if match := _REPLACEMENT.fullmatch(text):
+        return int(match[1])
+    return None
+
+
 def confirmation(rt, actor, msg, sess, item, command):
     require(rt, actor, item, 2)
     sess.pending = {
@@ -204,4 +302,12 @@ def confirmation(rt, actor, msg, sess, item, command):
         "expires": monotonic() + min(30, rt.settings["context_ttl"]),
     }
     name = f"{item.name} ({item.area})" if item.area else item.name
+    if command.action == "level":
+        if type(command.percent) is not int or not 1 <= command.percent <= 100:
+            sess.pending = {}
+            raise Rejected("schema")
+        sess.pending.update(
+            percent=command.percent, catalog=rt.catalog.selection_version, revision=rt.rights_revision
+        )
+        return msg.reply("confirm_light_percent", ask=True, name=name, value=command.percent)
     return msg.reply("confirm_control_" + command.action, ask=True, name=name)

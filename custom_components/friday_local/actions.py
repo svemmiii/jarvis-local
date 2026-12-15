@@ -23,7 +23,9 @@ def confirmed(state, action, pct):
     return isinstance(brightness, (int, float)) and abs(brightness - round(255 * pct / 100)) <= 2
 
 
-async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False, decrease_only=False):
+async def switch(
+    rt, actor, items, action, pct, *, guard=None, repeat=False, decrease_only=False, approval=None
+):
     ids = {item.entity_id for item in items}
     if not ids or len(ids) != len(items) or len(ids) > MAX_GROUP:
         raise Rejected("too_many")
@@ -46,6 +48,8 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False, dec
             raise Rejected("unsupported")
         if guard:
             guard()
+        if approval:
+            approval()
         require(rt, actor, item, 2)
         state = rt.hass.states.get(item.entity_id)
         if not state or state.state not in ("on", "off") or "entity_id" in state.attributes:
@@ -78,6 +82,8 @@ async def switch(rt, actor, items, action, pct, *, guard=None, repeat=False, dec
     if not guard and hasattr(rt, "planner"):
         for key, row in list(rt.planner.tasks.items()):
             if row["entity"] in ids:
+                if approval:
+                    approval()
                 await rt.planner.cancel(key, "overridden")
     changed = asyncio.Event()
     started = asyncio.get_running_loop().time()

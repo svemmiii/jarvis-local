@@ -13,6 +13,9 @@ LEADING = frozenset(
 ENDING = frozenset(
     "einschalten anschalten ausschalten ausmachen anmachen ausknipsen anknipsen abschalten stellen machen dimmen setzen".split()
 )
+# The direction plus the stem's initial letter is not an editable slot.
+# Apply this in the common corrector, even to short forms and formal address.
+POWER_STEMS = {verb: match[0] for verb in ENDING if (match := re.match(r"(?:aus|ein|an|ab)[msk]", verb))}
 DIRECTION = frozenset(
     "heller dunkler waermer kaelter kuehler lauter leiser brighter dimmer warmer cooler louder quieter".split()
 )
@@ -31,7 +34,9 @@ FOLLOW_PARTICLES = re.compile(
 VERB = re.compile(
     r"^(?:schalte?|schalten sie|mach(?:e|en sie)?|stell(?:e|en sie)?|setze?|knipse?|dimme?|halbier(?:e)?|dreh(?:e)?|turn|set|switch|make|dim|halve)\b"
 )
-READ_WORDS = frozenset("leuchtet eingeschaltet ausgeschaltet zustand status zeige zeig".split())
+READ_WORDS = frozenset(
+    "leuchtet brennt eingeschaltet ausgeschaltet zustand status zeige zeig derzeit gerade momentan aktuell jetzt eigentlich".split()
+)
 
 
 def _candidate(token, options):
@@ -75,16 +80,8 @@ def _candidate(token, options):
     hits = {
         w for w in options if w[0] == token[0] and abs(len(w) - len(token)) <= 1 and distance(token, w) == 1
     }
-    if options is ENDING:
-        hits = {
-            w
-            for w in hits
-            if not w.startswith(("ein", "aus", "an", "ab"))
-            or (w.startswith("ein") and token.startswith("ein"))
-            or (w[:2] == "an" and token.startswith("an"))
-            or (w.startswith("aus") and token.startswith("aus"))
-            or (w.startswith("ab") and token.startswith("ab"))
-        }
+    if any(w in POWER_STEMS and not token.startswith(POWER_STEMS[w]) for w in hits):
+        return token
     if options is LEADING and len(hits) > 1:
         # Inflected forms of the same verb can tie.
         stems = {w.removesuffix("e") for w in hits}
@@ -195,6 +192,69 @@ def phrasing(text, *, continuation):
     return text
 
 
+# Uncontract a request only at the grammatical head, never in the name.
+# The imperative and modal paths below still own evidence and resolution.
+FINITE = re.compile(
+    r"(?:(waerst du so (?:nett|lieb|freundlich) und) )?"
+    r"(mach|schalte|knips)(st du|ste|st) (?:mir )?(.+?) (an|ein|aus)"
+)
+
+
+_TRAILING_COURTESY = re.compile(r"(?: (?:mal eben|mal|doch|eben|jetzt|nun|fuer mich|wieder)){1,3}$")
+
+
+def _power_subject(subject, known, continuation):
+    """Peel trailing particles only if a complete exact subject remains."""
+    body = _TRAILING_COURTESY.sub("", subject)
+    if body == subject:
+        return subject
+    # Strip a beneficiary only for comparing an exact object. Keep it
+    # until the polite-order parser validates the original name span.
+    label = re.sub(r"^(?:mir )?(?:das|den|die) ", "", body)
+    if (label in known or continuation and body in {"sie", "es", "die"}) and preserved(
+        subject, body, known
+    ):
+        return body
+    return subject
+
+
+def addressed_power(raw, text, known, continuation):
+    if not re.fullmatch(r"[a-zäöüß0-9 ,’']+[?!.]?", raw.strip(), re.I):
+        return text
+    if text.startswith("kannste "):
+        return "kannst du " + text[8:]
+    if continuation:
+        if re.search(r"\bmach['’]s\b", raw, re.I) and re.fullmatch(
+            r"mach s (?:wieder )?(?:an|ein|aus)", text
+        ):
+            return "mach es " + text[7:]
+        if re.fullmatch(r"(?:wieder )?(?:an|ein|aus) damit", text):
+            return "mach es " + text.split()[-2]
+        if re.fullmatch(r"das ganze wieder (?:an|ein|aus)", text):
+            return "mach es " + text.rsplit(" ", 1)[1]
+    if not (order := FINITE.fullmatch(text)):
+        return text
+    preface, stem, ending, subject, particle = order.groups()
+    if not (preface and ending == "st" or not preface and ending in {"st du", "ste"}):
+        return text
+    subject = _power_subject(subject, known, continuation)
+    if subject in {"die", "den", "ihn", "es", "sie", "das"} and continuation and subject not in known:
+        subject = "es"
+    elif re.sub("^(?:das|den|die) ", "", subject) not in known:
+        return text
+    # A finite question alone can ask about routine behaviour. Require
+    # address evidence beyond the verb, even when the target is literal.
+    if not (
+        preface
+        or re.search(r"\bbitte\b", raw, re.I)
+        or ending == "ste"
+        and (" mir " in text or continuation and " wieder " in text)
+    ):
+        return text
+    verb = {"mach": "machen", "schalte": "schalten", "knips": "knipsen"}[stem]
+    return f"kannst du {subject} {particle}{verb}"
+
+
 def manual(raw, known, *, continuation=False):
     """Generate a second grammatical form for the local parsers, never for a model."""
     original = clean(raw.replace("%", " prozent "))
@@ -207,11 +267,32 @@ def manual(raw, known, *, continuation=False):
         return original
     if re.search(r'["„“”«»‹›;:]', raw) or QUESTION.match(original):
         return original
+    # A fronted object followed by a comma and a complete imperative can bind
+    # its pronoun locally. Never reuse a previous conversation target here.
+    if (
+        raw.count(",") == 1
+        and not re.fullmatch(r"(?:(?:hey|hallo|hello) )?friday|okay|ok", raw.split(",")[0].strip(), re.I)
+        and re.fullmatch(r"[\w -]+,\s*[\w -]+[.!]?", raw.strip())
+        and not MULTI.search(original)
+        and not re.search(
+            r"\b(?:alle|beide|saemtliche|diese|sie|ihn|es|das hier)\b", clean(raw.split(",")[0])
+        )
+        and (
+            order := re.fullmatch(
+                r"(schalte?|mache?|knipse?) (es|sie|ihn) (an|ein|aus)", clean(raw.split(",")[1])
+            )
+        )
+    ):
+        target = clean(raw.split(",")[0])
+        result = f"{order[1]} {target} {order[3]}"
+        if target and preserved(original, result, known):
+            return result
     text = FOLLOW_PARTICLES.sub("", original, count=1)
     # A leading discourse marker belongs to a single imperative. Interior
     # sequencing, negation, quotes and registered aliases retain their veto.
     if re.match(r"^dann (?:schalte?|knipse?|stelle?|dimme?) ", text):
         text = text[5:]
+    text = addressed_power(raw, text, known, continuation)
     text = phrasing(text, continuation=continuation)
     if not text or MULTI.search(text):
         return original
@@ -229,6 +310,39 @@ def manual(raw, known, *, continuation=False):
         return original
     if polite:
         tokens = polite[1].split()
+    if (
+        len(tokens) >= 3
+        and tokens[-1]
+        in {"einschalten", "ausschalten", "anmachen", "ausmachen", "anknipsen", "ausknipsen", "abschalten"}
+        and polite
+    ):
+        tokens = _power_subject(" ".join(tokens[:-1]), known, continuation).split() + tokens[-1:]
+    elif (
+        len(tokens) >= 4
+        and tokens[0] in {"mach", "mache", "schalt", "schalte", "knips", "knipse"}
+        and tokens[-1] in {"ein", "an", "aus"}
+    ):
+        tokens = (
+            tokens[:1] + _power_subject(" ".join(tokens[1:-1]), known, continuation).split() + tokens[-1:]
+        )
+    # Modal particles immediately before the infinitive. Keep literal names.
+    if len(tokens) >= 3 and tokens[-1] in ENDING:
+        if tokens[-3:-1] == ["mal", "eben"]:
+            del tokens[-3:-1]
+        elif tokens[-2] in {"mal", "einmal"}:
+            del tokens[-2]
+    if polite and tokens and tokens[-1] in ENDING:
+        # Only a dative beneficiary preceding an explicitly named object.
+        # Do not strip arbitrary words from the middle of a label.
+        if (
+            len(tokens) >= 4
+            and tokens[0] == "mir"
+            and tokens[1] in {"die", "das", "den"}
+            and " ".join(tokens[2:-1]) in known
+        ):
+            tokens.pop(0)
+        if continuation and tokens[:-1] in (["sie", "wieder"], ["ihn", "wieder"], ["es", "wieder"]):
+            tokens = ["es", tokens[-1]]
     if not tokens:
         return original
     verb = VERB.match(" ".join(tokens))
@@ -311,10 +425,14 @@ def manual(raw, known, *, continuation=False):
         text = "mach " + text.removesuffix(" machen")
     if polite and text.endswith((" runterdrehen", " aufdrehen")):
         text = text.rsplit(" ", 1)[0] + (" leiser" if text.endswith(" runterdrehen") else " lauter")
-    if polite and (
-        location := re.fullmatch(r"(im|in der) (.+?) (?:mal )?(?:das )?licht (?:anmachen|machen)", text)
-    ):
-        text = "schalte das licht " + location[1] + " " + location[2] + " ein"
+    if polite:
+        text = re.sub(r"^(?:(?:mir|mal|einmal) ){1,3}(?=im |in der )", "", text)
+        if location := re.fullmatch(
+            r"(im|in der) (.+?) (?:mal )?(?:das )?licht (anmachen|machen|einschalten|anschalten|ausschalten|ausmachen)",
+            text,
+        ):
+            direction = "aus" if location[3].startswith("aus") else "ein"
+            text = f"schalte das licht {location[1]} {location[2]} {direction}"
     if polite:
         text = polite[0].removesuffix(polite[1]) + text
     if text != original and preserved(original, text, known):
@@ -326,8 +444,43 @@ CLIMATE = frozenset(
     "temperatur raumtemperatur lufttemperatur luftfeuchtigkeit luftfeuchte feuchtigkeit feuchte kohlendioxid kohlenstoffdioxid temperature humidity".split()
 )
 READ_PARTICLES = re.compile(
-    r"\b(?:gerade|aktuell|momentan|jetzt|nun|noch|schon|wirklich|tatsaechlich|wieder|denn|im moment|currently|still|right now|now|at the moment)\b"
+    r"\b(?:gerade|aktuell|momentan|derzeit|jetzt|nun|immer noch|noch|schon|wirklich|tatsaechlich|wieder|denn|im moment|currently|still|right now|now|at the moment)\b"
 )
+
+
+# Separate speech acts from object labels. In particular an embedded question
+# ending in "an ist" must never be treated as an instruction to switch on.
+READ_FRAME = re.compile(
+    r"(?:(?:waerst du so (?:nett|lieb|freundlich) und (?:wuerdest|koenntest)(?: du)?|"
+    r"kannste|kannst du|koenntest du|wuerdest du) (?:mir )?(?:mal |einmal )?"
+    r"(?:sagen|nachsehen|nachschauen|pruefen|gucken|schauen)"
+    r"|weisst du|(?:guckst du|schaust du|(?:guck|schau|sieh|pruef|sag)e?)(?: mal mir| mir mal| mir| mal)?(?: nach)?) ob (.+)"
+)
+READ_STATE = r"(?:an|ein|aus|eingeschaltet|ausgeschaltet|angeschaltet|abgeschaltet)"
+READ_VERB = r"(?:brennt|leuchtet|laeuft|leuchten|brennen|laufen)"
+
+
+def embedded_state(clause: str) -> str | None:
+    """Return a direct state question, preserving the subject and the predicate."""
+    if m := re.fullmatch(rf"(.+?) ({READ_STATE}(?: oder {READ_STATE})?) (ist|sind)", clause):
+        return f"{m[3]} {m[1]} {m[2]}"
+    if m := re.fullmatch(rf"(.+?) ({READ_VERB})", clause):
+        return f"{m[2]} {m[1]}"
+    return None
+
+
+def state_clause(s):
+    """Project one whole current-state question onto its grammatical subject."""
+    s = re.sub(r"^ist s ", "ist das ", s)
+    if embedded := READ_FRAME.fullmatch(s):
+        s = embedded_state(embedded[1]) or s
+    if m := re.fullmatch(r"wie sieht(?: s| es) (?:beim|bei) (.+?) aus", s):
+        return "welchen zustand hat " + m[1]
+    if m := re.fullmatch(rf"({READ_VERB}) (.+?) oder ist (?:das|es|sie) (?:an|aus)", s):
+        return f"{m[1]} {m[2]}"
+    if m := re.fullmatch(rf"(ist|sind) (.+?) ({READ_STATE}) oder ({READ_STATE})", s):
+        return f"{m[1]} {m[2]} {m[3]}"
+    return s
 
 
 def state_target(text, known):
@@ -337,16 +490,41 @@ def state_target(text, known):
     ):
         return None
     if not re.match(
-        r"^(?:(?:sag mal|und) )?(?:ist|sind|welche\w*|leu\w+|laeuft|brennt|is|are|does|did|hat|wie)\b", text
+        r"^(?:(?:sag mal|und) )?(?:ist|sind|welche\w*|leu\w+|laeuft|brennt|is|are|does|did|hat|wie|waerst|weisst|kannste?|koenntest|wuerdest|gucke?|guckst|schaust|schaue?|sieh|pruefe?|sage?)\b",
+        text,
     ):
         return None
     s = re.sub(r"^(?:sag mal |und )", "", text)
     s = " ".join(repair(w, READ_WORDS) for w in split_words(s.split(), READ_WORDS | {"tatsaechlich"}))
-    s = " ".join(READ_PARTICLES.sub(" ", s).split())
+    if s.startswith(
+        (
+            "ist ",
+            "sind ",
+            "leuchtet ",
+            "brennt ",
+            "wie ",
+            "weisst ",
+            "kann",
+            "sag",
+            "guck",
+            "schau",
+            "waerst ",
+            "koenntest ",
+            "wuerdest ",
+            "pruef",
+            "sieh",
+        )
+    ):
+        s = " ".join(
+            w
+            for w in s.split()
+            if w != "zufaellig" and not (w.startswith("eig") and distance(w, "eigentlich") <= 1)
+        )
+    s = state_clause(" ".join(READ_PARTICLES.sub(" ", s).split()))
     if not preserved(text, s, known):
         return None
     if m := re.fullmatch(
-        r"(?:leuchtet|brennt|laeuft|welchen (?:zustand|status) hat|what is the (?:state|status) of) (.+)", s
+        rf"(?:{READ_VERB}|welchen (?:zustand|status) hat|what is the (?:state|status) of) (.+)", s
     ):
         return m[1]
     if re.fullmatch(
@@ -355,7 +533,7 @@ def state_target(text, known):
     ):
         return "es"
     if m := re.fullmatch(
-        r"(?:ist|sind|is|are) (.+?) (?:eingeschaltet|ausgeschaltet|an|ein|aus|(?:switched |turned )?(?:on|off))",
+        rf"(?:ist|sind|is|are) (.+?) (?:{READ_STATE}|(?:switched |turned )?(?:on|off))",
         s,
     ):
         if room := re.fullmatch(

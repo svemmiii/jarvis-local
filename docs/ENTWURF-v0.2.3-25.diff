@@ -1,0 +1,111 @@
+--- a/custom_components/friday_local/memory.py
++++ b/custom_components/friday_local/memory.py
+@@ -171,6 +171,9 @@
+     r"(?:war|hiess|lautete) noch ?mal )|(?:wie|was) )"
+     r"mein(?:e|en|er|es)? " + _SUBJECT
+ )
++_ABOUT_SUBJECT = re.compile(
++    r"was (?:weisst du|hast du)(?: denn)?(?: noch)? (?:ueber|zu) mein(?:e|en|er|es)? " + _SUBJECT
++)
+ _PERSONAL_DOMAIN = re.compile(
+     r"\b(?:handy|tablet|geraet\w*|telefon|akku|timer|wecker|erinnerung\w*|termin\w*|"
+     r"name|benutzer\w*|person|licht|lichtfarbe|lampe|anwesenheit|ruhestatus|"
+@@ -232,7 +235,12 @@
+ def memory_request(text):
+     if "am liebsten" in text and (request := preference_request(text, "recall")):
+         return request
+-    if len(text) > 120 or not (m := _LOOKUP.fullmatch(text)):
++    if len(text) > 120:
++        return None
++    # Ask about a single personal subject. Resolve the same exact key as
++    # for direct lookups, with the same actor, private-domain and role gates.
++    m = _LOOKUP.fullmatch(text) or _ABOUT_SUBJECT.fullmatch(text)
++    if not m:
+         return None
+     term = re.sub(r" (?:ist|sind|lautet|heisst|nochmal|noch mal)$", "", m[1])
+     if BLOCK.search(term) or MULTI.search(term) or _PERSONAL_DOMAIN.search(term) or subject(term):
+@@ -341,6 +349,10 @@
+             raise Rejected("memory_refused")
+         if request.target_description not in rt.catalog.exact_names:
+             return await lookup(rt, actor, msg, sess, request)
++    if _ABOUT_SUBJECT.fullmatch(s):
++        # A conflicting label, domain or protected term must not turn a
++        # personal lookup into a public question or free-form answer.
++        raise Rejected("memory_refused")
+     style = preference(s)
+     if not style and not re.match(
+         r"^(?:merk(?:e)? dir|remember|vergiss|forget|nenn(?:e)? mich|call me|ich meinte mit|was hast du dir|was weisst du ueber mich|what do you (?:know|remember) about me|meine notiz\w*|my notes)\b",
+--- a/custom_components/friday_local/people.py
++++ b/custom_components/friday_local/people.py
+@@ -734,6 +734,16 @@
+             text,
+         )
+         kinds = device_words(text)
++        # Bind only an explicit device class in this complete follow-up.
++        # A typed device is still not evidence of its owner's identity.
++        class_question = re.fullmatch(
++            r"(?:und )?wie (?:siehts|sieht (?:es|s)|schauts|schaut (?:es|s)) "
++            r"(?:denn )?mit (?:dem|meinem) ([a-z]+) aus", text
++        )
++        if class_question and class_question[1] in DEVICE_TERMS:
++            kinds.add(DEVICE_TERMS[class_question[1]])
++        else:
++            class_question = None
+         # Exact alternatives only. The rejected class is not a second selection.
+         replacement = re.fullmatch(
+             r"(?:(?:korrektur|nein|ich meinte|no|i meant) )?(mein|my) (\w+) (?:statt|anstatt|instead of) (?:(?:dem|des|the|my) )?(\w+)",
+@@ -765,6 +775,8 @@
+             )
+         )
+         follow = bool(re.match(r"^(?:und|and|was ist mit|what about|wie sieht es mit)\b", text))
++        if class_question:
++            follow = True
+         if term and re.search(r"\b(?:auch|dasselbe|denselben|dieselbe|the same|as well|too)\b", text):
+             follow = True
+         if term and own and not follow and len(text) <= 120:
+--- /dev/null
++++ b/tests/test_v023_subject_privacy.py
+@@ -0,0 +1,43 @@
++"""Synthetic questions about existing data must stay local."""
++
++import pytest
++from test_v014 import lamp
++from test_v022_interpreter import selection
++from test_v022_personal import household
++from test_v023_meaning import ON, server
++
++
++@pytest.mark.parametrize(
++    "subject,word", [("Lieblingsfarbe", "Indigo"), ("Testwort", "Linde"), ("Lieblingsziel", "Rom")]
++)
++@pytest.mark.parametrize("start", ["Was weißt du noch über", "Was weißt du denn zu"])
++async def test_local_subject(installed, subject, word, start):
++    rt, _, calls, ask = await lamp(installed)
++    request = server(rt, selection(ON))
++    prefix = "meine" if subject == "Lieblingsfarbe" else "mein"
++    phrase = f"{prefix} {subject}"
++    question = f"{start} {phrase}?"
++    assert "keine bestätigte" in await ask(question)
++    await ask(f"Merke dir bitte, dass {phrase} {word} ist.")
++    await ask("Ja")
++    assert word in await ask(question)
++    await ask(f"Bitte vergiss {phrase}.")
++    assert not rt.journal.data["facts"]
++    assert "keine bestätigte" in await ask(question)
++    assert not request.called and not calls and not rt.paid.calls
++
++
++@pytest.mark.parametrize(
++    "line",
++    [
++        "Wie siehts mit dem Tablett aus?",
++        "Wie sieht’s denn mit meinem Tablet aus?",
++        "Und wie schaut es mit dem iPad aus?",
++    ],
++)
++async def test_scoped_device(installed, line):
++    rt, _, _, _, _, _, ask = await household(installed)
++    request = server(rt, selection(ON))
++    assert "71 %" in await ask("Wie voll ist mein Handy?")
++    assert "39 %" in await ask(line)
++    assert not request.called and not rt.paid.calls

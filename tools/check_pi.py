@@ -390,6 +390,7 @@ def run_stage(label, base, report):
     row = {"label": label, "utc": datetime.now(UTC).isoformat(), "complete": False, "passed": False}
     with tempfile.TemporaryDirectory(prefix="friday-pi-") as tmp, log.open("xb") as file:
         env["TMPDIR"] = tmp
+        env["PYTEST_ADDOPTS"] = "-p no:cacheprovider"
         trial = subprocess.run(
             command(label, base), cwd=ROOT, env=env, stdout=file, stderr=subprocess.STDOUT
         )

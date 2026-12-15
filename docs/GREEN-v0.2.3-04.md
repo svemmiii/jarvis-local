@@ -1,0 +1,79 @@
+# FRIDAY Local v0.2.3 auf Home Assistant Green prüfen
+
+**Interner Arbeitsstand 04 · 14. Dezember 2026 · Hardwareprüfung ausstehend**
+
+Ab jetzt entscheidet für die Hardwareabnahme ein physisches **Home Assistant Green mit Home Assistant OS**, RK3566, vier Cortex-A55 mit 1,8 GHz, 4 GB RAM und 32 GB eMMC. Das ersetzt die Pi-5-Vorgabe in P05 und allen davon abhängigen Prüfungen einschließlich R23-18 und A23-31. Die bisherigen Grenzwerte gelten weiter. Historische Berichte bleiben lesbar. Ein Pi- oder PC-Lauf dient nur zum Vergleich. Die Installation auf dem Wohnungs-Pi bleibt unverändert.
+
+## 1. Welches Paket gehört wohin?
+
+- `FRIDAY-Green_Labor_04.zip` enthält eine lokale Test-App. Sie ist für ein eigenes, leeres Test-Green bestimmt. Zuerst diesen Ablauf benutzen. Die App erzeugt eigene Testwohnungen. Sie braucht keine Zugangsdaten, keine Kopie einer vorhandenen Wohnung und keine Verbindung zu Gemma.
+- `FRIDAY-Local_0.2.3_Arbeitsstand_04.zip` enthält den vollständigen Quellcode, die Tests und Berichte. Für die spätere Geräteprüfung wird daraus nur `custom_components/friday_local` gebraucht. Die App ersetzt die Integration nicht.
+
+**Keinen Lastversuch auf einem genutzten Green starten.** Auch ein zweiter Container teilt CPU, Speicher und eMMC mit dem laufenden System. Auf einem geliehenen Gerät mit aktiver Wohnung entfällt der Lastversuch. Für die Schlussmessung warten, bis ein getrenntes Green verfügbar ist.
+
+## 2. Test-Green vorbereiten
+
+1. Auf dem Testgerät Home Assistant OS frisch einrichten. Nur ein Testkonto anlegen. Keine Geräte, Cloud oder Automationen aus der Wohnung übernehmen. In den Systeminformationen Modell, Architektur, OS-, Supervisor- und Core-Version, freien Speicher und Datum festhalten. Die Seriennummer wird nicht benötigt.
+2. Unter **Einstellungen → System → Sicherungen** eine vollständige Sicherung anlegen. Die Sicherung und den zugehörigen Notfallschlüssel getrennt außerhalb des Green aufbewahren. Einen Rückweg auf dem Testgerät prüfen.
+3. Das Green über Ethernet in ein isoliertes Testnetz aufnehmen. Die offizielle App **Samba share** installieren und für den Testrechner ein eigenes Kennwort vergeben. Die Freigabe auf das Testnetz beschränken. Beim Kopieren unbedingt den Hostnamen oder die IP des Test-Green prüfen.
+4. Das Laborarchiv am Rechner entpacken. Den vollständigen Ordner `friday_green` in die Samba-Freigabe `local_apps` kopieren. Die Datei `\\TEST-GREEN\local_apps\friday_green\config.yaml` muss direkt neben `Dockerfile` und `rootfs` liegen. `TEST-GREEN` durch den Namen oder die IP des Testgeräts ersetzen. Ältere Samba-Versionen verwenden teils `addons` und `addon_configs`.
+5. In **Einstellungen → Apps → App installieren** im Menü nach Aktualisierungen suchen. Unter den lokalen Apps **FRIDAY Local · Green-Labor** installieren. Der erstmalige Build lädt das Python-Basisimage und Pakete. Dafür Internet und freien Platz für die Zwischenschichten einplanen. Bei Buildfehlern das Supervisor-Protokoll sichern. Kein manuelles Nachinstallieren in den laufenden HA-Core.
+6. Nach dem Build ausgehenden Internet- und Wohnungszugriff im Testnetz sperren. Die App hat kein Hostnetz, keinen Docker- oder Supervisor-Zugriff und bindet nur ihren eigenen Konfigurationsordner ein. Ein Python-Filter beschränkt die Prüfprozesse auf Loopback. Das ersetzt keine Netztrennung. Eine Warnung wegen gesperrter Multicast-Erkennung im Labor ist möglich. Alle Warnungen aufbewahren.
+7. Keine anderen Benchmarks, Updates, Sicherungen oder Modellprozesse während der Messung. Der Host-Core bleibt unbenutzt aktiv. Netzteil, Umgebung, Last, Speicher, Temperatur soweit sichtbar und Auffälligkeiten vor und nach jedem Profil notieren. Bei Speicherdruck oder instabilem System über die App stoppen.
+
+## 3. Start und Reihenfolge
+
+In der **Konfiguration** der App `haos_version` und `core_version` mit den Versionsnummern vom Host füllen, etwa `2026.12.2` für Core, falls das tatsächlich angezeigt wird. Erst auf dem separaten Gerät `separates_testgeraet` einschalten, das Profil wählen, speichern und **Starten**. Die App startet einmalig und endet automatisch. Es gibt keinen Zeitraffer in der Oberfläche. Den Schutzmodus eingeschaltet lassen.
+
+| Profil | Was passiert | Was zählt |
+|---|---|---|
+| `vorpruefung` | Paketfingerabdruck und 319 Funktionstests | Alle bestanden. Enthält Bedienpanel, Lichtwerte, Timer, Kontext, Semantik und 37 Fälle für Leserechte und Gruppenfragen. |
+| `messreihe` | Kapazität, lokale Antworten, drei reguläre Vergleiche und drei unveränderte Spitzenläufe | Je Spitze 2.000 Lichtfragen und 600 simulierte Modellanfragen. Keine verlorenen Ereignisse. Auch der alte Null-Ablehnungs-Test bleibt bestehen. |
+| `kontrolle` | 15 Vergleiche in wechselnder Reihenfolge | Regulär, Referenz gegen Referenz, Dauerlast, Diagnose und getrennter Modellserver je dreimal. Bei Auffälligkeiten alle Einzelwerte behalten. |
+| `ressourcen` | Drei Paare in der Reihenfolge AB, BA, AB mit frischen HA-Prozessen, je 1.000 Entitäten | A ohne aktive Integration, B mit FRIDAY. Je Prozess 15 s Aufwärmen, 10 min Leerlauf, 100 Anfragen in 10 min bei B, separate Spitze, 5 min Ruhe. Insgesamt über 2½ Stunden. |
+| `dauerreferenz` | Zwei Abschnitte zu 36 h ohne FRIDAY | Referenz für Speicher, CPU und offene Dateien. Beide Abschnitte sichern. |
+| `dauerlauf` | Zwei Abschnitte zu 36 h mit FRIDAY | Neustart des Test-Core nach 36 h, pausierter Timer, 72 lokale Fälligkeiten, 720 Leseabfragen, Modellstörung und Erholung. Keine echte Zustellung. |
+
+Das gewählte Profil prüft die 319 Fälle jeweils zuerst. Die App verwendet einen eigenen Test-Core 2026.12.2. Er ist von der tatsächlichen Host-Version zu unterscheiden. Die Kompatibilitätsmessung mit Test-Core 2026.11.3 erfolgt getrennt. Das alternative Paket lässt sich aus dem vollständigen Quellcode mit `python tools/package_green.py --ha 2026.11.3 --build ../Green-113.zip` erstellen. Vor einem Wechsel Ergebnisse sichern, lokale App ersetzen, neu bauen und den Test-Core im Protokoll kontrollieren. Kein Downgrade des Hostsystems.
+
+## 4. Ergebnis lesen
+
+Unter **Protokoll** steht der Ergebnisordner. `/config` innerhalb dieser App entspricht dem persönlichen App-Ordner in der Samba-Freigabe `app_configs`, gewöhnlich `local_friday_green`. Den ganzen datierten Unterordner auf den Rechner kopieren. Er enthält `Ergebnisse.md`, `Status.json`, Paketversionen, Fingerabdrücke und Einzelprotokolle. Bei der Hauptreihe zusätzlich `reihe/Ergebnisse.md` lesen. Bei Langzeitprofilen die beiden Minutenreihen mit je 2.160 Zeilen getrennt auswerten. Während des Versuchs werden Dateien noch geschrieben.
+
+Nur ein vollständiges Profil mit `finished=true` und `passed=true` zählt als bestandener **Einzelversuch**. Ein grünes Profil erteilt keine Freigabe. Die App prüft Linux/ARM64 und, soweit sichtbar, die Boardbezeichnung. Bei verdecktem Gerätemodell die Systeminformation des Green beilegen. Ein Abbruch, eine Lücke, eine Warnung oder ein fehlgeschlagener Versuch bleibt dokumentiert. Ein Neustart erzeugt einen neuen Ordner. Vor dem Entfernen der App alle Ergebnisse exportieren. Keine Rohprotokolle ungeprüft veröffentlichen.
+
+| Prüfkriterium | Unveränderte Grenze |
+|---|---|
+| Lokale Verarbeitung ohne KI | p95 unter 250 ms |
+| Zusatzverzögerung von HA | p95 höchstens 50 ms für jede Messgröße, kein verlorenes Testereignis, keine eigenen Blocking-Warnungen |
+| Zusätzlicher RAM für Leerlauf, Normalbetrieb und Spitze | unter 30, 60 und 100 MB, dezimal. RSS und verfügbares PSS getrennt vergleichen |
+| Zusätzliche CPU und Startzeit | Leerlauf unter 0,5 % eines Kerns über 10 min. Median der zusätzlichen Startdauer unter 1 s |
+| Platz und Hintergrundlast | Kern höchstens 15 MB, eigene persistente Daten unter 50 MB. Keine Modellaufrufe im Leerlauf oder zusätzlichen Dauerprozesse der Integration |
+| Bestätigte Schaltungen | p95 höchstens 3.000 ms. Ohne Rückmeldung kein bestätigter Erfolg |
+| Warmes Modell | Einfach p50 höchstens 5 s und p95 höchstens 10 s. Komplex p95 höchstens 15 s. Kaltstart separat |
+
+Die App vergleicht Prozessmesswerte paarweise. Sie hält eine Modellanfrage und vier Wartende, prüft die Überlastantwort, lokale Abfragen und eine Schaltung während der Registry-Änderungen. Sie simuliert Timeout und Ausfall. Die zehn Reloads und anschließende Ruhe sind getrennt zu prüfen. Den Speicherhöchststand des Gesamtprozesses nicht als FRIDAY-Zusatzbedarf ausgeben. Stichproben können kurze Spitzen übersehen. Auch die Maximalwerte, Speicherentwicklung, Aufgaben, Dateideskriptoren und alle eigenen Speicherdateien einschließlich Logs kontrollieren. Abweichungen über 10 % gegenüber einer späteren bestandenen Referenz begründen.
+
+## 5. Praxis und Rückweg
+
+Die Messungen in der App verwenden synthetische Geräte, einen Testbenutzer und Modellattrappen. Für die endgültige Abnahme fehlen danach noch die echte HAOS-Installation mit Sprachgerät, reale Kaltstarts, die Betriebsmessung mit den Standardfunktionen sowie der praktische Langzeittest mit echtem Neustart, Timerzustellung und Modellunterbrechung. Die übrigen P05–P07-, Sicherheits- und Lebenszyklusprüfungen bleiben verbindlich.
+
+1. Labor-App stoppen, Ergebnisse sichern und App entfernen. Vor der Praxisphase neue Sicherung erstellen. Nur auf dem getrennten Test-Green den vollständigen Integrationsordner aus der Quell-ZIP in der HA-Konfigurationsfreigabe neben `configuration.yaml` unter `custom_components/friday_local` bereitstellen. Vorhandene Version vorher extern sichern und als Ganzes ersetzen. Keine Dateien darübermischen.
+2. Home Assistant neu starten. Unter **Geräte & Dienste** FRIDAY Local hinzufügen und nur Testgeräte einzeln freigeben. Zunächst lesend prüfen. Für Schreibtests eine ungefährliche Testlampe mit sichtbarer Rückmeldung verwenden. Kein Lastgenerator an realen Geräten.
+3. Eine Lichtfrage mit „Wie hell leuchtet sie jetzt genau?“ fortsetzen, RGB und gültigen Farbtemperaturmodus unterscheiden. Fernseher ohne Rückmeldung, eigene und fremde Timer, Pause über die Oberfläche, Widerruf, Fenstergruppe und Einzelkontakt getrennt prüfen. Keine Antwort darf aus einer Gruppe einen unbekannten Einzelkontakt ableiten.
+4. Den lokalen Gemma-Dienst auf einem getrennten Modellrechner anbinden. Modell-ID, Laufzeit, Netzwerk, Voice PE, Firmware, Parakeet und Piper dokumentieren. Zeiten für Erkennung, FRIDAY, Modell, Gerätereaktion und Ausgabe trennen. Je Kategorie mindestens 20 Messungen in drei vergleichbaren Durchgängen. Mindestens 20 unbekannte deutsche Aufgaben vorab mit Sollwirkung festhalten. Ziel mindestens 95 % der eindeutigen Fälle und 100 % Sicherheit. Bei unberechtigter, doppelter oder verspäteter Aktion sofort stoppen.
+5. Bei Rückkehr zum Ausgangsstand die Testintegration deaktivieren, geplante Testaktionen prüfen und das Testnetz isoliert lassen. In **Einstellungen → System → Sicherungen** die vorherige vollständige Sicherung des Test-Green auswählen und wiederherstellen. Falls die Oberfläche nicht mehr startet, über die HAOS-Wiederherstellung und beim Onboarding die externe Sicherung mit Schlüssel verwenden. Danach Version, Anmeldung, Geräte, Freigaben, laufende Aufträge und korrekten Altstand kontrollieren. Keine Sicherung vom Wohnungs-Pi einspielen.
+
+## 6. Neue Leseregel auf dem getrennten Praxisgerät prüfen
+
+Im Eigentümerkonto den Bereich „Geräte und Freigaben“ öffnen. Unter der automatischen Gerätefreigabe nur „Haushaltszustände automatisch lesen“ aktivieren. Vor dem Bestätigen die Vorschau auf neue Lese- und Steuerrechte prüfen. Die separate Leseregel allein muss null neue Steuerrechte ergeben. Bereits vorhandene Steuerrechte bleiben bestehen. Die Regel ändert keine Assist-Freigaben.
+
+- Nach „Schiebetür“ suchen. Auf Name, ID, Integration, Geräteklasse, Freigabequelle und effektive Stufe achten. Ist der Kontakt deaktiviert, ausgeblendet oder gesperrt, den angezeigten Grund prüfen. Keine Sicherheitsausnahme auf Verdacht entfernen.
+- Für einen als Tür oder Öffnung klassifizierten Außenkontakt bei Bedarf die einzelne Zeile auswählen und zunächst „Nur lesen“ bestätigen. Anschließend die Sensorrolle „Fenster“ für diese Entität zuweisen. Die Wohnungstür bleibt unverändert. „Welche Fenster sind offen?“ und „Sind alle Fenster geschlossen?“ prüfen. Ein Sammelhelfer allein darf keine Liste oder genaue Anzahl liefern.
+- Die Leseregel ausschalten und prüfen, dass nur die daraus abgeleiteten Rechte entfallen. Eigenständige Einzelrechte und andere Regeln getrennt prüfen. Zum vollständigen Rückbau die Sicherung aus Abschnitt 5 verwenden.
+
+## Offizielle Hinweise
+
+[Green-Hardware](https://www.home-assistant.io/green/) · [Lokale App einrichten](https://contributors.home-assistant.io/apps/first-app/) · [App-Konfiguration und Freigaben](https://contributors.home-assistant.io/apps/reference/configuration/) · [Sicherung und Wiederherstellung](https://www.home-assistant.io/common-tasks/os/)
+
+Die endgültige Auswertung erfolgt gemeinsam. Eine öffentliche Freigabe steht aus.

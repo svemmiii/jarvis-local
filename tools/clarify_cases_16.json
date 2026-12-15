@@ -1,0 +1,776 @@
+[
+  {
+    "seed": 231014,
+    "id": "S0120",
+    "source": "Brunnenlicht",
+    "family": "typo",
+    "home": 5,
+    "op": "off",
+    "question": "Friday, Ksannst du das Brunnenlicht doch mal auusmachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S0254",
+    "source": "Staffellicht",
+    "family": "typo",
+    "home": 4,
+    "op": "on",
+    "question": "Okay, Könntest du das Staffellicht doch bitte amachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S0322",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht bitte aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0327",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Geh mal hin und mach das Rankenlicht mal eben aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0332",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Geh mal hin und mach das Rankenlicht doch bitte aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0337",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht für mich bitte aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0487",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Rankenlicht bitte mal aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0527",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Geh mal hin und mach das Pultlicht mal eben aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0709",
+    "source": "Treppenlicht",
+    "family": "typo",
+    "home": 3,
+    "op": "on",
+    "question": "Okay, Könnttest du das Treppenlicht doch mal ammachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S0722",
+    "source": "Staffellicht",
+    "family": "colloquial",
+    "home": 4,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Staffellicht bitte jetzt aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0732",
+    "source": "Staffellicht",
+    "family": "colloquial",
+    "home": 4,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Staffellicht für mich bitte aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0775",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "off",
+    "question": "Könntest du das Spiegellicht doch mal asschalten?"
+  },
+  {
+    "seed": 231014,
+    "id": "S0820",
+    "source": "Rankenlicht",
+    "family": "typo",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Kannst du das Rankenlicht btte mal asmachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S0822",
+    "source": "Regallicht",
+    "family": "colloquial",
+    "home": 1,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Regallicht doch bitte aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S0827",
+    "source": "Regallicht",
+    "family": "colloquial",
+    "home": 1,
+    "op": "off",
+    "question": "Friday, Machste das Regallicht doch mal aus?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1019",
+    "source": "Pultlicht",
+    "family": "typo",
+    "home": 2,
+    "op": "on",
+    "question": "Hey Friday, Könnzest du das Pultlicht nun bitte annachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1020",
+    "source": "Pultlicht",
+    "family": "typo",
+    "home": 2,
+    "op": "off",
+    "question": "Hey Friday, Kannst du das Pultlicht b itte mal aussmachen?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1222",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Hey Friday, Machste das Brunnenlicht jetzt aus?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1232",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Okay, Machste das Brunnenlicht doch mal aus?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1282",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht jetzt aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S1292",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Rankenlicht doch mal aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S1397",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Machste das Brunnenlicht doch mal aus?"
+  },
+  {
+    "seed": 231014,
+    "id": "S1407",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Spiegellicht bitte jetzt aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S1412",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Spiegellicht bitte jetzt aus"
+  },
+  {
+    "seed": 231014,
+    "id": "S1417",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Geh mal hin und mach das Spiegellicht doch bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S0097",
+    "source": "Staffellicht",
+    "family": "colloquial",
+    "home": 4,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Staffellicht mal eben aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S0107",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Geh mal hin und mach das Brunnenlicht doch bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S0117",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Brunnenlicht doch bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S0179",
+    "source": "Rankenlicht",
+    "family": "typo",
+    "home": 0,
+    "op": "on",
+    "question": "Hey Friday, Kannst du das Rankenlicht doch bittte einnschalten?"
+  },
+  {
+    "seed": 433251,
+    "id": "S0199",
+    "source": "Regallicht",
+    "family": "typo",
+    "home": 1,
+    "op": "on",
+    "question": "Kanbnst du das Regallicht mal eben eindchalten?"
+  },
+  {
+    "seed": 433251,
+    "id": "S0627",
+    "source": "Kartenlicht",
+    "family": "colloquial",
+    "home": 7,
+    "op": "off",
+    "question": "Geh mal hin und mach das Kartenlicht für mich bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S0770",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Kaannst du das Spiegellicht bitte ausnmachen?"
+  },
+  {
+    "seed": 433251,
+    "id": "S0907",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Machste das Brunnenlicht doch mal aus?"
+  },
+  {
+    "seed": 433251,
+    "id": "S0922",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Spiegellicht für mich bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S1149",
+    "source": "Regallicht",
+    "family": "typo",
+    "home": 1,
+    "op": "on",
+    "question": "Okay, Kannast du das Regallicht für mich eiinschalten?"
+  },
+  {
+    "seed": 433251,
+    "id": "S1275",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "off",
+    "question": "Friday, Könntest du das Kartenlicht nun bitte auscshalten?"
+  },
+  {
+    "seed": 433251,
+    "id": "S1279",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "on",
+    "question": "Klönntest du das Kartenlicht doch mal abmachen?"
+  },
+  {
+    "seed": 433251,
+    "id": "S1280",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "off",
+    "question": "Friday, Kannnst du das Kartenlicht doch bitte asumachen?"
+  },
+  {
+    "seed": 433251,
+    "id": "S1282",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Rankenlicht nun bitte aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S1322",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Machste das Pultlicht mal eben aus?"
+  },
+  {
+    "seed": 433251,
+    "id": "S1337",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Pultlicht bitte jetzt aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S1412",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Spiegellicht bitte jetzt aus"
+  },
+  {
+    "seed": 433251,
+    "id": "S1427",
+    "source": "Kartenlicht",
+    "family": "colloquial",
+    "home": 7,
+    "op": "off",
+    "question": "Machste das Kartenlicht jetzt aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0007",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht für mich aus"
+  },
+  {
+    "seed": 604819,
+    "id": "S0012",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Machste das Rankenlicht für mich aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0017",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Friday, Machste das Rankenlicht doch mal aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0102",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Okay, Geh mal hin und mach das Brunnenlicht bitte mal aus"
+  },
+  {
+    "seed": 604819,
+    "id": "S0117",
+    "source": "Brunnenlicht",
+    "family": "colloquial",
+    "home": 5,
+    "op": "off",
+    "question": "Machste das Brunnenlicht mal eben aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0270",
+    "source": "Brunnenlicht",
+    "family": "typo",
+    "home": 5,
+    "op": "off",
+    "question": "Hey Friday, Kaannst du das Brunnenlicht für mich ausnachen?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0419",
+    "source": "Staffellicht",
+    "family": "typo",
+    "home": 4,
+    "op": "on",
+    "question": "Okay, Kanmnst du das Staffellicht mal eben euinschalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0512",
+    "source": "Regallicht",
+    "family": "colloquial",
+    "home": 1,
+    "op": "off",
+    "question": "Hey Friday, Machste das Regallicht jetzt aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0567",
+    "source": "Staffellicht",
+    "family": "colloquial",
+    "home": 4,
+    "op": "off",
+    "question": "Okay, Machste das Staffellicht mal eben aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0644",
+    "source": "Rankenlicht",
+    "family": "typo",
+    "home": 0,
+    "op": "on",
+    "question": "Okay, Kan nst du das Rankenlicht für mich einschalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0655",
+    "source": "Rankenlicht",
+    "family": "typo",
+    "home": 0,
+    "op": "off",
+    "question": "Kannst du das Rankenlicht für mich bitte auusmachen?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0779",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "on",
+    "question": "Hey Friday, Kannts du das Spiegellicht jetzt eischalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0780",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Könntest du das Spiegellicht für mich bitzte auusschalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0789",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "on",
+    "question": "Kanst du das Kartenlicht nun bitte eischalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0799",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "on",
+    "question": "Hey Friday, Kannnst du das Kartenlicht mal eben eiinschalten?"
+  },
+  {
+    "seed": 604819,
+    "id": "S0802",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Geh mal hin und mach das Rankenlicht bitte aus"
+  },
+  {
+    "seed": 604819,
+    "id": "S0949",
+    "source": "Kartenlicht",
+    "family": "typo",
+    "home": 7,
+    "op": "on",
+    "question": "Friday, Könntest du das Kartenlicht bitzte amnachen?"
+  },
+  {
+    "seed": 604819,
+    "id": "S1107",
+    "source": "Kartenlicht",
+    "family": "colloquial",
+    "home": 7,
+    "op": "off",
+    "question": "Friday, Machste das Kartenlicht mal eben aus?"
+  },
+  {
+    "seed": 604819,
+    "id": "S1255",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "off",
+    "question": "Kannst du das Spiegellicht bitte mal auusmachen?"
+  },
+  {
+    "seed": 604819,
+    "id": "S1407",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Geh mal hin und mach das Spiegellicht für mich aus"
+  },
+  {
+    "seed": 604819,
+    "id": "S1497",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Hey Friday, Machste das Pultlicht jetzt aus?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0047",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Pultlicht bitte jetzt aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0130",
+    "source": "Spiegellicht",
+    "family": "typo",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Kannst du das Spiegellicht bitre auusmachen?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0182",
+    "source": "Regallicht",
+    "family": "colloquial",
+    "home": 1,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Regallicht doch bitte aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0197",
+    "source": "Regallicht",
+    "family": "colloquial",
+    "home": 1,
+    "op": "off",
+    "question": "Geh mal hin und mach das Regallicht bitte aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0280",
+    "source": "Brunnenlicht",
+    "family": "typo",
+    "home": 5,
+    "op": "off",
+    "question": "Kannst du das Brunnenlicht bitrte mal asumachen?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0322",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht bitte aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0400",
+    "source": "Treppenlicht",
+    "family": "typo",
+    "home": 3,
+    "op": "off",
+    "question": "Okay, Könnteat du das Treppenlicht für mich azsschalten?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0492",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Machste das Rankenlicht doch mal aus?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0647",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Rankenlicht bitte aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0652",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Friday, Machste das Rankenlicht mal eben aus?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0719",
+    "source": "Treppenlicht",
+    "family": "typo",
+    "home": 3,
+    "op": "on",
+    "question": "Könntset du das Treppenlicht bitte amachen?"
+  },
+  {
+    "seed": 729106,
+    "id": "S0922",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Spiegellicht doch mal aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0927",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Spiegellicht doch mal aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0932",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Spiegellicht nun bitte aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0937",
+    "source": "Spiegellicht",
+    "family": "colloquial",
+    "home": 6,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Spiegellicht bitte mal aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S0977",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Geh mal hin und mach das Rankenlicht bitte mal aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S1070",
+    "source": "Brunnenlicht",
+    "family": "typo",
+    "home": 5,
+    "op": "off",
+    "question": "Kanmst du das Brunnenlicht für mich asmachen?"
+  },
+  {
+    "seed": 729106,
+    "id": "S1134",
+    "source": "Rankenlicht",
+    "family": "typo",
+    "home": 0,
+    "op": "on",
+    "question": "Okay, Kannst du das Rankenlicht für mich eiinschalten?"
+  },
+  {
+    "seed": 729106,
+    "id": "S1322",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Friday, Geh mal hin und mach das Pultlicht bitte jetzt aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S1327",
+    "source": "Pultlicht",
+    "family": "colloquial",
+    "home": 2,
+    "op": "off",
+    "question": "Friday, Machste das Pultlicht jetzt aus?"
+  },
+  {
+    "seed": 729106,
+    "id": "S1432",
+    "source": "Kartenlicht",
+    "family": "colloquial",
+    "home": 7,
+    "op": "off",
+    "question": "Geh mal hin und mach das Kartenlicht für mich aus"
+  },
+  {
+    "seed": 729106,
+    "id": "S1447",
+    "source": "Rankenlicht",
+    "family": "colloquial",
+    "home": 0,
+    "op": "off",
+    "question": "Hey Friday, Geh mal hin und mach das Rankenlicht für mich aus"
+  }
+]

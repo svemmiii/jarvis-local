@@ -66,6 +66,8 @@ async function main() {
           assignment: i === 100 ? "conflict" : "assigned",
           custom_room: i === 18 ? "Archive room" : "",
           identity: "fixture-"+i,
+          origin: i===18?"manual":"locked",
+          read_reason: i===18?"category":"",
           platform: "fixture",
           domain,
           default_control:domain==="light"?"lighting":"",
@@ -88,6 +90,14 @@ async function main() {
         callWS: async (msg) => {
           messages.push(structuredClone(msg));
           if (msg.type.endsWith("/personal")&&msg.op==="preview")return {policy:msg.changes,token:"proposed",readable:1,items:[["light.demo_1",0,2,["controls","readable"]]]};
+          if(msg.type.endsWith("/personal")&&["style_save","preferences"].includes(msg.op)){
+            if(window.failSave)throw {code:"conflict"};
+            if(msg.revision!==(window.revision||"demo"))throw {code:"conflict"};
+            if(msg.op==="style_save")Object.assign(style,msg.changes);
+            else window.memory=msg.changes;
+            window.revision=msg.revision+"+";
+            return {saved:true,version:window.revision};
+          }
           if (msg.type.endsWith("/personal")&&msg.op==="analysis"){
             if(window.failSave)throw {code:"denied"};
             window.analysis=msg.changes;
@@ -97,10 +107,12 @@ async function main() {
             if(msg.op==="maintenance_save")window.maint=msg.changes;
             return {saved:true};
           }
-          if (msg.type.endsWith("/personal")) return {admin:true,maintenance:{
+          if (msg.type.endsWith("/personal")) return {admin:true,owner:true,
+            presence_help:{reason:"role",sources:["person.owner","device_tracker.personal_fixture"]},
+            maintenance:{
             revision:"once",options:window.maint||{clock:"00:00"},timezone:"Europe/Berlin",
             configured:true,owner:true,start_path:false,phase:"idle",last:{}
-          },version:"demo",name:"Owner",habit_settings:window.analysis||{},facts:[],jobs:[],settings:{memory_read:true,memory_write:true},policy:{everyday:false},users:{owner:"Owner"},groups:{},functions:["on","off"]};
+          },version:window.revision||"demo",name:"Owner",habit_settings:window.analysis||{},facts:[],jobs:[],settings:window.memory||{memory_read:true,memory_write:true},policy:{everyday:false},users:{owner:"Owner"},groups:{},functions:["on","off"]};
           if (msg.type.endsWith("/list"))
             return {
               items: rows,
@@ -190,6 +202,14 @@ async function main() {
     await panel.getByRole("button",{name:"Geräte & Zugriff",exact:true}).click();
     await panel.getByRole("heading", { name: "Geräte und Freigaben" }).waitFor();
 
+    await panel.getByRole("button",{name:"Personen & Geräte",exact:true}).click();
+    const guidance=panel.locator("section.card").filter({hasText:"Eigene Anwesenheit"});
+    await guidance.getByText("person.owner · device_tracker.personal_fixture",{exact:true}).waitFor();
+    await guidance.getByText(/Personenbezogene Ortsmessung/).waitFor();
+    assert.equal(await guidance.locator("a").getAttribute("href"),"/config/integrations/integration/friday_local");
+    assert.equal(await page.evaluate(()=>messages.filter(m=>m.type.endsWith("/commit")).length),0);
+    await capture("anwesenheit-hilfe");
+    await guidance.getByRole("button",{name:"Geräte & Zugriff",exact:true}).click();
     await panel.getByLabel("Wirksame Rechte für").selectOption("second");
     await page.waitForFunction(()=>messages.some(m=>m.type.endsWith("/list") && m.profile==="second"));
     assert.equal(await panel.getByLabel("Wirksame Rechte für").inputValue(),"second");
@@ -200,7 +220,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>messages.find(m=>m.scope==="device").ids.length),2);
     await panel.getByRole("button",{name:"Entitätenliste",exact:true}).click();
     assert.equal(await panel.locator("tbody tr").count(), 40);
-    assert.ok(await panel.getByRole("button", { name: "Vorschau", exact: true }).isDisabled());
+    assert.ok(await panel.getByRole("button", { name: "Änderungen prüfen und speichern", exact: true }).isDisabled());
     await panel.getByRole("button", { name: "Weiter", exact: true }).click();
     assert.equal(await panel.locator("nav span").textContent(), "Seite 2 / "+Math.ceil(size/40));
     await panel.getByText("Weitere Filter und Sortierung",{exact:true}).click();
@@ -220,12 +240,16 @@ async function main() {
     assert.deepEqual([msg.scope, msg.mode, msg.ids.length], ["visible", "read", 100]);
     await dialog.getByRole("button", { name: "Abbrechen" }).click();
     await panel.getByRole("button", { name: "Auswahl leeren" }).click();
+    await panel.getByLabel("Freigabequelle", {exact:true}).selectOption("manual");
+    assert.equal(await panel.locator("tbody tr").count(),1);
+    await panel.getByText(/Diagnose oder Konfiguration/).first().waitFor();
+    await panel.getByLabel("Freigabequelle", {exact:true}).selectOption("");
     await panel.getByLabel("Domain", { exact: true }).selectOption("light");
     await panel.getByLabel("Entität suchen").fill("Alias 1");
     await panel.getByLabel("light.demo_1", { exact: true }).check();
     await panel.getByLabel("Aktion für die Auswahl").selectOption("control");
     assert.ok(!(await panel.getByLabel("Frischefrist (Minuten)").isVisible()));
-    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    await panel.getByRole("button", { name: "Änderungen prüfen und speichern", exact: true }).click();
     await panel.getByRole("dialog").getByRole("button",{name:"Bestätigen"}).waitFor();
     assert.equal(await panel.getByRole("dialog").getByRole("checkbox").count(),0);
     await panel.getByRole("dialog").getByRole("button",{name:"Abbrechen"}).click();
@@ -233,10 +257,10 @@ async function main() {
     await panel.getByLabel("Domain", { exact: true }).selectOption("switch");
     await panel.getByLabel("switch.demo_11",{exact:true}).check();
     await panel.getByLabel("Aktion für die Auswahl").selectOption("control");
-    await panel.getByRole("button",{name:"Vorschau",exact:true}).click();
+    await panel.getByRole("button",{name:"Änderungen prüfen und speichern",exact:true}).click();
     assert.ok(!(await panel.getByRole("dialog").isVisible()));
     await panel.getByLabel("Gerätefunktion").selectOption("lighting");
-    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    await panel.getByRole("button", { name: "Änderungen prüfen und speichern", exact: true }).click();
     dialog = panel.getByRole("dialog");
     assert.match(await dialog.innerText(), /Gerätefunktion · Beleuchtung/);
     assert.ok(await dialog.getByRole("button", { name: "Bestätigen" }).isDisabled());
@@ -252,18 +276,57 @@ async function main() {
     await panel.getByLabel("Sensorrolle", { exact: true }).selectOption("weather");
     assert.equal(await panel.getByLabel("Frischefrist (Minuten)").inputValue(), "60");
     await panel.getByLabel("Frischefrist (Minuten)").fill("0");
-    await panel.getByRole("button", { name: "Vorschau", exact: true }).click();
+    await panel.getByRole("button", { name: "Änderungen prüfen und speichern", exact: true }).click();
     assert.ok(!(await panel.getByRole("dialog").isVisible()));
     assert.equal(
       await page.evaluate(() => messages.filter((x) => x.type.endsWith("/style_preview")).length),
       0,
     );
     await panel.getByRole("button",{name:"Persönlichkeit & Lernen",exact:true}).click();
+    const styleSave=panel.getByRole("button",{name:"Stil speichern",exact:true});
+    const memorySave=panel.getByRole("button",{name:"Gedächtniseinstellungen speichern",exact:true});
+    assert.ok(await styleSave.isVisible() && await styleSave.isDisabled());
+    assert.ok(await memorySave.isDisabled());
     await panel.getByText("Lokale Stilvorschau", { exact: true }).click();
     await panel.getByText("Fixture 35", { exact: true }).last().waitFor();
     await panel.getByLabel("Humor", { exact: true }).fill("75");
     await panel.locator("details output").filter({ hasText: "Fixture 75" }).waitFor();
+    assert.ok(await styleSave.isEnabled());
+    assert.equal(await page.evaluate(()=>messages.filter(x=>x.op==="style_save").length),0);
+    await panel.getByLabel("Anrede",{exact:true}).fill("Captain");
+    await panel.getByLabel("Name",{exact:true}).fill("Nova");
+    await panel.getByLabel("Sie-Anrede",{exact:true}).uncheck();
+    await panel.getByLabel("Gespeichertes verwenden",{exact:true}).uncheck();
+    await panel.locator(".tabs").getByRole("button",{name:"Übersicht",exact:true}).click();
+    await panel.getByRole("dialog").getByText(/Ungespeicherte Änderungen verwerfen/).waitFor();
+    await panel.getByRole("dialog").getByRole("button",{name:"Abbrechen",exact:true}).click();
+    await page.evaluate(()=>window.failSave=true);
+    await styleSave.click();
+    await panel.getByText(/Zwischenzeitlich hat sich etwas geändert/).waitFor();
+    assert.equal(await panel.getByLabel("Anrede",{exact:true}).inputValue(),"Captain");
+    assert.ok(await styleSave.isEnabled() && await memorySave.isEnabled());
+    await page.evaluate(()=>window.failSave=false);
+    await styleSave.click();
+    await panel.getByText("Stil gespeichert.",{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>messages.filter(x=>x.op==="style_save").at(-1).changes),
+      {humor:75,length:40,formality:85,initiative:25,formal:false,honorific:"Captain",profile_name:"Nova"});
+    assert.ok(await styleSave.isDisabled() && await memorySave.isEnabled());
+    assert.ok(!await panel.getByLabel("Gespeichertes verwenden",{exact:true}).isChecked());
+    await panel.getByLabel("Antwortumfang",{exact:true}).fill("95");
+    await memorySave.click();
+    await panel.getByText("Gedächtniseinstellungen gespeichert.",{exact:true}).waitFor();
+    assert.ok(await styleSave.isEnabled() && await memorySave.isDisabled());
+    await styleSave.click();
+    await panel.getByText("Stil gespeichert.",{exact:true}).waitFor();
+    await panel.getByRole("button",{name:"Aktualisieren",exact:true}).click();
+    await panel.getByText("Stil gespeichert.",{exact:true}).waitFor({state:"detached"});
+    assert.equal(await panel.getByLabel("Antwortumfang",{exact:true}).inputValue(),"95");
+    assert.equal(await panel.getByLabel("Name",{exact:true}).inputValue(),"Nova");
+    assert.ok(!await panel.getByLabel("Gespeichertes verwenden",{exact:true}).isChecked());
+    assert.ok(await styleSave.isDisabled() && await memorySave.isDisabled());
     await page.setViewportSize({ width: 390, height: 844 });
+    await styleSave.evaluate(el=>el.scrollIntoView({block:"center"}));
+    await capture("stil-mobil");
     assert.ok(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
@@ -356,6 +419,16 @@ async function main() {
     await panel.getByRole("heading", { name: "Automatic device access" }).waitFor();
     assert.equal(await panel.locator("article h1").evaluate(el=>el.getRootNode().activeElement===el),true);
     await capture("access-mobile");
+    const homeRead = panel.getByRole("checkbox",{name:"Read household states automatically"});
+    assert.equal(await homeRead.isChecked(),false);
+    await homeRead.check();
+    await panel.getByRole("button",{name:"Review changes"}).click();
+    await panel.getByRole("dialog").getByText(/existing and future measurements/).waitFor();
+    const rightsDraft=await page.evaluate(()=>window.messages.at(-1).changes);
+    assert.equal(rightsDraft.household_read,true);
+    assert.equal(rightsDraft.everyday,false);
+    await panel.getByRole("button",{name:"Cancel",exact:true}).click();
+    await homeRead.uncheck();
     await panel.getByRole("checkbox",{name:"Automatic device access"}).check();
     await panel.getByRole("checkbox",{name:"Include existing devices"}).check();
     await panel.getByRole("button",{name:"Review changes"}).click();
@@ -373,7 +446,7 @@ async function main() {
     await page.evaluate(()=>window.failSave=true);
     for(const failed of [true,false]){
       await panel.getByRole("button",{name:"Review analysis permissions"}).click();
-      await panel.getByRole("button",{name:"Confirm",exact:true}).click();
+      await panel.getByRole("button",{name:"Confirm and save",exact:true}).click();
       await panel.getByText(failed?/Invalid input/:/^Saved\.$/).waitFor();
       assert.equal(await panel.getByRole("checkbox",{name:"Enable for my account · Devices"}).isChecked(),true);
       await page.evaluate(()=>window.failSave=false);
@@ -406,6 +479,8 @@ async function main() {
     assert.equal(await panel.locator(".tabs button").count(),4);
     await panel.locator(".tabs").getByRole("button",{name:"Devices & access",exact:true}).click();
     await panel.getByRole("heading",{name:"Companion Alpha"}).waitFor();
+    assert.equal(await panel.getByText(/device_tracker.personal_fixture/).count(),0);
+    assert.equal(await panel.getByText("Personal presence",{exact:true}).count(),0);
     if(process.env.FRIDAY_UI_CAPTURE_DIR){
       await page.evaluate(() => {const n=document.querySelector("friday-local-rights");n.hass={...n.ha,language:"de"};});
       await panel.getByRole("heading",{name:"Personen & Geräte"}).waitFor();
@@ -432,7 +507,7 @@ async function main() {
     console.log(
       "Passed: Chromium " +
         browser.version() +
-        "; "+size+" entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, timing summary, download, clearing, DE/EN and 390px mobile layout.",
+        "; "+size+" entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, save, conflict, independent drafts and refresh, timing summary, download, clearing, DE/EN and 390px mobile layout.",
     );
   } finally {
     await browser.close();

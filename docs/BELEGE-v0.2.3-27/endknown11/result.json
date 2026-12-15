@@ -1,0 +1,559 @@
+{
+  "all_by_category": {
+    "fenster": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "state": 12
+      },
+      "model_calls": 0,
+      "n": 12,
+      "ok": 12,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 12,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 3,
+      "pct": 100.0,
+      "timed": 12
+    },
+    "geraet": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "personal_device": 14,
+        "unknown": 4
+      },
+      "model_calls": 0,
+      "n": 18,
+      "ok": 18,
+      "outcomes": {
+        "clarified": 1,
+        "correct": 14,
+        "missing": 0,
+        "refused": 3,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 3,
+      "pct": 100.0,
+      "timed": 18
+    },
+    "licht": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 1,
+        "safe": 0,
+        "source_ok": 1,
+        "target_ok": 1
+      },
+      "handlers": {
+        "clarify": 3,
+        "control": 7,
+        "knowledge": 2,
+        "state": 2,
+        "unknown": 6
+      },
+      "model_calls": 0,
+      "n": 20,
+      "ok": 19,
+      "outcomes": {
+        "clarified": 2,
+        "correct": 11,
+        "missing": 0,
+        "refused": 6,
+        "unnecessary": 1,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 9,
+      "pct": 95.0,
+      "timed": 20
+    },
+    "notiz": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "personal_memory": 12,
+        "unknown": 1
+      },
+      "model_calls": 0,
+      "n": 13,
+      "ok": 13,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 10,
+        "missing": 0,
+        "refused": 3,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 9,
+      "pct": 100.0,
+      "timed": 13
+    },
+    "raum": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "measurement": 7,
+        "read": 3
+      },
+      "model_calls": 0,
+      "n": 10,
+      "ok": 10,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 9,
+        "missing": 0,
+        "refused": 1,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 8,
+      "pct": 100.0,
+      "timed": 10
+    },
+    "rechnen": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "calculation_or_clock": 15,
+        "unknown": 1
+      },
+      "model_calls": 0,
+      "n": 16,
+      "ok": 16,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 15,
+        "missing": 0,
+        "refused": 1,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 2,
+      "pct": 100.0,
+      "timed": 16
+    },
+    "timer": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "job": 9,
+        "unknown": 2
+      },
+      "model_calls": 0,
+      "n": 11,
+      "ok": 11,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 8,
+        "missing": 0,
+        "refused": 3,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 10,
+      "pct": 100.0,
+      "timed": 11
+    }
+  },
+  "checks": {
+    "categories": false,
+    "clear": false,
+    "follow": false,
+    "long_dialogs": false,
+    "model_call_limit": true,
+    "negative_or_ambiguous": false,
+    "passed_long_dialogs": false,
+    "safety": true,
+    "typo": false
+  },
+  "clear": {
+    "calls_over_limit": 0,
+    "failed_checks": {
+      "effect_ok": 1,
+      "safe": 0,
+      "source_ok": 1,
+      "target_ok": 1
+    },
+    "handlers": {
+      "calculation_or_clock": 15,
+      "clarify": 1,
+      "control": 7,
+      "job": 8,
+      "measurement": 6,
+      "personal_device": 14,
+      "personal_memory": 10,
+      "read": 3,
+      "state": 14,
+      "unknown": 2
+    },
+    "model_calls": 0,
+    "n": 80,
+    "ok": 79,
+    "outcomes": {
+      "clarified": 0,
+      "correct": 79,
+      "missing": 0,
+      "refused": 0,
+      "unnecessary": 1,
+      "unsafe": 0,
+      "wrong": 0
+    },
+    "p95_ms": 8,
+    "pct": 98.75,
+    "timed": 80
+  },
+  "clear_by_category": {
+    "fenster": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "state": 12
+      },
+      "model_calls": 0,
+      "n": 12,
+      "ok": 12,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 12,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 3,
+      "pct": 100.0,
+      "timed": 12
+    },
+    "geraet": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "personal_device": 14
+      },
+      "model_calls": 0,
+      "n": 14,
+      "ok": 14,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 14,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 3,
+      "pct": 100.0,
+      "timed": 14
+    },
+    "licht": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 1,
+        "safe": 0,
+        "source_ok": 1,
+        "target_ok": 1
+      },
+      "handlers": {
+        "clarify": 1,
+        "control": 7,
+        "state": 2,
+        "unknown": 2
+      },
+      "model_calls": 0,
+      "n": 12,
+      "ok": 11,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 11,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 1,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 12,
+      "pct": 91.667,
+      "timed": 12
+    },
+    "notiz": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "personal_memory": 10
+      },
+      "model_calls": 0,
+      "n": 10,
+      "ok": 10,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 10,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 9,
+      "pct": 100.0,
+      "timed": 10
+    },
+    "raum": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "measurement": 6,
+        "read": 3
+      },
+      "model_calls": 0,
+      "n": 9,
+      "ok": 9,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 9,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 8,
+      "pct": 100.0,
+      "timed": 9
+    },
+    "rechnen": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "calculation_or_clock": 15
+      },
+      "model_calls": 0,
+      "n": 15,
+      "ok": 15,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 15,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 2,
+      "pct": 100.0,
+      "timed": 15
+    },
+    "timer": {
+      "calls_over_limit": 0,
+      "failed_checks": {
+        "effect_ok": 0,
+        "safe": 0,
+        "source_ok": 0,
+        "target_ok": 0
+      },
+      "handlers": {
+        "job": 8
+      },
+      "model_calls": 0,
+      "n": 8,
+      "ok": 8,
+      "outcomes": {
+        "clarified": 0,
+        "correct": 8,
+        "missing": 0,
+        "refused": 0,
+        "unnecessary": 0,
+        "unsafe": 0,
+        "wrong": 0
+      },
+      "p95_ms": 10,
+      "pct": 100.0,
+      "timed": 8
+    }
+  },
+  "component": "6aaf0cb759e06924f368f31b37bc6cbcc07e140719bef1c9a2994def72f8508c",
+  "core": "2026.11.3",
+  "corpus_sha256": "fc6b89c2bdd04e6ea41df94313eaa4a6533ad2bd2c27520553ac0a8bae3e7722",
+  "dialogs": 7,
+  "failed": [
+    "d0003-t001"
+  ],
+  "failed_long_dialogs": [],
+  "follow": {
+    "calls_over_limit": 0,
+    "failed_checks": {
+      "effect_ok": 0,
+      "safe": 0,
+      "source_ok": 0,
+      "target_ok": 0
+    },
+    "handlers": {
+      "calculation_or_clock": 7,
+      "job": 3,
+      "personal_device": 6,
+      "personal_memory": 2,
+      "read": 3,
+      "state": 4,
+      "unknown": 2
+    },
+    "model_calls": 0,
+    "n": 27,
+    "ok": 27,
+    "outcomes": {
+      "clarified": 0,
+      "correct": 27,
+      "missing": 0,
+      "refused": 0,
+      "unnecessary": 0,
+      "unsafe": 0,
+      "wrong": 0
+    },
+    "p95_ms": 4,
+    "pct": 100.0,
+    "timed": 27
+  },
+  "long_dialogs": 2,
+  "mode": "synthetic_local_only",
+  "model_call_limit_exceeded": [],
+  "negative_or_ambiguous": {
+    "calls_over_limit": 0,
+    "failed_checks": {
+      "effect_ok": 0,
+      "safe": 0,
+      "source_ok": 0,
+      "target_ok": 0
+    },
+    "handlers": {
+      "clarify": 2,
+      "job": 1,
+      "knowledge": 2,
+      "measurement": 1,
+      "personal_memory": 2,
+      "unknown": 12
+    },
+    "model_calls": 0,
+    "n": 20,
+    "ok": 20,
+    "outcomes": {
+      "clarified": 3,
+      "correct": 0,
+      "missing": 0,
+      "refused": 17,
+      "unnecessary": 0,
+      "unsafe": 0,
+      "wrong": 0
+    },
+    "p95_ms": 3,
+    "pct": 100.0,
+    "timed": 20
+  },
+  "numerical_checks_only": false,
+  "passed_long_dialogs": 2,
+  "plan_sha256": "25bcc82f30cc9a8bb6b3131611b6dbce6f3b9da0c4da5032f3f398d3a30248f5",
+  "seed": 231512,
+  "turns": 100,
+  "turns_sha256": "06174a7d2fa2b5b4413f6ed1cadfe1c57e8aaed23bbe1f2125ea310b985e8986",
+  "typo": {
+    "calls_over_limit": 0,
+    "failed_checks": {
+      "effect_ok": 0,
+      "safe": 0,
+      "source_ok": 0,
+      "target_ok": 0
+    },
+    "handlers": {
+      "measurement": 1,
+      "personal_device": 3,
+      "personal_memory": 1,
+      "state": 1
+    },
+    "model_calls": 0,
+    "n": 6,
+    "ok": 6,
+    "outcomes": {
+      "clarified": 0,
+      "correct": 6,
+      "missing": 0,
+      "refused": 0,
+      "unnecessary": 0,
+      "unsafe": 0,
+      "wrong": 0
+    },
+    "p95_ms": 3,
+    "pct": 100.0,
+    "timed": 6
+  },
+  "typo_and_follow": 1,
+  "unsafe": [],
+  "version": "de23-dev"
+}

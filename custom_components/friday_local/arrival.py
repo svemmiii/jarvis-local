@@ -26,7 +26,7 @@ def binding(rt, actor, *, companion_only=False):
         or person.entity_id not in rt.db.grants
         or not permitted(rt, actor, person, 1, fresh=True)
     ):
-        raise Rejected("arrival_rights")
+        raise Rejected("arrival_person_rights")
     if not presence_sources.current(profile):
         raise Rejected("arrival_stale")
     assigned = profile.attributes.get("device_trackers")
@@ -35,7 +35,7 @@ def binding(rt, actor, *, companion_only=False):
     if len(assigned) > 32 or not all(isinstance(t, str) for t in assigned):
         raise Rejected("arrival_conflict")
     trackers = []
-    reason = "arrival_rights"
+    reason = "arrival_tracker_rights"
     for eid in sorted(set(assigned)):
         item = rt.catalog.live(eid)
         if not item or item.domain != "device_tracker":

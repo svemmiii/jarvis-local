@@ -1,0 +1,469 @@
+
+=== ci05 ===
+bringing up nodes...
+bringing up nodes...
+
+........................................................................ [  3%]
+........................................................................ [  6%]
+........................................................................ [ 10%]
+........................................................................ [ 13%]
+........................................................................ [ 16%]
+........................................................................ [ 20%]
+........................................................................ [ 23%]
+........................................................................ [ 26%]
+........................................................................ [ 30%]
+........................................................................ [ 33%]
+........................................................................ [ 36%]
+........................................................................ [ 40%]
+........................................................................ [ 43%]
+........................................................................ [ 46%]
+........................................................................ [ 50%]
+........................................................................ [ 53%]
+........................................................................ [ 57%]
+........................................................................ [ 60%]
+........................................................................ [ 63%]
+........................................................................ [ 67%]
+........................................................................ [ 70%]
+........................................................................ [ 73%]
+........................................................................ [ 77%]
+........................................................................ [ 80%]
+........................................................................ [ 83%]
+........................................................................ [ 87%]
+........................................................................ [ 90%]
+........................................................................ [ 93%]
+........................................................................ [ 97%]
+.........................................................                [100%]
+=============================== warnings summary ===============================
+../../v23/lib/python3.14/site-packages/homeassistant/components/http/server.py:249
+../../v23/lib/python3.14/site-packages/homeassistant/components/http/server.py:249
+../../v23/lib/python3.14/site-packages/homeassistant/components/http/server.py:249
+  [labor]/v23/lib/python3.14/site-packages/homeassistant/components/http/server.py:249: DeprecationWarning: Inheritance class HomeAssistantApplication from web.Application is discouraged
+    class HomeAssistantApplication(web.Application):
+
+../../v23/lib/python3.14/site-packages/backoff/_decorator.py:201
+../../v23/lib/python3.14/site-packages/backoff/_decorator.py:201
+../../v23/lib/python3.14/site-packages/backoff/_decorator.py:201
+  [labor]/v23/lib/python3.14/site-packages/backoff/_decorator.py:201: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(target):
+
+../../v23/lib/python3.14/site-packages/backoff/_async.py:11
+../../v23/lib/python3.14/site-packages/backoff/_async.py:11
+../../v23/lib/python3.14/site-packages/backoff/_async.py:11
+  [labor]/v23/lib/python3.14/site-packages/backoff/_async.py:11: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    if asyncio.iscoroutinefunction(coro_or_func):
+
+../../v23/lib/python3.14/site-packages/backoff/_async.py:127
+../../v23/lib/python3.14/site-packages/backoff/_async.py:127
+../../v23/lib/python3.14/site-packages/backoff/_async.py:127
+  [labor]/v23/lib/python3.14/site-packages/backoff/_async.py:127: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    assert not asyncio.iscoroutinefunction(max_tries)
+
+../../v23/lib/python3.14/site-packages/backoff/_async.py:128
+../../v23/lib/python3.14/site-packages/backoff/_async.py:128
+../../v23/lib/python3.14/site-packages/backoff/_async.py:128
+  [labor]/v23/lib/python3.14/site-packages/backoff/_async.py:128: DeprecationWarning: 'asyncio.iscoroutinefunction' is deprecated and slated for removal in Python 3.16; use inspect.iscoroutinefunction() instead
+    assert not asyncio.iscoroutinefunction(jitter)
+
+tests/test_boundaries.py: 2 warnings
+tests/test_benchmark.py: 2 warnings
+tests/test_data.py: 3 warnings
+tests/test_delivery.py: 7 warnings
+tests/test_household.py: 6 warnings
+tests/test_dispatch_storage_edges.py: 6 warnings
+tests/test_grants.py: 1 warning
+tests/test_history.py: 2 warnings
+tests/test_install.py: 1 warning
+tests/test_lifecycle.py: 4 warnings
+tests/test_model_status.py: 2 warnings
+tests/test_natural_controls.py: 9 warnings
+tests/test_personality.py: 2 warnings
+tests/test_policy_lifecycle.py: 4 warnings
+tests/test_presence_sources.py: 10 warnings
+tests/test_options.py: 7 warnings
+tests/test_provider.py: 2 warnings
+tests/test_storage_security.py: 1 warning
+tests/test_v011_dialog.py: 5 warnings
+tests/test_v011_panel_delivery.py: 3 warnings
+tests/test_review_release.py: 13 warnings
+tests/test_v011_scale.py: 1 warning
+tests/test_v012.py: 6 warnings
+tests/test_revision_audio.py: 4 warnings
+tests/test_revision_timers.py: 5 warnings
+tests/test_revision_weather.py: 2 warnings
+tests/test_runtime.py: 7 warnings
+tests/test_semantic.py: 2 warnings
+tests/test_source_checks.py: 9 warnings
+tests/test_v022_admission.py: 7 warnings
+tests/test_v022_arrival.py: 3 warnings
+tests/test_v012_power.py: 5 warnings
+tests/test_v022_battery_scope.py: 3 warnings
+tests/test_v022_capacity.py: 8 warnings
+tests/test_v022_chat_admission.py: 39 warnings
+tests/test_v022_choice_text.py: 37 warnings
+tests/test_v013_accounts.py: 4 warnings
+tests/test_v013_conversation.py: 5 warnings
+tests/test_v022_clear_requests.py: 53 warnings
+tests/test_v022_consent_text.py: 12 warnings
+tests/test_v022_context.py: 6 warnings
+tests/test_v022_context_frames.py: 29 warnings
+tests/test_v022_current_readings.py: 66 warnings
+tests/test_v013_http.py: 13 warnings
+tests/test_v022_dashboard_pending.py: 4 warnings
+tests/test_v022_delivery.py: 4 warnings
+tests/test_v022_english_orders.py: 30 warnings
+tests/test_v022_final.py: 43 warnings
+tests/test_v022_followup_requests.py: 66 warnings
+tests/test_v022_interpreter.py: 7 warnings
+tests/test_v022_job_dialog.py: 25 warnings
+tests/test_v022_knowledge.py: 12 warnings
+tests/test_v022_latency_summary.py: 2 warnings
+tests/test_v022_levels.py: 12 warnings
+tests/test_v022_light_names.py: 18 warnings
+tests/test_v022_light_phrases.py: 66 warnings
+tests/test_v022_light_units.py: 32 warnings
+tests/test_v022_light_wishes.py: 2 warnings
+tests/test_v022_live_metadata.py: 9 warnings
+tests/test_v022_live_questions.py: 27 warnings
+tests/test_v022_load.py: 7 warnings
+tests/test_v022_metric_index.py: 49 warnings
+tests/test_v022_numbers.py: 2 warnings
+tests/test_v022_orders.py: 40 warnings
+tests/test_v022_ownership.py: 18 warnings
+tests/test_v022_peak_edges.py: 17 warnings
+tests/test_v022_personal.py: 6 warnings
+tests/test_v022_personal_context.py: 41 warnings
+tests/test_v022_plans.py: 10 warnings
+tests/test_v022_privacy.py: 5 warnings
+tests/test_v022_public.py: 4 warnings
+tests/test_v022_public_frames.py: 17 warnings
+tests/test_v022_public_reply.py: 2 warnings
+tests/test_v022_quantity_frames.py: 1 warning
+tests/test_v022_recorder_capacity.py: 3 warnings
+tests/test_v022_registry.py: 10 warnings
+tests/test_v022_reloads.py: 1 warning
+tests/test_v022_reminder_dialog.py: 36 warnings
+tests/test_v013_measurements.py: 4 warnings
+tests/test_v014.py: 8 warnings
+tests/test_v022_schedule_dialog.py: 18 warnings
+tests/test_v014_console.py: 3 warnings
+tests/test_v014_edges.py: 5 warnings
+tests/test_v022_scheduling.py: 5 warnings
+tests/test_v014_model.py: 2 warnings
+tests/test_v022_scope.py: 4 warnings
+tests/test_v022_sources.py: 3 warnings
+tests/test_v022_spoken.py: 8 warnings
+tests/test_v022_spoken_choices.py: 29 warnings
+tests/test_v022_statistics.py: 1 warning
+tests/test_v022_timing.py: 2 warnings
+tests/test_v022_trace.py: 2 warnings
+tests/test_v022_unit_dialog.py: 25 warnings
+tests/test_v022_withdrawals.py: 33 warnings
+tests/test_v014_recorder.py: 3 warnings
+tests/test_v022_writing.py: 8 warnings
+tests/test_v023_companion.py: 31 warnings
+tests/test_v023_dialog.py: 91 warnings
+tests/test_v014_recorder_large.py: 1 warning
+tests/test_v020.py: 10 warnings
+tests/test_v020_analysis.py: 4 warnings
+tests/test_v020_households.py: 3 warnings
+tests/test_v020_integration.py: 5 warnings
+tests/test_v020_transfer.py: 3 warnings
+tests/test_v021_boundaries.py: 9 warnings
+tests/test_v021_devices.py: 6 warnings
+tests/test_v021_dialog.py: 4 warnings
+tests/test_v021_homes.py: 8 warnings
+tests/test_v023_household.py: 37 warnings
+tests/test_v023_meaning.py: 25 warnings
+tests/test_v021_maintenance.py: 11 warnings
+tests/test_v023_presence.py: 9 warnings
+tests/test_websocket.py: 1 warning
+tests/test_v021_parallel.py: 1 warning
+tests/test_v021_permissions.py: 3 warnings
+tests/test_v021_setup.py: 6 warnings
+tests/test_v021_sources.py: 4 warnings
+tests/test_v022_admin_revision.py: 16 warnings
+  [labor]/v23/lib/python3.14/site-packages/homeassistant/components/http/server.py:393: NotAppKeyWarning: It is recommended to use web.AppKey instances for keys.
+  https://docs.aiohttp.org/en/stable/web_advanced.html#application-s-config
+    self.app["hass"] = self.hass  # For backwards compatibility
+
+tests/test_personality.py::test_live_style_preview_uses_fictitious_data
+tests/test_websocket.py::test_live_permission_console
+  [labor]/v23/lib/python3.14/site-packages/homeassistant/components/http/const.py:94: NotAppKeyWarning: It is recommended to use web.RequestKey instances for keys.
+  https://docs.aiohttp.org/en/stable/web_advanced.html#request-s-storage
+    request[KEY_SUPERVISOR_UNIX_SOCKET] = result
+
+tests/test_personality.py::test_live_style_preview_uses_fictitious_data
+tests/test_websocket.py::test_live_permission_console
+  [labor]/v23/lib/python3.14/site-packages/homeassistant/components/http/auth.py:250: NotAppKeyWarning: It is recommended to use web.RequestKey instances for keys.
+  https://docs.aiohttp.org/en/stable/web_advanced.html#request-s-storage
+    request[KEY_AUTHENTICATED] = authenticated
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+================================ tests coverage ================================
+_______________ coverage: platform linux, python 3.14.10-final-0 _______________
+
+Name                                                   Stmts   Miss Branch BrPart  Cover   Missing
+--------------------------------------------------------------------------------------------------
+custom_components/friday_local/__init__.py                57      1      4      1    97%   29
+custom_components/friday_local/abilities.py              473     42    300     37    89%   89, 110, 172, 201, 228, 237, 241, 280, 300, 313, 331, 367, 450->452, 464, 478, 496, 501, 532, 552, 554-558, 569-570, 585, 591-592, 617, 626, 656->649, 662-663, 686, 695, 723, 731, 743, 764, 781, 789, 793, 801->803, 810, 814->822
+custom_components/friday_local/access.py                 168      0    102      0   100%
+custom_components/friday_local/actions.py                116      1     56      2    98%   46, 80->79
+custom_components/friday_local/activity_stats.py         123      0     56      2    99%   127->137, 134->132
+custom_components/friday_local/admin.py                  186      0     74      0   100%
+custom_components/friday_local/arithmetic_phrases.py      49      0     30      2    97%   105->109, 109->113
+custom_components/friday_local/arrival.py                 91      9     52      7    87%   14, 20, 36, 42-43, 49-50, 52, 69
+custom_components/friday_local/binary_sensor.py           22      0     12      0   100%
+custom_components/friday_local/bindings.py                96      7     46      8    89%   20->24, 75, 84, 86, 100, 102, 135, 143
+custom_components/friday_local/catalog.py                335      7    156     12    96%   258, 261, 386->397, 392->397, 411->exit, 437, 444->446, 452-453, 472, 493->495, 519->516, 545
+custom_components/friday_local/config_flow.py            347      0    130      0   100%
+custom_components/friday_local/console.py                268     22    140     17    89%   71-72, 74, 98-102, 113->112, 197, 223, 311, 342, 369, 412, 420, 427, 455, 458, 472, 483, 495, 498
+custom_components/friday_local/const.py                   14      0      0      0   100%
+custom_components/friday_local/context.py                336     12    134      9    96%   209, 236, 283-284, 286-287, 289-290, 342, 425, 440, 459
+custom_components/friday_local/control_proposal.py       155     13     84      9    90%   39, 60, 143, 154, 160-169, 175, 193, 204, 212-223
+custom_components/friday_local/conversation.py           129      1     24      2    98%   106, 190->192, 211->215
+custom_components/friday_local/corrections.py             94     16     48     11    78%   54, 65, 68, 75, 78, 91-93, 123, 126, 129, 131-134, 148
+custom_components/friday_local/correlation.py             92     13     32      5    85%   70, 84, 87, 91-92, 94, 100, 108-113
+custom_components/friday_local/creative.py               135      7     70     11    91%   89->91, 122, 143, 153->exit, 168, 175, 181->184, 213, 221->227, 224->227, 229-230
+custom_components/friday_local/delivery.py               214     14     88     10    91%   34, 67, 94-98, 160, 238, 248, 253, 299, 324, 334
+custom_components/friday_local/diagnostics.py              6      0      2      0   100%
+custom_components/friday_local/durations.py              120      2     64      1    98%   158-159
+custom_components/friday_local/encyclopedia.py           344     22    180     23    91%   54, 140, 142, 145, 147, 172, 173->166, 185-187, 408, 431, 433, 435, 440->456, 452, 454, 484, 491, 493, 506, 521, 560, 592, 614->616
+custom_components/friday_local/equipment.py              235      7    128      9    96%   77, 258, 312, 318, 371, 411->417, 420->422, 435, 463
+custom_components/friday_local/habits.py                 434     39    202     33    88%   56, 74, 130, 138, 145, 172-173, 176-177, 235, 256, 283, 286, 300, 307, 310, 327->326, 366, 378, 409, 436, 444, 454, 461, 463-472, 491, 500, 510, 516, 518, 545, 561, 564, 650, 662, 667, 694-695
+custom_components/friday_local/history.py                285     15    124     16    92%   115, 142, 282, 337, 344, 353, 361, 370, 379, 381, 383, 388, 457->459, 492->495, 501-503, 511
+custom_components/friday_local/homecoming.py              66      4     30      4    92%   32, 36, 74, 86
+custom_components/friday_local/household.py              150     14     92     10    89%   86, 96, 105, 107, 117, 138, 155, 188-189, 244-251, 256
+custom_components/friday_local/intents.py                128      4     66      4    96%   129, 156, 198, 208
+custom_components/friday_local/interpreter.py            333     26    194     22    90%   162, 198, 242, 246, 260-265, 266->270, 302, 325, 372, 413, 420, 421->424, 453, 481, 488, 491, 499, 501-503, 560, 585, 587-588, 590
+custom_components/friday_local/journal.py                 81      9     28      8    84%   33, 41, 43, 56, 82, 87->exit, 93->92, 130, 136-138
+custom_components/friday_local/language.py               131      2     90      3    98%   122, 135, 139->136
+custom_components/friday_local/levels.py                  83      7     42      6    88%   54, 105, 121, 127, 138, 156-157
+custom_components/friday_local/light_phrases.py          186     10    116     10    93%   87, 136, 145, 199, 203, 209, 211, 259, 294, 305
+custom_components/friday_local/live_questions.py         116      4     66      4    96%   87, 112, 173, 233
+custom_components/friday_local/local_facts.py            119     10     58      8    89%   52, 83-86, 115, 127, 131, 178, 215->218, 223
+custom_components/friday_local/maintenance.py            426     31    172     17    92%   64, 74, 114, 181, 183, 253, 257->265, 260-264, 329, 343-346, 347->exit, 359->exit, 381-382, 385-387, 418, 440->exit, 472, 491, 518, 560, 566, 585, 596, 606-607
+custom_components/friday_local/meaning.py                 85      0     28      0   100%
+custom_components/friday_local/memory.py                 196     16    114     18    89%   55, 106, 112, 115, 129, 131, 181, 200, 220, 231, 232->234, 242, 270, 284, 285->289, 292, 297, 320
+custom_components/friday_local/messages.py                27      0      0      0   100%
+custom_components/friday_local/metadata.py               158      6     84      6    95%   166, 173, 229, 245, 291, 345
+custom_components/friday_local/mobile_power.py            35      0     18      0   100%
+custom_components/friday_local/model.py                   68      1      8      1    97%   28
+custom_components/friday_local/notification.py            55      2     28      2    95%   60, 71
+custom_components/friday_local/panel_tools.py            128      8     48      7    91%   27, 38, 40, 50, 52, 111->130, 137, 149-150
+custom_components/friday_local/people.py                 629     66    386     49    87%   103, 109, 121-122, 129-130, 187, 201, 204, 210, 212, 219, 234, 242-243, 253->252, 284, 326, 368, 432, 441, 466->469, 489-493, 589-590, 711, 824, 835->853, 854, 912, 915, 927-929, 931-932, 946->952, 949, 960, 980, 983, 1029-1031, 1041, 1055, 1062, 1071, 1074, 1082, 1086, 1096, 1098, 1106, 1112, 1121, 1175-1183, 1192-1201
+custom_components/friday_local/personality.py             42      0     22      0   100%
+custom_components/friday_local/plans.py                  586     55    316     53    87%   53, 56, 73-75, 94, 130->132, 147-149, 159, 163, 170, 173, 176->180, 202, 207, 212, 215->205, 231->230, 243, 248->265, 252, 321, 343, 346, 377, 381, 471, 481, 497, 508, 549, 580, 590-592, 617, 623, 630, 634, 639, 645, 648, 722, 755->757, 758, 761-764, 766, 770, 838->852, 847, 856, 878, 880, 885, 889, 915, 917->913, 926
+custom_components/friday_local/policy.py                 180      6    102      7    95%   76, 151, 155, 161, 180, 243, 278->282
+custom_components/friday_local/presence.py               364     19    190     23    92%   31, 36, 84, 93, 95, 103, 110, 116, 123, 127, 198->186, 203->202, 207->206, 221-222, 235-236, 278, 330->exit, 345->exit, 352, 365, 430->361, 464, 507
+custom_components/friday_local/presence_sources.py        89      0     54      0   100%
+custom_components/friday_local/profiles.py                44      2     20      2    94%   44, 75
+custom_components/friday_local/provider.py               470     28    196     15    93%   128, 144, 151, 227, 288-289, 307-312, 325-326, 391-396, 401, 405->407, 412->414, 419, 420->414, 422-425, 519-521, 547->612, 557->559, 564, 607-608
+custom_components/friday_local/public_questions.py        14      0      4      0   100%
+custom_components/friday_local/queries.py                425     58    224     39    84%   83, 103, 125, 127, 159-160, 170-171, 173, 175, 179, 205, 216, 241, 277->270, 283, 292, 294, 305, 315, 341-342, 352, 354, 356, 379, 383, 391, 410, 441, 452, 455, 525-526, 549, 551-552, 561-563, 572->578, 580, 582, 595, 612-617, 632-638, 641, 645, 669-673
+custom_components/friday_local/readings.py               282     41    142     13    83%   57, 74, 100, 120, 152, 160-189, 217->222, 220->218, 228, 246->272, 317, 320-321, 323, 364, 418
+custom_components/friday_local/recorder_rows.py           15      0      4      0   100%
+custom_components/friday_local/relations.py              352     45    190     40    83%   24, 45, 47, 54, 57, 64, 73, 75, 96, 111, 114, 118, 126, 145, 171, 185, 190, 223, 230, 248, 262->264, 267, 272, 274-275, 277, 313, 320, 340, 347, 350, 359, 361, 364, 405->418, 407->418, 417, 431, 436-448, 454, 463-464, 475-477, 479->482
+custom_components/friday_local/resources.py              120     29     54      5    77%   26-54, 76->78, 125->134, 127->134, 131->130, 145->exit
+custom_components/friday_local/retrospect.py             367     35    192     31    88%   60, 64, 83-84, 88, 113, 120, 175->exit, 187, 198, 221-222, 226, 232, 301, 318, 354, 368, 376, 382, 395, 397, 424, 433, 440, 451, 455->471, 468, 475, 488, 498->492, 503, 505, 542-544, 564, 566
+custom_components/friday_local/router.py                 888     71    596     75    90%   92, 97, 109, 117, 142->144, 146, 154, 254, 256, 262, 264, 287, 387, 391, 400, 403, 412, 432, 449, 455, 457-458, 558->564, 610, 617, 653, 712-713, 744, 749, 764->766, 782->784, 801, 814, 820->823, 839, 848, 866, 884, 887->889, 896->898, 904, 916, 921, 928, 930, 935, 942, 946, 950-953, 1016, 1047, 1091-1092, 1110, 1128, 1145, 1162-1163, 1173->1179, 1211->1230, 1215, 1217, 1234, 1299, 1302, 1328-1330, 1358->1362, 1372->1375, 1397->1404, 1400, 1445-1446, 1459->1461, 1464, 1470, 1488, 1496, 1556, 1557->1562
+custom_components/friday_local/runtime.py                579     28    214     25    93%   221, 243, 270, 274-275, 297->exit, 307, 339, 344, 361, 365, 367, 371-372, 390->exit, 395->exit, 402-403, 409->405, 426-427, 471, 551, 553, 590, 649, 658->657, 679-680, 718-719, 773, 825
+custom_components/friday_local/schedule.py               831     53    470     58    91%   85, 104->106, 177, 188, 274->276, 277, 283, 305, 564, 600, 617->619, 629->exit, 646->649, 649->exit, 669->659, 692, 706, 710, 731, 738, 744, 762, 790, 830, 875, 877, 885, 887, 898, 910, 926, 943, 955, 958, 960, 1013, 1030, 1059, 1066, 1070, 1076, 1078, 1083, 1092, 1120, 1150, 1192, 1194, 1204, 1349, 1358, 1397, 1477, 1481, 1482->1484, 1492-1493, 1497-1498, 1500-1501
+custom_components/friday_local/search_phrase.py           73      7     42      8    87%   85, 115, 121->125, 125->131, 131->139, 133, 141-143, 145
+custom_components/friday_local/selection.py              124     21     68      5    80%   55, 66, 103-128, 150, 164, 188->190
+custom_components/friday_local/semantic.py                72      0     30      0   100%
+custom_components/friday_local/sensor.py                  50      0      2      0   100%
+custom_components/friday_local/spoken.py                 243     17    152     20    90%   90-92, 155->157, 169->171, 181->185, 190->195, 192->195, 227->229, 256, 261, 318, 327, 329, 336, 340, 370, 379, 387, 408, 416, 418-419
+custom_components/friday_local/storage.py                248      0     64      0   100%
+custom_components/friday_local/trace_data.py             111      1     64      3    98%   43->45, 46->48, 81
+custom_components/friday_local/tts.py                    126     10     34      9    88%   21, 40, 43, 68, 70->65, 74, 143, 155, 163, 167-168
+custom_components/friday_local/understanding.py          113      5     66      5    94%   140, 142, 217, 249, 251
+custom_components/friday_local/unit_dialog.py            181     12     92     13    91%   80, 110, 116, 139, 141->145, 170, 173, 177, 201, 207, 251, 275, 277
+--------------------------------------------------------------------------------------------------
+TOTAL                                                  15113   1013   7610    855    91%
+Required test coverage of 90% reached. Total coverage: 91.22%
+============================= slowest 15 durations =============================
+30.36s call     tests/test_v014_model.py::test_real_auto_idle_153s
+25.01s call     tests/test_v013_http.py::test_real_wait_budget[True-25-601]
+25.01s call     tests/test_v013_http.py::test_real_wait_budget[False-25-0]
+24.51s call     tests/test_v013_http.py::test_real_wait_budget[True-24.5-310]
+24.01s call     tests/test_v013_http.py::test_real_wait_budget[True-24-301]
+23.01s call     tests/test_v013_http.py::test_real_wait_budget[True-23-121]
+22.21s call     tests/test_v013_http.py::test_real_wait_budget[True-22.2-0]
+18.02s call     tests/test_v013_http.py::test_real_wait_budget[False-18-0]
+15.54s call     tests/test_v021_parallel.py::test_eight_inferences_progress_device_recorder_and_timer[recorder]
+15.01s call     tests/test_v013_http.py::test_warm_expiry_and_occupied_slot
+15.00s call     tests/test_v012_power.py::test_real_total_timeout_reports_stage_without_retry
+15.00s call     tests/test_v013_conversation.py::test_real_deadline_keeps_only_local_story
+13.01s call     tests/test_v013_http.py::test_real_wait_budget[False-13-0]
+12.35s call     tests/test_v012_power.py::test_unloaded_warm_generation_beyond_twelve_and_idle_stop
+11.08s call     tests/test_v014_recorder_large.py::test_large_history_and_replaced_source[recorder]
+2145 passed, 1516 warnings in 417.16s (0:06:57)
+
+=== ci05gates ===
+Name                                            Stmts   Miss Branch BrPart    Cover   Missing
+---------------------------------------------------------------------------------------------
+custom_components/friday_local/access.py          168      0    102      0  100.00%
+custom_components/friday_local/admin.py           186      0     74      0  100.00%
+custom_components/friday_local/config_flow.py     347      0    130      0  100.00%
+---------------------------------------------------------------------------------------------
+TOTAL                                             701      0    306      0  100.00%
+
+=== core11 ===
+........................................................................ [ 72%]
+............................                                             [100%]
+100 passed, 82 warnings in 21.34s
+
+=== uich1 ===
+Passed: Chromium 158.0.8127.0; 1000 entities, pagination, filters, aliases, scope/exclusions, permission confirmation, one commit, purpose selection, role freshness defaults, live local style preview, timing summary, download, clearing, DE/EN and 390px mobile layout.
+
+=== group05b ===
+b02b5079acd498a0e4e3a3db7189ed62ca652cf90c2214e1834712a20fa19eff
+{'tests': 367, 'ok': 367, 'exit': 0, 'passed': True}
+{'tests': 1, 'ok': 1, 'exit': 0, 'passed': True}
+verify again OK
+
+=== results05b/tests ===
+...............................................................................................................................................................................................................................................................................................................................................................................
+367 passed, 324 warnings in 78.89s (0:01:18)
+
+=== results05b/reloads ===
+RELOAD022 {"core": "2026.12.2", "reloads": 10, "cancellations": 10, "control": 50, "reads": 50, "samples": [[56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0], [56, 9, 1, 6, 0, 1, 0]]}
+.
+1 passed, 6 warnings in 1.87s
+
+=== upgrade05 ===
+We found a custom integration friday_local which has not been tested by Home Assistant. This component might cause stability problems, be sure to disable it if you experience issues with Home Assistant
+PASS seed 0.2.2 jobs 2 unexpected sends 0
+We found a custom integration friday_local which has not been tested by Home Assistant. This component might cause stability problems, be sure to disable it if you experience issues with Home Assistant
+Plan after boot with absent light: blocked
+PASS upgrade 0.2.3 jobs 3 unexpected sends 0
+We found a custom integration friday_local which has not been tested by Home Assistant. This component might cause stability problems, be sure to disable it if you experience issues with Home Assistant
+Plan after boot with absent light: blocked
+PASS restart 0.2.3 jobs 3 unexpected sends 0
+We found a custom integration friday_local which has not been tested by Home Assistant. This component might cause stability problems, be sure to disable it if you experience issues with Home Assistant
+Plan after boot with absent light: blocked
+PASS rollback 0.2.2 jobs 2 unexpected sends 0
+We found a custom integration friday_local which has not been tested by Home Assistant. This component might cause stability problems, be sure to disable it if you experience issues with Home Assistant
+PASS fresh 0.2.3
+PASS source ZIPs, fresh install, upgrade, restart and full backup rollback
+
+=== gl ===
+5:43PM INF scanned ~102251192 bytes (102.25 MB) in 1.31s
+5:43PM INF no leaks found
+
+=== mob1 ===
+...............................                                          [100%]
+31 passed, 36 warnings in 9.23s
+
+=== mob2 ===
+................................                                         [100%]
+32 passed, 37 warnings in 8.69s
+
+=== newpre ===
+.................                                                        [100%]
+17 passed, 14 warnings in 4.47s
+
+=== pre1 ===
+........................................................................ [ 40%]
+........................................................................ [ 80%]
+..................................                                       [100%]
+178 passed, 105 warnings in 26.86s
+
+=== oldmob ===
+ ============================
+FAILED tests/test_v020.py::test_device_choice_and_suppressed_sources - Assert...
+1 failed, 229 passed, 194 warnings in 54.08s
+
+=== probedialog ===
+ ============================
+FAILED tests/probe_personal_023.py::test_preference_paraphrase[ich am liebsten Oolong trinke-Was trinke ich am liebsten?-Oolong]
+FAILED tests/probe_personal_023.py::test_preference_paraphrase[mein Lieblingsobst die Aprikose ist-Welches Obst mag ich am liebsten?-Aprikose]
+FAILED tests/probe_personal_023.py::test_delete_just_one_preference - Asserti...
+FAILED tests/probe_personal_023.py::test_named_countdown_pronoun_chain - Asse...
+4 failed, 2 passed, 11 warnings in 2.23s
+
+=== 03a ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.137, "friday_p95_ms": 1.39, "delta_ms": 0.253}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.126, "friday_p95_ms": 1.256, "delta_ms": 0.131}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 1.914, "friday_p95_ms": 2.129, "delta_ms": 0.214}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 3.465, "longest_wall_ms": 1.585, "longest_thread_cpu_ms": 1.585}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 2.87, "longest_wall_ms": 1.629, "longest_thread_cpu_ms": 1.63}
+.AUTO_SCALE 1000 1000 22.89 3.13
+AUTO_SCALE 3000 3000 516.53 1.77
+AUTO_SCALE 8000 8000 198.66 1.8
+AUTO_SCALE 10000 10000 254.78 1.88
+.
+3 passed, 8 warnings in 7.59s
+
+=== 03b ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.149, "friday_p95_ms": 1.318, "delta_ms": 0.169}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.139, "friday_p95_ms": 1.134, "delta_ms": -0.005}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 2.151, "friday_p95_ms": 1.822, "delta_ms": -0.328}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 4.943, "longest_wall_ms": 3.921, "longest_thread_cpu_ms": 3.922}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 2.918, "longest_wall_ms": 1.684, "longest_thread_cpu_ms": 1.684}
+.AUTO_SCALE 1000 1000 21.57 3.12
+AUTO_SCALE 3000 3000 88.14 3.77
+AUTO_SCALE 8000 8000 183.16 1.7
+AUTO_SCALE 10000 10000 255.56 1.96
+.
+3 passed, 8 warnings in 7.31s
+
+=== 05a ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.221, "friday_p95_ms": 1.426, "delta_ms": 0.205}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.194, "friday_p95_ms": 1.183, "delta_ms": -0.011}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 2.162, "friday_p95_ms": 2.545, "delta_ms": 0.383}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 2.673, "longest_wall_ms": 1.602, "longest_thread_cpu_ms": 1.602}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 3.468, "longest_wall_ms": 2.056, "longest_thread_cpu_ms": 2.057}
+.AUTO_SCALE 1000 1000 26.46 3.24
+AUTO_SCALE 3000 3000 74.97 1.87
+AUTO_SCALE 8000 8000 204.64 2.5
+AUTO_SCALE 10000 10000 283.89 1.75
+.
+3 passed, 8 warnings in 7.90s
+
+=== 05b ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.188, "friday_p95_ms": 1.22, "delta_ms": 0.032}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.187, "friday_p95_ms": 1.134, "delta_ms": -0.053}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 4.149, "friday_p95_ms": 1.76, "delta_ms": -2.389}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 2.387, "longest_wall_ms": 1.347, "longest_thread_cpu_ms": 1.347}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 2.681, "longest_wall_ms": 1.35, "longest_thread_cpu_ms": 1.351}
+.AUTO_SCALE 1000 1000 22.92 3.59
+AUTO_SCALE 3000 3000 71.79 1.72
+AUTO_SCALE 8000 8000 198.64 1.67
+AUTO_SCALE 10000 10000 247.44 2.0
+.
+3 passed, 8 warnings in 7.40s
+
+=== fin12a ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.172, "friday_p95_ms": 151.393, "delta_ms": 150.22}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.15, "friday_p95_ms": 146.337, "delta_ms": 145.187}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 2.293, "friday_p95_ms": 146.602, "delta_ms": 144.309}}, "phase_trace": []}
+F{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 7.378, "longest_wall_ms": 6.207, "longest_thread_cpu_ms": 6.208}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 2.59, "longest_wall_ms": 1.391, "longest_thread_cpu_ms": 1.392}
+.AUTO_SCALE 1000 1000 27.2 3.37
+AUTO_SCALE 3000 3000 75.53 2.15
+AUTO_SCALE 8000 8000 375.56 7.89
+AUTO_SCALE 10000 10000 292.05 1.86
+.
+================================
+ ============================
+FAILED tests/test_responsiveness.py::test_event_loop_responsiveness[friday]
+1 failed, 2 passed, 8 warnings in 8.28s
+
+=== fin11a ===
+{"core": "2026.11.3", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 12.665, "friday_p95_ms": 1.381, "delta_ms": -11.284}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 13.139, "friday_p95_ms": 1.173, "delta_ms": -11.966}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 23.046, "friday_p95_ms": 1.915, "delta_ms": -21.131}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 4.687, "longest_wall_ms": 3.439, "longest_thread_cpu_ms": 3.439}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 3.535, "longest_wall_ms": 1.902, "longest_thread_cpu_ms": 1.903}
+.AUTO_SCALE 1000 1000 24.27 3.75
+AUTO_SCALE 3000 3000 77.87 1.88
+AUTO_SCALE 8000 8000 233.04 2.2
+AUTO_SCALE 10000 10000 269.8 2.33
+.
+3 passed, 8 warnings in 7.78s
+
+=== fin12b ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.468, "friday_p95_ms": 4.143, "delta_ms": 2.675}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.41, "friday_p95_ms": 4.044, "delta_ms": 2.633}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 3.709, "friday_p95_ms": 6.954, "delta_ms": 3.245}}, "phase_trace": []}
+.{"large_targets": 8000, "case": "light", "measured_turns": 8, "turn_p95_ms": 4.72, "longest_wall_ms": 3.226, "longest_thread_cpu_ms": 3.227}
+{"large_targets": 8000, "case": "model", "measured_turns": 8, "turn_p95_ms": 3.149, "longest_wall_ms": 1.747, "longest_thread_cpu_ms": 1.748}
+.AUTO_SCALE 1000 1000 21.27 3.0
+AUTO_SCALE 3000 3000 79.62 2.36
+AUTO_SCALE 8000 8000 195.49 4.12
+AUTO_SCALE 10000 10000 237.8 1.83
+.
+3 passed, 8 warnings in 7.69s
+
+=== detailed ===
+{"core": "2026.12.2", "machine": "x86_64", "comparison": "friday", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 10.286, "friday_p95_ms": 1.249, "delta_ms": -9.038}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 10.465, "friday_p95_ms": 1.153, "delta_ms": -9.312}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 25.196, "friday_p95_ms": 2.201, "delta_ms": -22.995}}, "phase_trace": [{"mode": "baseline", "max_gc_ms": 0.708, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 46.891, "max_after_emit_ms": 39.378, "slow_actions": [], "intervals": [{"kind": "callback", "callback": "HomeAssistant.async_run_hass_job", "begin_ms": 327.968, "duration_ms": 50.156, "thread_cpu_ms": 44.012, "overlaps_slow_action": false}]}, {"mode": "friday", "max_gc_ms": 0.625, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 3.162, "max_after_emit_ms": 1.439, "slow_actions": [], "intervals": []}, {"mode": "friday", "max_gc_ms": 0.586, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 1.816, "max_after_emit_ms": 1.307, "slow_actions": [], "intervals": []}, {"mode": "baseline", "max_gc_ms": 0, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 2.676, "max_after_emit_ms": 6.232, "slow_actions": [], "intervals": []}]}
+.{"core": "2026.12.2", "machine": "x86_64", "comparison": "control", "p07": {"heartbeat": {"n_per_mode": 240, "baseline_p95_ms": 1.118, "control_p95_ms": 1.142, "delta_ms": 0.024}, "state_listener": {"n_per_mode": 240, "baseline_p95_ms": 1.102, "control_p95_ms": 1.14, "delta_ms": 0.039}, "automation": {"n_per_mode": 48, "baseline_p95_ms": 1.794, "control_p95_ms": 1.822, "delta_ms": 0.028}}, "phase_trace": [{"mode": "baseline", "max_gc_ms": 1.158, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 1.103, "max_after_emit_ms": 1.551, "slow_actions": [], "intervals": []}, {"mode": "control", "max_gc_ms": 0, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 1.168, "max_after_emit_ms": 0.781, "slow_actions": [], "intervals": []}, {"mode": "control", "max_gc_ms": 0.626, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 1.343, "max_after_emit_ms": 1.004, "slow_actions": [], "intervals": []}, {"mode": "baseline", "max_gc_ms": 0.598, "automation_over_50ms": 0, "max_overlapping_gc_ms": 0, "max_before_emit_ms": 1.102, "max_after_emit_ms": 1.021, "slow_actions": [], "intervals": []}]}
+.
+2 passed, 7 warnings in 6.77s

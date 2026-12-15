@@ -61,7 +61,7 @@ def adjust(value, low, high, change):
 
 def adjustment(s, raw):
     """Match only graded requests, retaining percent signs and the original question form."""
-    if BLOCK.search(s) or QUESTION.match(s) or INFORMATION.search(s):
+    if BLOCK.search(s) or QUESTION.match(s) or INFORMATION.search(s) or re.search(r'["„“”«»‹›;:]', raw):
         return None
     polite = POLITE_COMMAND.fullmatch(s)
     if "?" in raw and not polite:
@@ -76,7 +76,10 @@ def adjustment(s, raw):
         "",
         s,
     )
-    s = re.sub(r"^mach (?:mal )?was (?=(?:heller|dunkler)$)", "mach etwas ", s)
+    # "was" is a small increment only in the adverb position of a command.
+    s = re.sub(
+        r"^((?:mache?|dimme?) (?:(?:sie|es|die) )?(?:mal )?)was (?=(?:heller|dunkler)$)", r"\1etwas ", s
+    )
     verb = LEVEL_VERB.match(s)
     body = LEVEL_VERB.sub("", s, count=1)
     body = re.sub(r"^(?:mal |doch mal |doch )", "", body)
@@ -86,6 +89,8 @@ def adjustment(s, raw):
         body,
     )
     if verb or polite:
+        if half := re.fullmatch(r"(?:(.+?) )?halb so hell", body):
+            return half[1] or "es", "brightness", Relative(halve=True)
         amount = r"(\d{1,3}|[a-z]{3,30}) (?:prozent(?:punkte)?|percent(?:age points)?)"
         prefix = r"(?:(.+?) )?"
         direction = r"(heller|dunkler|brighter|dimmer|runter|rauf)"

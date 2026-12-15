@@ -140,6 +140,8 @@ def aggregate(rows, start, end, op, unit, wanted, role=""):
     if covered <= 0 or op == "last" and at is None:
         raise Rejected("history_empty")
     answer = total / covered if op == "mean" else total if op in {"duration", "last"} else best
+    if answer is None:
+        raise Rejected("history_empty")
     return Result(
         answer, at if op != "mean" else None, covered / (end - start), unit, len(rows), suspect, transition
     )
@@ -230,7 +232,7 @@ class RecorderQueries:
         require(rt, actor, item)
         if er.async_get(rt.hass).async_get(item.entity_id) != reg:
             raise Rejected("targets_changed")
-        trace = trace_data.current.get() or {}
+        trace: dict[str, int] = trace_data.current.get() or {}
         trace_data.record(history_rows=trace.get("history_rows", 0) + sum(r.count for r in results))
         return results
 
@@ -249,7 +251,43 @@ class HistoryRequest:
     function: str
 
 
-def parse_request(rt, raw, text, prev):
+_AGGREGATE = re.compile(
+    r"(?:und )?(?:(?:wie(?: hoch| niedrig)?|was|welcher) (?:war|ist) )?"
+    r"(?:(?:der|das|den|im) )?"
+    r"(?:(?P<max>maximum|hoechstwert|spitzenwert|hoechste[rn]? wert)"
+    r"|(?P<min>minimum|tiefstwert|niedrigste[rn]? wert)"
+    r"|(?P<mean>durchschnitt|mittelwert|schnitt))"
+)
+
+
+def _aggregation_only(rt, raw, text, prev):
+    """A new statistic for one recent numeric measurement, with identical time bounds."""
+    if not prev or prev[1] not in {"mean", "max", "min"} or prev[2] not in selection.CLIMATE:
+        return None
+    if len(raw) > 100 or not re.fullmatch(r"[a-zäöüß ,]+[.!?]?", raw.strip(), re.I):
+        return None
+    match = _AGGREGATE.fullmatch(text)
+    if not match or not match.lastgroup:
+        return None
+    ranges = prev[3]
+    if len(ranges) != 1 or rt.catalog.over_limit:
+        raise Rejected("historical")
+    # A name collision is not a request to silently use the previous device.
+    parts = words(raw).split()
+    if any(
+        " ".join(parts[i:j]) in rt.catalog.exact_names
+        for i in range(len(parts))
+        for j in range(i + 1, len(parts) + 1)
+    ):
+        raise Rejected("historical")
+    zone = get_default_time_zone()
+    first = datetime.fromtimestamp(ranges[0][0], zone).date()
+    if first < datetime.now(zone).date() - timedelta(days=rt.settings["history_days"]):
+        raise Rejected("history_limit")
+    return HistoryRequest(match.lastgroup, prev[2], prev[0][2], ranges, text, "")
+
+
+def parse_request(rt, raw, text, prev, *, metric_answer=False):
     if re.search(r"\b(?:timer|reminder|erinnerung|schalte|schalt|mach|turn|set)\b", text):
         return None, None
     follow = bool(
@@ -266,7 +304,7 @@ def parse_request(rt, raw, text, prev):
     # Reject non-history requests before consulting rooms or spelling.
     if not follow and not (dated or operation == "last"):
         return None, None
-    if not follow and not HISTORY.search(text) and not (dated and operation):
+    if not follow and not HISTORY.search(text) and not (dated and (operation or metric_answer)):
         return None, None
     role = subject(text)
     function = equipment.requested(text, known_rooms(rt.hass))
@@ -275,7 +313,7 @@ def parse_request(rt, raw, text, prev):
     unbound = re.sub(
         r"\b(?:und|and|wie|hoch|niedrig|war|was|ist|welcher|der|das|den|die|von|vom|im|the|is|what|how|high|low|for|"
         r"gestern|heute|vorgestern|yesterday|today|durchschnitt|mittelwert|minimum|maximum|schnitt|hoechstwert|"
-        r"tiefstwert|wert|value|average|mean|lowest|highest|it|that|its|er|es|sie|dieser|davon|this)\b",
+        r"tiefstwert|(?:hoechst|niedrigst)e[rns]?(?= wert\b)|wert|value|average|mean|lowest|highest|it|that|its|er|es|sie|dieser|davon|this)\b",
         "",
         text,
     ).strip()
@@ -399,7 +437,9 @@ async def sources(rt, actor, items, request):
     return [i for i in pool if scores[i.entity_id] == best]
 
 
-async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None):
+async def handle(
+    rt, actor, msg, sess, raw, s, items, old, pending=None, selected=None, *, metric_answer=False
+):
     # The latest successful measurement owns a bare date. Never reach through
     # a topic switch (including a failed read) for an earlier sensor.
     prev = sess.recall("history") if old == "history" else None
@@ -423,7 +463,9 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         if not item or item.identity != identity:
             raise Rejected("denied")
         require(rt, actor, item)
-        sess.kind, sess.ids, sess.action, sess.role = "history", *prev[:3]
+        sess.kind = "history"
+        sess.ids, sess.action, sess.role = prev[:3]
+        sess.measurement = prev[3]
         stamp = sess.recall("extreme_time")
         rt.note("history", prev[2])
         trace_data.record(follow_up="history", recorder_called=False)
@@ -444,7 +486,16 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         request = pending["request"]
         pool = [selected]
     else:
-        request, ref = parse_request(rt, raw, s, prev)
+        if (
+            prev
+            and old == "history"
+            and msg.lang == "de"
+            and (request := _aggregation_only(rt, raw, s, prev))
+        ):
+            ref = prev[0][:2]
+            trace_data.record(follow_up="history", reference_source="previous")
+        else:
+            request, ref = parse_request(rt, raw, s, prev, metric_answer=metric_answer)
         if not request:
             return None
         if actor.shared or not (actor.owner or actor.personal):
@@ -554,6 +605,8 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, pending=None, selecte
         op,
         role,
     )
+    # Store only the interval. Always re-read the recorder under current rights.
+    sess.measurement = tuple(ranges)
     sess.remember(
         "extreme_time",
         results[0].stamp

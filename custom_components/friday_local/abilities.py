@@ -20,7 +20,7 @@ from . import equipment, trace_data
 from .access import check_actor, permitted, require
 from .intents import BLOCK, POLITE_COMMAND, QUESTION, clean, guard_exact, invalid_setting, target_matches
 from .levels import IDENTIFIER, Relative, adjust, adjustment
-from .model import Rejected, words
+from .model import Rejected, Reply, words
 from .policy import all_grants
 
 MEDIA = {
@@ -140,7 +140,7 @@ LEVEL_QUESTIONS = {
         r"(?: jetzt| gerade| aktuell| im moment| now| right now)?(?: eingestellt)?"
     ),
     "kelvin": re.compile(
-        r"(?:wie (?:warm|kalt) leuchtet (?:sie|es|die lampe|die leuchte|das licht)|"
+        r"(?:wie (?:warm|kalt) (?:leuchtet (?:sie|es|die lampe|die leuchte|das licht)|ist (?:sie|die lampe|die leuchte|das licht))|"
         r"welche farbtemperatur hat (?:sie|es|die lampe|die leuchte|das licht)|"
         r"auf welche farbtemperatur ist (?:sie|die|es|die lampe|die leuchte|das licht)|"
         r"auf wie ?viel kelvin steht (?:sie|es|die lampe|die leuchte|das licht)|"
@@ -170,6 +170,19 @@ def live_level(msg, item, state, op):
     """Report only a current, representable HA reading, never a requested setpoint."""
     if item.domain != ("media_player" if op == "volume" else "light"):
         raise Rejected("which_target")
+    if op == "brightness_kelvin":
+        # Use the same HA snapshot for both answers. Never infer the missing half.
+        answers = []
+        for feature in ("brightness", "kelvin"):
+            try:
+                sentence = live_level(msg, item, state, feature).text
+            except Rejected as err:
+                if err.key not in {"no_cct", "no_dimming"}:
+                    raise
+                sentence = msg.say(err.key)
+            if sentence not in answers:
+                answers.append(sentence)
+        return Reply(" ".join(answers))
     info = inspect_state(item, state)
     if not info["available"]:
         raise Rejected("unavailable")
@@ -223,6 +236,13 @@ def select(values, term):
     return matches[0]
 
 
+def reported_volume(state):
+    if not state or state.state in {"unavailable", "unknown", "off", "standby"}:
+        return None
+    level = state.attributes.get("volume_level")
+    return level if type(level) in (float, int) and 0 <= level <= 1 else None
+
+
 def build(rt, actor, item, op, value):
     require(rt, actor, item, 2)
     if op == "brightness_kelvin":
@@ -271,15 +291,22 @@ def build(rt, actor, item, op, value):
         if op == "step":
             if value not in (-1, 1):
                 raise Rejected("feature")
-            current = a.get("volume_level")
-            if current is not None:
-                current = number(current)
-                if not 0 <= current <= 1:
-                    raise Rejected("volume_unknown")
+            # A native step needs a direction only. Never calculate an absolute
+            # fallback from a missing or invalid reported level.
             if "step" not in ops and "volume" in ops:
+                current = reported_volume(state)
                 if current is None:
                     raise Rejected("volume_unknown")
-                op, value = "volume", max(0, min(100, round(current * 100 + value * 5, 8)))
+                target = max(0, min(1, round(current + value * 0.05, 10)))
+                return (
+                    "volume_set",
+                    {"volume_level": target},
+                    lambda s: (
+                        (after := reported_volume(s)) is not None
+                        and (after - current) * value > 0
+                        and abs(after - target) < 0.011
+                    ),
+                )
             elif "step" not in ops:
                 raise Rejected("volume_unsupported")
         elif "volume" not in ops:
@@ -327,7 +354,7 @@ def build(rt, actor, item, op, value):
             return (
                 "volume_set",
                 {"volume_level": value / 100},
-                lambda s: abs(number(s.attributes.get("volume_level")) - value / 100) < 0.011,
+                lambda s: (after := reported_volume(s)) is not None and abs(after - value / 100) < 0.011,
             )
         if not value:
             return "turn_off", {}, lambda s: s.state == "off"
@@ -355,7 +382,11 @@ def build(rt, actor, item, op, value):
             if state.state != "on":
                 raise Rejected("light_off")
             current = a.get("color_temp_kelvin")
-            if type(current) not in (int, float) or not low <= current <= high:
+            if (
+                a.get("color_mode") != ColorMode.COLOR_TEMP
+                or type(current) not in (int, float)
+                or not low <= current <= high
+            ):
                 raise Rejected("cct_unknown")
             value = int(adjust(current, low, high, value))
         if not low <= value <= high:
@@ -363,7 +394,12 @@ def build(rt, actor, item, op, value):
         return (
             "turn_on",
             {"color_temp_kelvin": value},
-            lambda s: s.state == "on" and abs(number(s.attributes.get("color_temp_kelvin")) - value) < 10,
+            lambda s: (
+                s.state == "on"
+                and s.attributes.get("color_mode") == ColorMode.COLOR_TEMP
+                and low <= (after := number(s.attributes.get("color_temp_kelvin"))) <= high
+                and abs(after - value) < 10
+            ),
         )
     if op == "color":
         rgb = COLORS[value]
@@ -393,11 +429,15 @@ def build(rt, actor, item, op, value):
             lambda s: s.attributes.get("is_volume_muted") is value,
         )
     if op == "step":
-        before = a.get("volume_level")
+        before = reported_volume(state)
         return (
             "volume_up" if value > 0 else "volume_down",
             {},
-            lambda s: (number(s.attributes.get("volume_level")) - number(before)) * value > 0,
+            lambda s: (
+                before is not None
+                and (after := reported_volume(s)) is not None
+                and (after - before) * value > 0
+            ),
         )
     if op in ("next", "previous"):
         before = a.get("media_content_id")
@@ -563,7 +603,7 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
                 ):
                     sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), "off"
                     return msg.reply("already_off", name=item.name)
-                if item.domain == "media_player" and op == "step":
+                if item.domain == "media_player" and op == "step" and service == "volume_set":
                     volume = rt.hass.states.get(item.entity_id).attributes.get("volume_level")
                     if (value == 1 and volume == 1) or (value == -1 and volume == 0):
                         sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), op
@@ -598,6 +638,10 @@ async def send(rt, actor, msg, sess, item, op, value, *, guard=None):
     if not sent:
         raise Rejected("busy")
     if not success:
+        if item.domain == "media_player" and op in {"step", "volume"}:
+            # This address is not evidence of an effect or permission to repeat it.
+            sess.kind, sess.ids, sess.action = "volume_sent", ((item.entity_id, item.identity),), op
+            sess.remember("volume_address", (sess.sequence + 1, item))
         return msg.reply("volume_unconfirmed" if op in {"volume", "step"} else "unconfirmed")
     sess.kind, sess.ids, sess.action = "control", ((item.entity_id, item.identity),), op
     if item.domain == "light" and op == "brightness" and isinstance(value, int):
@@ -646,7 +690,12 @@ def missing_target(rt, actor, msg, sess, items, op, value):
     }.get(op)
     allowed = []
     for item in items:
-        if domains and item.domain not in domains or not permitted(rt, actor, item, 2):
+        if (
+            equipment.display_light(item)
+            or domains
+            and item.domain not in domains
+            or not permitted(rt, actor, item, 2)
+        ):
             continue
         if op not in inspect_state(item, rt.hass.states.get(item.entity_id))["abilities"] and not (
             op == "step"
@@ -671,7 +720,7 @@ def missing_target(rt, actor, msg, sess, items, op, value):
     return msg.reply("no_target")
 
 
-async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending, *, form=None):
+async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending, *, form=None, defer_level=None):
     ask = re.fullmatch(r"(?:was kann|welche funktionen hat|what can|show features of) (.+?)(?: do)?", s)
     with_units = clean(raw.replace("%", " prozent ")) if "%" in raw else s
     with_units = form or with_units
@@ -749,8 +798,14 @@ async def handle(rt, actor, msg, sess, raw, s, items, old, ids, pending, *, form
         hits, _ = await target_matches(label, items, all_grants(rt))
         hits = list(dict.fromkeys(hits + matching(rt, actor, label, items)))
     if not hits:
-        if ask:
+        # A grammatical target can contain the property itself. Keep an
+        # exact literal candidate available for the checked interpreter.
+        if ask or (defer_level is not None and plan[1] == "brightness" and plan[2] == defer_level):
             return None
+        if plan[1] in {"step", "volume"} and re.search(
+            r"\b(?:fernseher|fernsehgeraet|tv|television)\b", label
+        ):
+            return msg.reply("no_target")
         return missing_target(rt, actor, msg, sess, items, plan[1], plan[2])
     if (
         plan

@@ -392,7 +392,7 @@ class Database:
             k for k, g in self.grants.items() if g.role in {"gps", "router", "sleep", "dnd"}
         )
 
-    async def commit(self, *, grants=None, jobs=None, override=None, presence_log=None):
+    async def commit(self, *, grants=None, jobs=None, override=None, presence_log=None, guard=None):
         """Caller holds lock. Publish state only after the on-disk revision changes."""
         if not self.lock.locked():
             raise RuntimeError("unlocked commit")
@@ -435,6 +435,9 @@ class Database:
             data, allowed_log = await self.hass.async_add_executor_job(encode_snapshot)
 
             async def persist():
+                # Encoding may have yielded long enough for an actor or slot to expire.
+                if guard:
+                    guard()
                 await self.store.async_save(data)
                 written = await self.hass.async_add_executor_job(verify, self.store.path, revision)
                 if not written:

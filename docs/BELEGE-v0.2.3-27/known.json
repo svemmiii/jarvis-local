@@ -1,0 +1,907 @@
+{
+  "cases": [
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t002",
+      "turn": 2,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "ambiguous",
+      "follow": true,
+      "id": "d0001-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t010",
+      "turn": 10,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t011",
+      "turn": 11,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t012",
+      "turn": 12,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t013",
+      "turn": 13,
+      "typo": true
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t014",
+      "turn": 14,
+      "typo": true
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t015",
+      "turn": 15,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0001",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0001-t016",
+      "turn": 16,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t017",
+      "turn": 17,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t018",
+      "turn": 18,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t019",
+      "turn": 19,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t020",
+      "turn": 20,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t021",
+      "turn": 21,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0001-t022",
+      "turn": 22,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t023",
+      "turn": 23,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0001-t024",
+      "turn": 24,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0001",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0001-t025",
+      "turn": 25,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t002",
+      "turn": 2,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0002-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0002",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0002-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0002-t010",
+      "turn": 10,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t011",
+      "turn": 11,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t012",
+      "turn": 12,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t013",
+      "turn": 13,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t014",
+      "turn": 14,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t015",
+      "turn": 15,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t016",
+      "turn": 16,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t017",
+      "turn": 17,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t018",
+      "turn": 18,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t019",
+      "turn": 19,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t020",
+      "turn": 20,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0002-t021",
+      "turn": 21,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t022",
+      "turn": 22,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t023",
+      "turn": 23,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0002-t024",
+      "turn": 24,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0002",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0002-t025",
+      "turn": 25,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0003-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0003-t002",
+      "turn": 2,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0003-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0003-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0003-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0003-t006",
+      "turn": 6,
+      "typo": true
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "ambiguous",
+      "follow": false,
+      "id": "d0003-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0003-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0003-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "licht",
+      "dialog": "d0003",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0003-t010",
+      "turn": 10,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t002",
+      "turn": 2,
+      "typo": true
+    },
+    {
+      "category": "raum",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0004-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "raum",
+      "dialog": "d0004",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0004-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0004-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t008",
+      "turn": 8,
+      "typo": true
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0004-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "fenster",
+      "dialog": "d0004",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0004-t010",
+      "turn": 10,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0005-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0005-t002",
+      "turn": 2,
+      "typo": true
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0005-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0005-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0005-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0005-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0005-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0005-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0005-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "geraet",
+      "dialog": "d0005",
+      "expect": "ambiguous",
+      "follow": false,
+      "id": "d0005-t010",
+      "turn": 10,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0006-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0006-t002",
+      "turn": 2,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0006",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0006-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0006-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "timer",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0006-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0006-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0006-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0006-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0006",
+      "expect": "negative",
+      "follow": false,
+      "id": "d0006-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "notiz",
+      "dialog": "d0006",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0006-t010",
+      "turn": 10,
+      "typo": true
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0007-t001",
+      "turn": 1,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0007-t002",
+      "turn": 2,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0007-t003",
+      "turn": 3,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0007-t004",
+      "turn": 4,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0007-t005",
+      "turn": 5,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "negative",
+      "follow": true,
+      "id": "d0007-t006",
+      "turn": 6,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0007-t007",
+      "turn": 7,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0007-t008",
+      "turn": 8,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": false,
+      "id": "d0007-t009",
+      "turn": 9,
+      "typo": false
+    },
+    {
+      "category": "rechnen",
+      "dialog": "d0007",
+      "expect": "clear",
+      "follow": true,
+      "id": "d0007-t010",
+      "turn": 10,
+      "typo": false
+    }
+  ],
+  "corpus_sha256": "fc6b89c2bdd04e6ea41df94313eaa4a6533ad2bd2c27520553ac0a8bae3e7722",
+  "seed": 231512,
+  "version": "de23-dev"
+}

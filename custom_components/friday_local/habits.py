@@ -124,9 +124,10 @@ def analysis_revision(rt):
     return rt.rights_revision, registry_epoch, rt.journal.data["revision"], rt.db.revision
 
 
-async def estimate(rt, actor, item, category, daytype, late, morning, window=30):
-
+async def estimate(rt, actor, item, category, daytype, late, morning, window=30, *, period=None):
     await check_actor(rt, actor)
+    if period is not None and (category != "arrival" or "personal" not in scopes(rt, actor.key)):
+        raise Rejected("habits_off")
     trackers, proof = resolved(rt, actor, item, category)
     revision = analysis_revision(rt)
     try:
@@ -147,11 +148,21 @@ async def estimate(rt, actor, item, category, daytype, late, morning, window=30)
     end = time()
     zone = get_default_time_zone()
     exclusions = tuple(own(rt, actor.key).get("habit_exclusions", []))
-    trace_data.record(stage="recorder", recorder_called=True, history_op="routine", history_windows=1)
-    began = monotonic()
-    task = db.async_add_executor_job(
-        fetch, rt.hass, sources, end, category, zone, daytype, exclusions, late, morning, window
+    trace_data.record(
+        stage="recorder",
+        recorder_called=True,
+        history_op="arrival" if period is not None else "routine",
+        history_windows=1,
     )
+    began = monotonic()
+    if period is not None:
+        from .homecoming import fetch as read_day
+
+        task = db.async_add_executor_job(read_day, rt.hass, sources, *period)
+    else:
+        task = db.async_add_executor_job(
+            fetch, rt.hass, sources, end, category, zone, daytype, exclusions, late, morning, window
+        )
     rt.recorder.jobs.add(task)
     task.add_done_callback(rt.recorder.finished)
     try:
@@ -241,6 +252,8 @@ def render(msg, data, name, *, details=False):
                 excluded=data["excluded"],
             )
         )
+        if "missing" in data and (data["missing"] or details):
+            lines.append(msg.say("routine_gap", missing=msg.number(data["missing"])))
         if "late" in data:
             lines.append(msg.say("routine_late" if data["late"] else "routine_usual"))
     if details:

@@ -1,108 +1,101 @@
-name: Validate
+name: Validate FRIDAY Local
 
-on:
-  push:
-  pull_request:
-  schedule:
-    - cron: "0 0 * * *"
-  workflow_dispatch:
+on: [push, pull_request, workflow_dispatch]
 
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  hacs:
-    name: HACS
-    runs-on: ubuntu-latest
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        core: ["2026.11.3", "2026.12.2"]
     steps:
-      - name: HACS validation
-        uses: hacs/action@main
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Pin Core in the dependency cache key
+        run: echo "homeassistant==${{ matrix.core }}" > .ci-core.txt
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: |
+            .ci-core.txt
+            tools/test-requirements.txt
+            tools/test_requirements.py
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libturbojpeg build-essential
+          python -m pip install -r .ci-core.txt -r tools/test-requirements.txt
+          python tools/test_requirements.py > "$RUNNER_TEMP/ha-test-deps.txt"
+          python -m pip install -r "$RUNNER_TEMP/ha-test-deps.txt"
+      - name: Coding checks and isolated HA tests
+        run: |
+          python -m ruff check .
+          python tools/check_package.py
+          python -m mypy custom_components/friday_local/model.py
+          python -m pytest -q -n 2 --dist=load --maxschedchunk=4 --max-worker-restart=0 --durations=15 --ignore=tests/test_responsiveness.py --cov=custom_components.friday_local --cov-branch --cov-report=term-missing --cov-fail-under=90
+          python -m coverage report --precision=2 --fail-under=100 --include="*/friday_local/access.py,*/friday_local/admin.py,*/friday_local/config_flow.py"
+      - name: Measure event-loop responsiveness without instrumentation
+        run: python -m pytest -qs -p no:cov tests/test_responsiveness.py
+  marketplace:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: home-assistant/actions/hassfest@9e9565e68f5a70d874202871f4c4064d23814235
+      - name: Verify the project and installed PolyForm license text
+        run: python3 tools/check_package.py
+      - name: Validate public custom repository with HACS
+        if: github.event.repository.visibility == 'public'
+        uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
         with:
           category: integration
-
-  hassfest:
-    name: Hassfest
-    runs-on: ubuntu-latest
+          # Default-catalog license eligibility is separate from custom repository validation.
+          # Both license copies are verified against the upstream PolyForm text above.
+          ignore: license
+  secrets:
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Hassfest validation
-        uses: home-assistant/actions/hassfest@master
-
-  pytest:
-    name: Pytest
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan tracked history for credentials
+        run: |
+          url=https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          curl --fail --location --silent --show-error "$url" -o "$RUNNER_TEMP/gitleaks.tgz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/gitleaks.tgz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner .
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          node-version: "24"
-
-      - name: Check frontend JavaScript syntax
-        run: |
-          find custom_components/lueftungsberater -type f -name '*.js' -print0 | xargs -0 -n1 node --check
-
-      - name: Test frontend regressions
-        run: |
-          for test_file in tests/frontend*_test.mjs; do
-            node "$test_file"
-          done
-
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
-      - name: Install Home Assistant test stack
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install "pytest-homeassistant-custom-component==0.13.363" ruff
-
-      - name: Validate language packs and fallback
-        run: |
-          python tools/validate_translations.py
-          python tools/build_card_fallback.py --check
-
-      - name: Ruff critical checks
-        run: |
-          ruff check custom_components/lueftungsberater tests --select F,E9
-
-      - name: Show test versions
-        run: |
-          python --version
-          python -c "from importlib.metadata import version; print('homeassistant', version('homeassistant')); print('pytest-homeassistant-custom-component', version('pytest-homeassistant-custom-component')); print('pytest', version('pytest'))"
-          python -c "import json; print('integration', json.load(open('custom_components/lueftungsberater/manifest.json', encoding='utf-8'))['version'])"
-
-      - name: Run unit tests
-        run: |
-          python tools/prepare_region_tests.py
-          python -m pytest -v tests
-
-  pytest-minimum-ha:
-    name: Pytest minimum HA 2026.6
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+          persist-credentials: false
+      - uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48
+  permissions-ui:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v7
-      - name: Set up Python
-        uses: actions/setup-python@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          python-version: "3.14"
-      - name: Install Home Assistant 2026.6 test stack
+          persist-credentials: false
+      - name: Test the permission panel in Chromium
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install "pytest-homeassistant-custom-component==0.13.336"
-      - name: Verify minimum Home Assistant version
-        run: |
-          python -c "from importlib.metadata import version; assert version('homeassistant') == '2026.6.0', version('homeassistant'); print('homeassistant', version('homeassistant'))"
-      - name: Run unit tests against minimum supported HA
-        run: |
-          python tools/prepare_region_tests.py
-          python -m pytest -q tests
+          npm install --prefix "$RUNNER_TEMP/friday-ui" --no-package-lock --ignore-scripts --no-audit playwright-core@1.65.2
+          node "$RUNNER_TEMP/friday-ui/node_modules/playwright-core/cli.js" install --with-deps chromium
+          NODE_PATH="$RUNNER_TEMP/friday-ui/node_modules" node tests/ui/rights.cjs

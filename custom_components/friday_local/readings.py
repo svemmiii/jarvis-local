@@ -80,7 +80,7 @@ async def requested_areas(text, items):
     return hits
 
 
-def measure(rt, actor, item, role, now, *, room_temperature=True):
+def measure(rt, actor, item, role, now, *, room_temperature=True, delta=False):
     require(rt, actor, item)
     state = rt.hass.states.get(item.entity_id)
     thermostat = item.domain == "climate" and role == "temperature"
@@ -103,12 +103,12 @@ def measure(rt, actor, item, role, now, *, room_temperature=True):
         raise Rejected("unit")
     if role == "temperature":
         if unit == "°F":
-            value = (value - 32) * 5 / 9
+            value = (value if delta else value - 32) * 5 / 9
         elif unit == "K":
-            value -= 273.15
+            value -= 0 if delta else 273.15
         elif unit != "°C":
             raise Rejected("unit")
-        if value < -273.15 or room_temperature and not -10 <= value <= 55:
+        if not delta and (value < -273.15 or room_temperature and not -10 <= value <= 55):
             raise Rejected("implausible")
     else:
         if (unit or None) not in DEVICE_CLASS_UNITS.get(role, ()):
@@ -119,7 +119,11 @@ def measure(rt, actor, item, role, now, *, room_temperature=True):
             if not converter or unit not in converter.VALID_UNITS:
                 raise Rejected("unit")
             value = converter.convert(value, unit, target)
-    if (role in {"humidity", "battery"} and not 0 <= value <= 100) or (
+    if delta and role in {"humidity", "carbon_dioxide"}:
+        # Only explicitly addressed differences can be zero or negative.
+        if abs(value) > (100 if role == "humidity" else 100000):
+            raise Rejected("implausible")
+    elif (role in {"humidity", "battery"} and not 0 <= value <= 100) or (
         role == "carbon_dioxide" and not 0 < value <= 100000
     ):
         raise Rejected("implausible")
@@ -133,7 +137,7 @@ def measure(rt, actor, item, role, now, *, room_temperature=True):
     )
 
 
-def reading(rt, actor, msg, item, role):
+def reading(rt, actor, msg, item, role, *, delta=False):
     if role not in NUMERIC:
         require(rt, actor, item)
         state = rt.hass.states.get(item.entity_id)
@@ -146,7 +150,7 @@ def reading(rt, actor, msg, item, role):
             value=msg.table.get("state_" + raw, raw),
             unit=str(state.attributes.get("unit_of_measurement") or ""),
         ).strip()
-    sample = measure(rt, actor, item, role, datetime.now(timezone.utc))
+    sample = measure(rt, actor, item, role, datetime.now(timezone.utc), delta=delta)
     line = msg.say("value", name=item.name, value=msg.number(sample.value), unit=sample.unit)
     if sample.stale:
         line += " " + msg.say(

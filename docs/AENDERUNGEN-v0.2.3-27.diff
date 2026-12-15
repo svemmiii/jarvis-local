@@ -1,0 +1,959 @@
+--- a/custom_components/friday_local/group_language.py
++++ b/custom_components/friday_local/group_language.py
+@@ -86,6 +86,12 @@
+         text,
+     ):
+         return ("open_count", True)
++    if match := re.fullmatch(
++        r"(?:und )?(?:(?:jetzt|aktuell|gerade|nun) )?(welche|wie ?viele) (?:davon|von denen) "
++        r"(?:sind|stehen) (?:(?:jetzt|aktuell|gerade|noch) ){0,2}(?:offen|auf|geoeffnet)",
++        text,
++    ):
++        return ("open_count", match[1] != "welche")
+     if m := _VIEW.fullmatch(text):
+         return ("view", m[1] != "welche")
+     if _RESTATED.fullmatch(text) and not AREA.search(text):
+--- a/custom_components/friday_local/household.py
++++ b/custom_components/friday_local/household.py
+@@ -187,7 +187,7 @@
+     if change[0] == "open_count":
+         if universal or kind not in CONTACT or wanted is not True:
+             return None
+-        return replace(q, count=True)
++        return replace(q, count=change[1])
+     if change[0] == "view":
+         # After "all" it is unclear whether the exceptions or matches are meant.
+         return None if universal else replace(q, count=change[1])
+--- a/custom_components/friday_local/light_phrases.py
++++ b/custom_components/friday_local/light_phrases.py
+@@ -215,7 +215,8 @@
+     return bool(
+         text.startswith(("mach ", "mache ", "schalt ", "schalte ", "knips ", "knipse ", "soll ", "sollen "))
+         and re.search(
+-            r" (?:(?:an|ein) oder (?:lieber |doch )?aus|aus oder (?:lieber |doch )?(?:an|ein))$", text
++            r" (?:(?:an|ein) oder (?:lieber |doch )?aus|aus oder (?:lieber |doch )?(?:an|ein))(?: lassen)?$",
++            text,
+         )
+     )
+ 
+--- a/custom_components/friday_local/live_questions.py
++++ b/custom_components/friday_local/live_questions.py
+@@ -9,6 +9,7 @@
+ from .light_phrases import literal_span
+ from .metadata import known_rooms
+ from .model import Rejected, words
++from .policy import effective
+ from .spoken import embedded_state
+ 
+ # Common state inquiries should not need the scheduling and control parsers.
+@@ -56,7 +57,7 @@
+ # Separate the request for information from the observed predicate. Only
+ # consume this grammar after replacing the single literal light by @.
+ _INQUIRY = re.compile(
+-    r"(?:(?:ich wuesste gerne?|mich wuerde interessieren|weisst du) (ob) |"
++    r"(?:(?:ich wuesste gerne?|ich (?:will|moechte) wissen|mich wuerde interessieren|weisst du) (ob) |"
+     r"(?:sage?(?: mir)?(?: mal)?|(?:kannst|koenntest|wuerdest) du (?:mir )?"
+     r"(?:(?:mal|kurz|eben|einmal) ){0,2}(?:sagen|sehen|schauen|nachsehen|nachschauen|pruefen|gucken)) "
+     r"(?:(ob) )?)(.+)"
+@@ -97,12 +98,65 @@
+ _NEXT_OPENING = re.compile(r"und (?:(?:die|der|das|mein|meine) )?@")
+ 
+ 
++_REPORT = re.compile(
++    r"(?:(?:die|der|das) )?@ (?:ist|steht) (?:also |gerade |noch )?(?:zu|geschlossen|auf|offen|geoeffnet)"
++)
++_CONTACT_INQUIRY = re.compile(
++    r"(?:kannst|koenntest|wuerdest) du (?:mir )?(?:mal |kurz |eben )?"
++    r"(?:nachsehen|schauen|nachschauen|pruefen|sagen) ob (?:die |der |das )?"
++    r"([a-z]{7,26}) (?:gerade |noch )?(?:offen|auf|zu|geschlossen|geoeffnet) (?:ist|steht)"
++)
++
++
++def _contact_inquiry(raw, text, known):
++    """Only a complete indirect state question may repair one internal transposition."""
++    match = _CONTACT_INQUIRY.fullmatch(text)
++    if not match:
++        return None
++    term = match[1]
++    if term not in words(raw).split() or term in _RESERVED:
++        raise Rejected("which_source")
++    found = literal_span(words(raw).split(), known)
++    if found is not None:
++        if not found or found[2] != term:
++            raise Rejected("which_source")
++        return term
++    # Consult the complete index, including blocked devices and aliases.
++    # Enumerating at most 23 alternatives is independent of household size.
++    hits = {
++        altered
++        for i in range(1, len(term) - 2)
++        if term[i] != term[i + 1] and (altered := term[:i] + term[i + 1] + term[i] + term[i + 2 :]) in known
++    }
++    if len(hits) > 1:
++        raise Rejected("which_source")
++    if not hits:
++        return None
++    name = hits.pop()
++    if not any(k.startswith("binary_sensor.") for k in known[name]):
++        return None
++    return name
++
++
+ def named_contact(rt, actor, raw, text, continuation):
+-    """A read needs an exact contact label even on an elliptical second turn."""
++    """Keep repair inside a complete read. Never pass a candidate to device control."""
+     if (
+         len(text) > 150
+         or rt.catalog.over_limit
+-        or not text.startswith(("ist ", "steht ", "meldet ", "und "))
++        or not text.startswith(
++            (
++                "ist ",
++                "steht ",
++                "meldet ",
++                "und ",
++                "kannst ",
++                "koenntest ",
++                "wuerdest ",
++                "das ",
++                "die ",
++                "der ",
++            )
++        )
+         or (text.startswith("und ") and not continuation)
+         or BLOCK.search(text)
+         or not re.fullmatch(r"[a-zäöüß0-9 ,\-]+[?!.]?", raw.strip(), re.I)
+@@ -112,16 +166,26 @@
+     if len(parts) > 16:
+         return None
+     known = rt.catalog.exact_names
+-    hit = literal_span(parts, known)
+-    if not hit:
+-        return None
+-    lo, hi, name = hit
+-    frame = " ".join([*parts[:lo], "@", *parts[hi:]])
+-    if not (_OPENING.fullmatch(frame) or continuation and _NEXT_OPENING.fullmatch(frame)):
+-        return None
+-    original = words(raw).split()
+-    if len(original) > 21 or not (source := literal_span(original, known)) or source[2] != name:
+-        return None
++    name = _contact_inquiry(raw, text, known)
++    if name and name not in parts and not rt.catalog.selection_ready:
++        raise Rejected("targets_changed")
++    if not name:
++        hit = literal_span(parts, known)
++        if not hit:
++            return None
++        lo, hi, name = hit
++        frame = " ".join([*parts[:lo], "@", *parts[hi:]])
++        if not (
++            _OPENING.fullmatch(frame)
++            or continuation
++            and _NEXT_OPENING.fullmatch(frame)
++            or raw.rstrip().endswith("?")
++            and _REPORT.fullmatch(frame)
++        ):
++            return None
++        original = words(raw).split()
++        if len(original) > 21 or not (source := literal_span(original, known)) or source[2] != name:
++            return None
+     keys = known[name]
+     if not any(k.startswith("binary_sensor.") for k in keys):
+         return None
+@@ -148,6 +212,8 @@
+             (
+                 "ist ",
+                 "ich wuesste ",
++                "ich will wissen ",
++                "ich moechte wissen ",
+                 "mich wuerde interessieren ob ",
+                 "weisst du ob ",
+                 "sage ",
+@@ -213,7 +279,14 @@
+     ):
+         return None
+     item = rt.catalog.items.get(next(iter(keys)))
+-    if not item or item.domain != "light" or name != words(item.name):
++    if not item or name != words(item.name):
++        return None
++    if item.domain != "light" and not (
++        item.domain == "switch"
++        and (grant := effective(rt, item))
++        and grant.identity == item.identity
++        and grant.purpose == "lighting"
++    ):
+         return None
+     trace_data.record(target_index="exact", mapping="local")
+     return item
+--- a/custom_components/friday_local/local_facts.py
++++ b/custom_components/friday_local/local_facts.py
+@@ -131,6 +131,7 @@
+         target, source = reverse.groups()
+     else:
+         return None
++    target = unit_word(target)
+     if target not in UNITS or UNITS[target][0] != "time":
+         return None
+     try:
+@@ -143,9 +144,20 @@
+ 
+ 
+ _PORTION = re.compile(
+-    r"(?:(?:und|dann) )?(?:(davon) )?(die haelfte|ein drittel|ein viertel|das doppelte)( davon)?"
++    r"(?:(?:und|dann) )?(?:jetzt |nun )?(?:(davon) )?"
++    r"(die haelfte|ein (?:drittel|viertel|fuenftel|sechstel|achtel|zehntel)|das doppelte)( davon)?"
+ )
+-_SCALE = {"die haelfte": "/ 2", "ein drittel": "/ 3", "ein viertel": "/ 4", "das doppelte": "* 2"}
++_SCALE = {
++    "die haelfte": "/ 2",
++    "ein drittel": "/ 3",
++    "ein viertel": "/ 4",
++    "ein fuenftel": "/ 5",
++    "ein sechstel": "/ 6",
++    "ein achtel": "/ 8",
++    "ein zehntel": "/ 10",
++    "das doppelte": "* 2",
++}
++_PERCENT_OF = re.compile(rf"({INTEGER_OR_DECIMAL}) *(?:prozent|%) von ({INTEGER_OR_DECIMAL})")
+ 
+ 
+ def conversion(expr, prior):
+@@ -276,6 +288,10 @@
+     )
+     phrase = arithmetic_form(" ".join(expr.split()))
+     expr = normalize_numbers(phrase, msg.lang).strip()
++    # Both operands must be explicit scalars. No conversion of arbitrary
++    # device utterances, references or partial phrases into percentages.
++    if msg.lang == "de" and (percentage := _PERCENT_OF.fullmatch(expr)):
++        expr = f"({percentage[1]} / 100) * {percentage[2]}"
+     prior = sess.recall("conversion_target", 120) if sess else None
+     converted = conversion(expr, prior)
+     if msg.lang == "de" and (not converted or converted[1] not in UNITS):
+--- a/custom_components/friday_local/memory.py
++++ b/custom_components/friday_local/memory.py
+@@ -428,6 +428,19 @@
+             raise Rejected("memory_refused")
+         if request.target_description not in rt.catalog.exact_names:
+             return await lookup(rt, actor, msg, sess, request)
++    if (
++        (
++            veto := re.fullmatch(
++                r"loesche? mein(?:e|en|er|es)? ([a-z][a-z0-9]*) (?:doch )?(?:nicht|auf (?:gar )?keinen fall)",
++                s,
++            )
++        )
++        and not _unavailable_subject(veto[1])
++        and veto[1] not in rt.catalog.exact_names
++    ):
++        # A veto is not a request to search for or delete a fact.
++        rt.note("personal_memory")
++        return msg.reply("memory_kept")
+     if _ABOUT_PERSONAL.match(s) or private_request(s):
+         # A conflicting label, domain or protected term must not turn a
+         # personal lookup into a public question or free-form answer.
+--- a/custom_components/friday_local/router.py
++++ b/custom_components/friday_local/router.py
+@@ -82,7 +82,7 @@
+     withdrawal_request,
+ )
+ from .semantic import semantic_read
+-from .timer_questions import timer_question
++from .timer_questions import running_request, timer_question
+ from .understanding import identity, knowledge, needs_live, self_reply, social
+ 
+ # Keep punctuation available to all handlers, including confirmations that
+@@ -1017,12 +1017,30 @@
+         return msg.reply("timer_keep")
+     if bound_timer and (change := timer_transition(raw, s)):
+         return await rt.scheduler.transition(actor, msg, sess, old_ids[0], change)
++    if msg.lang == "de" and (running := running_request(raw, s)):
++        rt.note("job")
++        if running.operation == "cancel" and (
++            pending or rt.catalog.over_limit or "timer" in rt.catalog.exact_names
++        ):
++            raise Rejected("name_job")
++        return await rt.scheduler.running_timers(actor, msg, sess, running, s)
+     if CHECK_TIMERS.fullmatch(s):
+         rt.note("job")
+         return await rt.scheduler.handle_request(actor, msg, raw, "liste timer", session=sess)
+     if uncertain_negation(s):
+         trace_data.record(mapping="possible_negation")
+         return msg.reply("uncertain_negation")
++    if (
++        msg.lang == "de"
++        and not pending
++        and old_kind in {"control", "read"}
++        and re.fullmatch(
++            r"(?:(?:und|dann) )?lass(?:e)? (?:es|sie|ihn|das licht) (?:lieber |doch )?(?:aus|an)", s
++        )
++        and re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I)
++    ):
++        rt.note("clarify")
++        return msg.reply("power_unchanged")
+     if msg.lang == "de" and not pending and light_phrases.ambiguous_power(raw, s):
+         # Ambiguity is not a proposed action. Even a following "yes"
+         # must not select a target or one of two opposite directions.
+@@ -1682,7 +1700,7 @@
+         not pending
+         and msg.lang == "de"
+         and re.fullmatch(
+-            r"und (?:(?:wie ist (?:denn )?der (?:stand|wert|messwert)|wie hoch ist (?:er|sie)) )?(?:jetzt|nun|momentan|aktuell|inzwischen|mittlerweile)",
++            r"und (?:(?:(?:wie ist (?:denn )?)?der (?:stand|wert|messwert)|wie hoch ist (?:er|sie)) )?(?:jetzt|nun|momentan|aktuell|inzwischen|mittlerweile)",
+             s,
+         )
+     ):
+--- a/custom_components/friday_local/schedule.py
++++ b/custom_components/friday_local/schedule.py
+@@ -626,7 +626,9 @@
+ )
+ KEEP_TIMER = re.compile(
+     r"(?:brich (?:den|meinen|diesen) timer (?:doch )?(?:nicht|auf (?:gar )?keinen fall) ab|"
+-    r"(?:loesche?|beende?|stoppe?) (?:den|meinen|diesen) timer (?:doch )?(?:nicht|auf (?:gar )?keinen fall))"
++    r"(?:loesche?|beende?|stoppe?) (?:den|meinen|diesen) timer (?:doch )?(?:nicht|auf (?:gar )?keinen fall)|"
++    r"(?:(?:nee|nein|ne) )?(?:den|meinen|diesen) (?:laufenden |aktiven )?timer (?:doch )?"
++    r"(?:nicht|auf (?:gar )?keinen fall) (?:stoppen|abbrechen|loeschen|beenden))"
+ )
+ CHECK_TIMERS = re.compile(
+     r"(?:(?:ist (?:gerade |aktuell |noch )?kein timer (?:mehr )?aktiv|"
+@@ -1138,6 +1140,78 @@
+             async with rt.journal.lock:
+                 await rt.journal.save(receipts=rt.journal.receipts(key, j, "cancelled"))
+         return msg.reply("timer_cancelled", name=j["name"])
++
++    async def running_timers(self, actor, msg, session, request, text):
++        """Count live timers or resolve one explicit state-qualified cancellation."""
++        rt = self.rt
++        if (
++            request.intent != Intent.TIMER
++            or request.metric != "active"
++            or request.scope != "self"
++            or request.operation not in {"list", "cancel"}
++            or actor.shared
++            or not (actor.owner or actor.personal)
++        ):
++            raise Rejected("job_revoked")
++
++        def visible():
++            scope = authorized_scope(rt, actor, "timer")
++            if scope not in {"owner", "personal"}:
++                raise Rejected("job_revoked")
++            return self._visible_jobs(rt.db.jobs, actor, scope, "timer")
++
++        def current(own):
++            return [(k, j) for k, j in own.items() if j["status"] == "active" and self.remaining(k, j) > 0]
++
++        cancel = request.operation == "cancel"
++        revision = rt.rights_revision
++        # A timer can end, change or be replaced while waiting for the lock.
++        snapshot = [(k, binding(j)) for k, j in current(visible())] if cancel else []
++        async with rt.db.lock:
++            await check_actor(rt, actor)
++            rt.check_request()
++            own = visible()
++            matches = current(own)
++            if not cancel:
++                if not matches:
++                    return msg.read_reply("running_none")
++                if len(matches) == 1:
++                    return msg.read_reply("running_one")
++                return msg.read_reply("running_many", count=len(matches))
++            if (
++                session.invalidated
++                or revision != rt.rights_revision
++                or snapshot != [(k, binding(j)) for k, j in matches]
++            ):
++                raise Rejected("targets_changed")
++            if not matches:
++                raise Rejected("no_job")
++            # A paused timer can literally be called "Jetzt" or "Laufenden".
++            # Never reinterpret such a name as permission to delete another one.
++            if (
++                any(
++                    j["status"] in ACTIVE
++                    and (label := words(j["name"])) != "timer"
++                    and label
++                    and f" {label} " in f" {text} "
++                    for j in own.values()
++                )
++                or len(matches) > 8
++            ):
++                raise Rejected("name_job")
++            if len(matches) > 1:
++                return ask_job(msg, session, job_slot(session, matches, "delete", "timer"), own)
++            key, job = matches[0]
++            return await self._operation(
++                key,
++                job,
++                "delete",
++                None,
++                msg,
++                session,
++                actor=actor,
++                withdrawal=(session.sequence, key, snapshot[0][1]),
++            )
+ 
+     async def timer_status(self, actor, msg, session, question: TimerQuestion):
+         """Read only live personal timers under the jobs lock, with no creation fallback."""
+@@ -1594,6 +1668,7 @@
+ TIMER_SUBJECT = r"(?:er|der|es|(?:der |mein |dieser )?timer)"
+ TIME_LEFT = re.compile(
+     rf"(?:wie (?:lang(?:e)?|viel zeit) (?:laeuft|geht|dauert|braucht|hat) {TIMER_SUBJECT} noch(?: uebrig)?"
++    r"|wie (?:lang(?:e)?|viel zeit) ist (?:da |davon )?noch uebrig"
+     r"|wie viel zeit (?:bleibt|verbleibt)(?: mir| uns)? noch(?: uebrig)?"
+     r"|wie viel zeit (?:habe? ich|haben wir) noch(?: uebrig)?"
+     r"|(?:was|wie) ist die restzeit"
+--- a/custom_components/friday_local/speech/de.json
++++ b/custom_components/friday_local/speech/de.json
+@@ -464,6 +464,9 @@
+   "memory_empty": "Ich habe noch nichts für dieses Konto gespeichert.",
+   "memory_one": "Ich habe mir einen Eintrag gemerkt. {text}",
+   "plans_empty": "Es sind keine Aktionen geplant.",
++  "running_none": "Gerade läuft kein Timer.",
++  "running_one": "Gerade läuft ein Timer.",
++  "running_many": "Gerade laufen {count} Timer.",
+   "timers_empty": "Es gibt gerade keine Timer.",
+   "reminders_empty": "Es stehen keine Erinnerungen an.",
+   "jobs_empty": "Es liegen keine Zustellbelege vor.",
+--- a/custom_components/friday_local/speech/en.json
++++ b/custom_components/friday_local/speech/en.json
+@@ -464,6 +464,9 @@
+   "memory_empty": "I have no saved information for you yet.",
+   "memory_one": "I have one saved entry. {text}",
+   "plans_empty": "No actions are scheduled.",
++  "running_none": "No timers are running right now.",
++  "running_one": "One timer is running.",
++  "running_many": "{count} timers are running.",
+   "timers_empty": "There are no timers right now.",
+   "reminders_empty": "No reminders are pending.",
+   "jobs_empty": "There are no delivery receipts.",
+--- a/custom_components/friday_local/spoken.py
++++ b/custom_components/friday_local/spoken.py
+@@ -208,7 +208,9 @@
+     body = _TRAILING_COURTESY.sub("", subject)
+     if body == subject:
+         return subject
+-    label = re.sub(r"^(?:das|den|die) ", "", body)
++    # Strip a beneficiary only for comparing an exact object. Keep it
++    # until the polite-order parser validates the original name span.
++    label = re.sub(r"^(?:mir )?(?:das|den|die) ", "", body)
+     if (label in known or continuation and body in {"sie", "es", "die"}) and preserved(
+         subject, body, known
+     ):
+--- a/custom_components/friday_local/timer_questions.py
++++ b/custom_components/friday_local/timer_questions.py
+@@ -1,10 +1,39 @@
+-"""Parse a German remaining-time question without inferring an operation from its target."""
++"""Separate questions about timing and activity from explicit timer operations."""
+ 
+ import re
+ from dataclasses import dataclass
+ 
+ from .intents import BLOCK, MULTI
++from .meaning import Intent, Request
+ from .model import Rejected, words
++
++# State describes a set, never a timer name. Keep the operation separate:
++# a count cannot turn into a selection or a cancellation on a later "yes".
++_RUNNING_READ = re.compile(
++    r"(?:wie ?viele (?:meiner )?timer (?:laufen|sind (?:noch )?aktiv)(?: @)?(?: noch)?|"
++    r"ist (?:@ )?(?:noch )?irgendein timer(?: @)?(?: noch)? aktiv|"
++    r"laeuft (?:@ )?(?:noch )?irgendein timer(?: @)?)"
++)
++_CLOCK = re.compile(r"\b(?:gerade|aktuell|momentan|jetzt|zurzeit|derzeit)\b")
++_RUNNING_CANCEL = re.compile(
++    r"(?:brich (?:jetzt |nun )?(?:den|meinen) (?:laufenden|aktiven) timer(?: jetzt| nun)? ab|"
++    r"(?:stoppe?|beende?) (?:jetzt |nun )?(?:den|meinen) (?:laufenden|aktiven) timer(?: jetzt| nun)?)"
++)
++
++
++def running_request(raw, text):
++    if "timer" not in text or len(raw) > 140:
++        return None
++    if _RUNNING_CANCEL.fullmatch(text):
++        # Do not let a question or quoted order fall through to a label match.
++        if not re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I):
++            raise Rejected("unsupported")
++        return Request(Intent.TIMER, "cancel", metric="active", scope="self")
++    if _RUNNING_READ.fullmatch(_CLOCK.sub("@", text)) and re.fullmatch(
++        r"[a-zäöüß ]+[?!.]?", raw.strip(), re.I
++    ):
++        return Request(Intent.TIMER, "list", metric="active", scope="self", aggregation="count")
++    return None
+ 
+ 
+ @dataclass(frozen=True, slots=True)
+--- /dev/null
++++ b/tests/test_v023_local_transfer.py
+@@ -0,0 +1,202 @@
++"""Fresh sensor answers, exact writes, arithmetic context and negative memory intent."""
++
++from copy import deepcopy
++
++import pytest
++from test_household import create, grant
++from test_v014 import lamp
++from test_v022_interpreter import selection
++from test_v022_unit_dialog import session
++from test_v023_framed_light import setup
++from test_v023_meaning import ON, server
++from test_v023_opening_dialog import contacts
++
++
++@pytest.mark.parametrize("domain", ["switch", "light"])
++@pytest.mark.parametrize("verb", ["Könntest du", "Kannst du", "Würdest du"])
++async def test_literal_beneficiary_and_report(installed, domain, verb):
++    rt, eid, calls, ask = await setup(installed, domain=domain)
++    request = server(rt, selection(ON))
++    assert "ausgeschaltet" in await ask("Ich will wissen, ob das Leselicht aus ist.")
++    assert not calls
++    assert "eingeschaltet" in await ask(f"{verb} mir das Leselicht jetzt einschalten?")
++    rt.hass.states.async_set(eid, "off", dict(rt.hass.states.get(eid).attributes))
++    assert "ausgeschaltet" in await ask("Ich möchte wissen, ob das Leselicht an ist.")
++    assert "nichts geschaltet" in await ask("Dann lass es bitte aus.")
++    reply = await ask("Soll ich es aus oder doch an lassen?")
++    assert "an oder aus" in reply, reply
++    assert not session(installed, "framed").pending
++    await ask("Ja")
++    assert [row[:2] for row in calls] == [("turn_on", eid)]
++    assert not request.called and not rt.paid.calls and not rt.planner.tasks
++
++
++@pytest.mark.parametrize(
++    "bad",
++    [
++        "Könntest du mir das Leselicht jetzt nicht einschalten?",
++        "Könntest du mir das Leselicht jetzt einschalten oder ausschalten?",
++        "Könntest du mir das Leselicht jetzt einschalten, wenn es regnet?",
++        "Ich will wissen, ob das Leselicht jetzt an ist und schalte es dann ein.",
++        "Ich möchte wissen, ob du das Leselicht jetzt einschalten kannst.",
++        "„Könntest du mir das Leselicht jetzt einschalten?“",
++    ],
++)
++async def test_no_inferred_switch(installed, bad):
++    rt, eid, calls, ask = await setup(installed)
++    await ask(bad)
++    await ask("Ja")
++    assert rt.hass.states.is_state(eid, "off") and not calls and not rt.planner.tasks and not rt.db.jobs
++
++
++@pytest.mark.parametrize("mode", ["label", "duplicate", "revoke"])
++async def test_target_guard(installed, mode):
++    rt, eid, calls, ask = await setup(installed, duplicate=mode == "duplicate")
++    if mode == "label":
++        create(rt.hass, "switch", "exact", "Leselicht Jetzt", "Keller")
++        await rt.catalog.rebuild()
++    if mode == "revoke":
++        await grant(rt, installed[2].id, [eid], "block")
++    result = await ask("Könntest du mir das Leselicht jetzt einschalten?")
++    await ask("Ja")
++    assert rt.hass.states.is_state(eid, "off") and not calls, result
++
++
++@pytest.mark.parametrize(
++    "question",
++    [
++        "Kannst du mal schauen, ob die Schibeetür auf ist?",
++        "Könntest du mal nachschauen, ob die Schiebetür geschlossen ist?",
++        "Die Schiebetür ist also zu?",
++    ],
++)
++async def test_contact_fresh(installed, question):
++    rt, _, right, _, ask = await contacts(installed)
++    request = server(rt, selection(ON))
++    assert "Schiebetür meldet offen" in await ask(question)
++    rt.hass.states.async_set(right, "off", dict(rt.hass.states.get(right).attributes))
++    assert "Schiebetür meldet geschlossen" in await ask(question)
++    dialog = session(installed)
++    assert not dialog.ids and not dialog.pending
++    assert not request.called and not rt.paid.calls and not rt.db.jobs and not rt.planner.tasks
++
++
++@pytest.mark.parametrize(
++    "change", ["blocked", "exact", "ambiguous", "missing", "stale", "removed", "unavailable"]
++)
++async def test_contact_conflict(installed, change):
++    rt, _, right, _, ask = await contacts(installed)
++    owner = installed[2]
++    h = rt.hass
++    if change in {"exact", "ambiguous"}:
++        create(
++            h,
++            "binary_sensor",
++            "second",
++            "Schibeetür" if change == "exact" else "Schibeteür",
++            "Büro",
++            "window",
++        )
++        await rt.catalog.rebuild()
++    elif change == "blocked":
++        await grant(rt, owner.id, [right], "block")
++    elif change == "removed":
++        h.states.async_remove(right)
++    elif change == "stale":
++        from time import time
++        from unittest.mock import patch
++
++        with patch("custom_components.friday_local.household.time", return_value=time() + 100000):
++            result = await ask("Kannst du mal schauen, ob die Schibeetür auf ist?")
++            assert "Schiebetür meldet" not in result
++        return
++    else:
++        h.states.async_set(
++            right, "unknown" if change == "missing" else "unavailable", dict(h.states.get(right).attributes)
++        )
++    response = await ask("Kannst du mal schauen, ob die Schibeetür auf ist?")
++    assert "Schiebetür meldet" not in response and "Schibeteür meldet" not in response, response
++    assert not session(installed).pending and not session(installed).ids
++
++
++@pytest.mark.parametrize(
++    "line",
++    [
++        "Und jetzt, welche davon sind noch offen?",
++        "Welche von denen stehen gerade noch auf?",
++        "Und nun welche davon sind geöffnet?",
++    ],
++)
++async def test_same_open_contacts(installed, line):
++    rt, left, right, _, ask = await contacts(installed)
++    request = server(rt, selection(ON))
++    assert "2 Fenster" in await ask("Wie viele Fenster stehen gerade offen?")
++    rt.hass.states.async_set(left, "off", dict(rt.hass.states.get(left).attributes))
++    answer = await ask(line)
++    assert "Schiebetür" in answer and "Dachfenster" not in answer, answer
++    await grant(rt, installed[2].id, [right], "block")
++    assert "Schiebetür" not in await ask(line)
++    assert not rt.paid.calls
++    assert not request.called
++
++
++@pytest.mark.parametrize(
++    "phrase,result",
++    [
++        ("Was sind 15 Prozent von 240?", "36"),
++        ("Wie viel sind 12,5 Prozent von 80?", "10"),
++        ("Was sind 0 Prozent von 99?", "0"),
++        ("Berechne 125 Prozent von 48", "60"),
++        ("Was sind zwanzig Prozent von 45?", "9"),
++    ],
++)
++async def test_explicit_math_only(installed, phrase, result):
++    rt, _, log, ask = await lamp(installed)
++    request = server(rt, selection(ON))
++    assert f"ergibt {result}." in await ask(phrase)
++    assert f"ergibt {int(result) * 2}." in await ask("Jetzt das Doppelte davon, bitte.")
++    assert not request.called and not rt.paid.calls and not log and not rt.db.jobs
++
++
++@pytest.mark.parametrize(
++    "part,n",
++    [("Drittel", 40), ("Viertel", 30), ("Fünftel", 24), ("Sechstel", 20), ("Achtel", 15), ("Zehntel", 12)],
++)
++async def test_fractions_are_scoped(installed, part, n):
++    rt, _, calls, ask = await lamp(installed)
++    request = server(rt, selection(ON))
++    assert "ergibt 240." in await ask("Wie viel ist 60 mal vier?")
++    assert "ergibt 120." in await ask("Und jetzt die Hälfte davon.")
++    phrase = f"Und davon ein {part} bitte."
++    assert f"ergibt {n}." in await ask(phrase)
++    assert "ergibt" not in await ask(phrase, "other")
++    await ask("Hallo")
++    assert "ergibt" not in await ask(phrase)
++    assert not request.called and not calls and not rt.db.jobs
++
++
++@pytest.mark.parametrize(
++    "question",
++    [
++        "Wie viele Skeunden sind eine Minute und 40 Sekunden?",
++        "Wie viele Sekudnen sind 1 Minute und vierzig Sekunden?",
++    ],
++)
++async def test_whole_duration(installed, question):
++    rt, _, calls, ask = await lamp(installed)
++    assert "100 Sekunden" in await ask(question)
++    assert not rt.db.jobs and not calls and not rt.provider.calls
++
++
++@pytest.mark.parametrize("topic", ["Lieblingsfrucht", "Lieblingsfarbe", "Lieblingsstadt"])
++async def test_negative_delete_is_inert(installed, topic):
++    rt, _, calls, ask = await lamp(installed)
++    request = server(rt, selection(ON))
++    await ask(f"Merke dir, dass meine {topic} Waldbeere ist.")
++    await ask("Ja")
++    before = deepcopy(rt.journal.data["facts"])
++    assert len(before) == 1
++    assert "keine Notiz gelöscht" in await ask(f"Lösch meine {topic} bitte nicht.")
++    assert not session(installed).pending
++    await ask("Ja")
++    assert before == rt.journal.data["facts"] and not calls and not request.called and not rt.paid.calls
+--- /dev/null
++++ b/tests/test_v023_running_timer.py
+@@ -0,0 +1,202 @@
++"""Timer state, name, scope and explicit operation stay independent across turns."""
++
++import asyncio
++from copy import deepcopy
++from time import time
++from unittest.mock import patch
++
++import pytest
++from test_household import say
++from test_v014 import lamp
++from test_v022_reminder_dialog import inbox
++from test_v022_unit_dialog import session
++
++from custom_components.friday_local import schedule
++
++START = "Stell mir bitte einen Timer für neun Minuten."
++STOP = "Brich den laufenden Timer jetzt bitte ab."
++COUNT = "Wie viele Timer laufen momentan?"
++
++
++async def setup(installed, names=()):
++    rt, _, calls, ask = await lamp(installed)
++    rt.settings.update(everyday=True, jobs=True)
++    for name in names:
++        await ask(f"Stell mir für die {name} einen Timer auf zwölf Minuten.")
++    if not names:
++        await ask(START)
++    assert len(rt.db.jobs) == (len(names) or 1)
++    return rt, calls, ask
++
++
++@pytest.mark.parametrize(
++    "negative",
++    [
++        "Nee, den Timer bitte doch nicht abbrechen.",
++        "Nein, meinen laufenden Timer nicht stoppen!",
++        "Diesen aktiven Timer auf keinen Fall beenden.",
++        "Den Timer doch nicht löschen.",
++    ],
++)
++@pytest.mark.parametrize(
++    "stop", [STOP, "Stoppe meinen aktiven Timer!", "Brich nun den laufenden Timer ab."]
++)
++async def test_live_cycle(installed, negative, stop):
++    rt, calls, ask = await setup(installed)
++    ((key, job),) = rt.db.jobs.items()
++    original = deepcopy(job)
++    assert 536 < job["due"] - time() <= 541
++    left = await ask("Wie lange ist da noch übrig?")
++    assert "Minuten" in left and "Sekunden" in left, left
++    assert "unverändert" in await ask(negative)
++    assert "läuft ein Timer" in await ask(COUNT)
++    assert rt.db.jobs == {key: original} and not rt.journal.data["receipts"]
++    assert "abgebrochen" in await ask(stop)
++    assert not rt.db.jobs and rt.journal.data["receipts"][key]["status"] == "cancelled"
++    assert "kein Timer" in await ask("Ist noch irgendein Timer aktiv?")
++    await ask(stop)
++    assert len(rt.journal.data["receipts"]) == 1
++    assert not calls and not rt.planner.tasks and not rt.provider.calls and not rt.paid.calls
++
++
++@pytest.mark.parametrize(
++    "bad",
++    [
++        "„Brich den laufenden Timer jetzt ab.“",
++        "Brich den laufenden Timer jetzt ab?",
++        "Brich den laufenden Timer jetzt nicht ab.",
++        "Brich den aktiven Timer morgen ab.",
++        "Brich den laufenden Timer ab und mach das Fensterlicht an.",
++        "Wenn es klingelt, brich den laufenden Timer ab.",
++        "Brich den laufenden Timer oder die Erinnerung ab.",
++        "Brich den laufenden Timer nciht ab.",
++        "Stoppe meinen aktiven Timer vielleicht.",
++    ],
++)
++async def test_no_inferred_cancellation(installed, bad):
++    rt, calls, ask = await setup(installed)
++    original = deepcopy(rt.db.jobs)
++    await ask(bad)
++    await ask("Ja")
++    assert rt.db.jobs == original and not rt.journal.data["receipts"]
++    assert not calls and not rt.planner.tasks
++
++
++@pytest.mark.parametrize(
++    "query", [COUNT, "Wieviele Timer laufen gerade noch?", "Wie viele meiner Timer sind aktiv?"]
++)
++async def test_select_by_state_only(installed, query):
++    rt, calls, ask = await setup(installed, ["Nudeln", "Bohnen"])
++    by_name = {v["name"]: k for k, v in rt.db.jobs.items()}
++    text = await ask(query)
++    assert "2 Timer" in text, text
++    await ask("Pausiere den Nudeln Timer")
++    first = by_name["Nudeln"]
++    assert rt.db.jobs[first]["status"] == "paused"
++    assert "läuft ein Timer" in await ask(query)
++    await ask(STOP)
++    assert set(rt.db.jobs) == {first}
++    assert set(rt.journal.data["receipts"]) == {by_name["Bohnen"]}
++    assert "kein Timer" in await ask(query)
++    await ask(STOP)
++    assert set(rt.db.jobs) == {first} and not calls and not rt.provider.calls
++
++
++async def test_ambiguous_never_default_to_latest(installed):
++    rt, calls, ask = await setup(installed, ["Nudeln", "Bohnen"])
++    before = deepcopy(rt.db.jobs)
++    await ask(STOP)
++    slot = session(installed).pending
++    assert slot["type"] == "job_choice" and slot["op"] == "delete"
++    chosen = slot["choices"][0][0]
++    await ask("Ja")
++    assert rt.db.jobs == before and not rt.journal.data["receipts"]
++    await ask("Timer Nummer 1")
++    assert set(rt.db.jobs) == set(before) - {chosen} and not calls
++    assert set(rt.journal.data["receipts"]) == {chosen}
++
++
++@pytest.mark.parametrize("name", ["Laufenden", "Jetzt"])
++async def test_paused_literal_collision(installed, name):
++    rt, calls, ask = await setup(installed, ["Nudeln", "Bohnen"])
++    row = next(iter(rt.db.jobs.values()))
++    row.update(status="paused", due=None, left=60, name=name)
++    before = deepcopy(rt.db.jobs)
++    await ask(STOP)
++    await ask("Ja")
++    assert rt.db.jobs == before and not rt.journal.data["receipts"] and not calls
++
++
++@pytest.mark.parametrize("change", ["replaced", "paused", "expired", "revision", "new", "owner"])
++async def test_change_during_lock_wait(installed, change):
++    rt, calls, ask = await setup(installed)
++    ((key, row),) = rt.db.jobs.items()
++    entered = asyncio.Event()
++    real = schedule.Scheduler.running_timers
++
++    async def observe(self, *args, **kwargs):
++        entered.set()
++        return await real(self, *args, **kwargs)
++
++    with patch.object(schedule.Scheduler, "running_timers", observe):
++        async with rt.db.lock:
++            request = asyncio.create_task(ask(STOP))
++            await asyncio.wait_for(entered.wait(), 2)
++            if change == "replaced":
++                rt.db.jobs["another"] = rt.db.jobs.pop(key)
++            elif change == "paused":
++                row.update(status="paused", due=None, left=100)
++            elif change == "expired":
++                row["due"] = time() - 1
++            elif change == "new":
++                rt.db.jobs["another"] = dict(row, name="Other")
++            elif change == "owner":
++                row["owner"] = "changed"
++            else:
++                rt.rights_revision += 1
++            before = deepcopy(rt.db.jobs)
++        await request
++    assert rt.db.jobs == before and not rt.journal.data["receipts"] and not calls
++
++
++async def test_other_account_does_not_inherit_timer(installed):
++    h, entry, _ = installed
++    rt, calls, _ = await setup(installed, ["Nudeln"])
++    other = await h.auth.async_create_user("Andere Person")
++    before = deepcopy(rt.db.jobs)
++    for line in (COUNT, STOP, "Wie lange ist da noch übrig?"):
++        answer, _ = await say(h, entry, other.id, line, "chat14")
++        assert "Nudeln" not in answer and "läuft ein Timer" not in answer and "Minuten" not in answer
++    assert not calls and rt.db.jobs == before and not rt.journal.data["receipts"]
++
++
++async def test_concurrent_explicit_stop_emits_one_receipt(installed):
++    rt, calls, ask = await setup(installed)
++    key = next(iter(rt.db.jobs))
++    answers = await asyncio.gather(ask(STOP, "one"), ask(STOP, "two"))
++    assert sum("abgebrochen" in a for a in answers) == 1
++    assert not rt.db.jobs and not calls
++    assert set(rt.journal.data["receipts"]) == {key}
++    assert rt.journal.data["receipts"][key]["status"] == "cancelled"
++
++
++async def test_reminder_outside_running_set(installed):
++    rt, calls, ask, _ = await inbox(installed)
++    await ask(START)
++    assert "gespeichert" in await ask("Erinnere mich in 20 Minuten an die Nudeln.")
++    [(key, reminder)] = [(k, v) for k, v in rt.db.jobs.items() if v["kind"] == "reminder"]
++    assert "läuft ein Timer" in await ask(COUNT)
++    await ask(STOP)
++    assert rt.db.jobs == {key: reminder} and not calls
++    assert "kein Timer" in await ask(COUNT)
++
++
++async def test_expired_choice_never_retargets_survivor(installed):
++    rt, calls, ask = await setup(installed, ["Nudeln", "Bohnen"])
++    await ask(STOP)
++    slot = session(installed).pending
++    rejected = slot["choices"][0][0]
++    rt.db.jobs.pop(rejected)
++    survivor = deepcopy(rt.db.jobs)
++    await ask("Timer Nummer 1")
++    assert rt.db.jobs == survivor and not calls and not rt.journal.data["receipts"]
+--- a/tools/check_green.py
++++ b/tools/check_green.py
+@@ -82,6 +82,8 @@
+     "tests/test_v023_transfer_local.py",
+     "tests/test_v023_room_dialog.py",
+     "tests/test_v023_private_facts.py",
++    "tests/test_v023_running_timer.py",
++    "tests/test_v023_local_transfer.py",
+ )
+ SEQUENCE = (("base", "friday"), ("friday", "base"), ("base", "friday"))
+ BUDGET = {"idle": 30_000_000, "normal": 60_000_000, "peak": 100_000_000, "rest": 30_000_000}
+@@ -469,7 +471,7 @@
+     ]
+     rc = invoke(env, args, folder / f"{label}.log", 5400)
+     cases = list(ElementTree.parse(xml).iter("testcase"))
+-    require(len(cases) == (2359 if label == "tests" else 1), "Falsche Anzahl an Tests")
++    require(len(cases) == (2440 if label == "tests" else 1), "Falsche Anzahl an Tests")
+     passed = sum(not any(c.find(key) is not None for key in ("error", "skipped", "failure")) for c in cases)
+     return {"tests": len(cases), "ok": passed, "exit": rc, "passed": rc == 0 and len(cases) == passed}
+ 
+--- a/tools/green_app/app.yaml
++++ b/tools/green_app/app.yaml
+@@ -1,7 +1,7 @@
+ name: FRIDAY Local · Green-Labor
+ slug: friday_green
+ description: Einmalige synthetische Messung auf einem eigenen Home Assistant Green
+-version: "0.2.3-26"
++version: "0.2.3-27"
+ arch:
+   - aarch64
+ machine:
+--- a/tools/green_app/komponente.sha256
++++ b/tools/green_app/komponente.sha256
+@@ -1 +1 @@
+-5b1b9cad75cdbaef3765d856659d9065ae5a9cd586cc349f3201dc1aea675241
++6aaf0cb759e06924f368f31b37bc6cbcc07e140719bef1c9a2994def72f8508c
+--- a/tools/package_green.py
++++ b/tools/package_green.py
+@@ -81,6 +81,8 @@
+     "test_v023_transfer_local.py",
+     "test_v023_room_dialog.py",
+     "test_v023_private_facts.py",
++    "test_v023_running_timer.py",
++    "test_v023_local_transfer.py",
+ )
+ 
+ 
+@@ -130,7 +132,7 @@
+         for name, template in (("Dockerfile", "Dockerfile"), ("config.yaml", "app.yaml")):
+             text = (APP / template).read_text().replace("@HA@", ha)
+             if ha != HA[0] and name == "config.yaml":
+-                text = text.replace("0.2.3-26", "0.2.3-26-ha113")
++                text = text.replace("0.2.3-27", "0.2.3-27-ha113")
+             (tmp / name).write_text(text, encoding="utf-8", newline="\n")
+         meta = tmp / "green-manifest.json"
+         meta.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+@@ -142,7 +144,7 @@
+                 f"{SLUG}/config.yaml": tmp / "config.yaml",
+                 f"{SLUG}/Dockerfile": tmp / "Dockerfile",
+                 f"{SLUG}/DOCS.md": APP / "DOCS.md",
+-                f"{SLUG}/README.md": ROOT / "docs/GREEN-v0.2.3-26.md",
++                f"{SLUG}/README.md": ROOT / "docs/GREEN-v0.2.3-27.md",
+                 f"{SLUG}/LICENSE": ROOT / "LICENSE",
+             }
+         )

@@ -1,0 +1,10 @@
+{
+  "component": "a110ba17043d8aa167cfc75610d905e1b583c773263076934b42b128757cfb6f",
+  "core": "2026.11.3",
+  "corpus_sha256": "a24f667c2a16bb8d82a61654a51c4de4c758d6bde9b6b8fc49f71d5bc420b8d7",
+  "dialogs": 2,
+  "mode": "synthetic_local_only",
+  "plan_sha256": "f247fdb81c7fc7dacf785d40ada9821e6ce9cdef5436ebd8219bd3a747b47907",
+  "turns": 50,
+  "turns_sha256": "0aeb7bcca93d6c5456f41e3bc4ddc6bdd0269a3327794a2b5a8b7cc23f093c7e"
+}

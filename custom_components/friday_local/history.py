@@ -323,7 +323,22 @@ SCALES = {
 
 def quantity(question, answer, lang):
     """Only parse an assertion with one quantity and an identifiable subject."""
+    # A range, bound or alternative is not one reported number. Check raw
+    # punctuation before tokenisation removes a dash between two quantities.
+    if re.search(r"\d\s*(?:[–—−-]|\.\.\.|\bbis\b|\bto\b)\s*\d|[<>≤≥±]", answer, re.I) or re.search(
+        r"\b(?:mindestens|hoechstens|mehr als|weniger als|ueber|unter|knapp|bis zu|"
+        r"at least|at most|more than|less than|up to|from|between)\b(?=\s+\d)",
+        words(answer),
+    ):
+        return None
     plain = QUALIFY.sub("", answer)
+    approximate = plain != answer
+    # Preserve the measured subject of an explicit nominal construction.
+    if named := re.fullmatch(
+        r"Die (Höhe|Länge|Breite|Tiefe) (?:des|der|von) ([A-ZÄÖÜ][\w-]*(?: [A-ZÄÖÜ][\w-]*){0,3}) beträgt (.+)",
+        plain,
+    ):
+        plain = named[2] + " ist " + named[3]
     if MEASURE.fullmatch(plain.strip(" .")):
         m = re.fullmatch(
             r"(?:wie \w+ ist|how \w+ is) (?:(?:der|die|das|the) )?([\w -]{2,54})[?!. ]*",
@@ -351,7 +366,7 @@ def quantity(question, answer, lang):
             dimension = "width"
         elif re.search(r"\b(?:tief|tiefe|depth|deep)\b", both):
             dimension = "depth"
-    return Reported(name, dimension, value, unit, max(0, -value.as_tuple().exponent), plain != answer)
+    return Reported(name, dimension, value, unit, max(0, -value.as_tuple().exponent), approximate)
 
 
 def reported_difference(raw, pairs, msg, *, stored=()):

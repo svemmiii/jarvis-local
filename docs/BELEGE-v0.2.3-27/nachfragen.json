@@ -1,0 +1,142 @@
+[
+  {
+    "id": "S0132",
+    "home": 6,
+    "question": "Machste das Spiegellicht mal eben aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0137",
+    "home": 6,
+    "question": "Geh mal hin und mach das Spiegellicht für mich bitte aus",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0259",
+    "home": 4,
+    "question": "Friday, Kanbst du das Staffellicht bitte mal eincshalten?",
+    "op": "on",
+    "named": true
+  },
+  {
+    "id": "S0267",
+    "home": 5,
+    "question": "Friday, Geh mal hin und mach das Brunnenlicht für mich bitte aus",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0272",
+    "home": 5,
+    "question": "Hey Friday, Machste das Brunnenlicht doch mal aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0319",
+    "home": 7,
+    "question": "Friday, Könnte st du das Kartenlicht jrtzt anmachen?",
+    "op": "on",
+    "named": false
+  },
+  {
+    "id": "S0342",
+    "home": 1,
+    "question": "Okay, Machste das Regallicht für mich aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0567",
+    "home": 4,
+    "question": "Okay, Machste das Staffellicht doch mal aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0577",
+    "home": 4,
+    "question": "Geh mal hin und mach das Staffellicht für mich aus",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0617",
+    "home": 6,
+    "question": "Hey Friday, Machste das Spiegellicht jetzt aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0655",
+    "home": 0,
+    "question": "Hey Friday, Könntest du das Rankenlicht jetzt auusschalten?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S0947",
+    "home": 7,
+    "question": "Okay, Machste das Kartenlicht jetzt aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S1032",
+    "home": 3,
+    "question": "Geh mal hin und mach das Treppenlicht für mich aus",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S1092",
+    "home": 6,
+    "question": "Okay, Machste das Spiegellicht für mich aus?",
+    "op": "off",
+    "named": true
+  },
+  {
+    "id": "S1209",
+    "home": 4,
+    "question": "Okay, Kan nst du das Staffellicht für mich butte einschalten?",
+    "op": "on",
+    "named": false
+  },
+  {
+    "id": "S1253",
+    "home": 6,
+    "question": "Friday, Welche Farbtemperatur hat das Spiegellicht der zeit?",
+    "op": "kelvin",
+    "named": false
+  },
+  {
+    "id": "S1256",
+    "home": 6,
+    "question": "Leuchtrt das Spiegellicht derzeit no ch?",
+    "op": "state",
+    "named": false
+  },
+  {
+    "id": "S1258",
+    "home": 6,
+    "question": "Wie vieel Kelvin hat das Spiegellicht der zeit?",
+    "op": "kelvin",
+    "named": false
+  },
+  {
+    "id": "S1450",
+    "home": 0,
+    "question": "Friday, Kanmnst du das Rankenlicht mal eben ausnachen?",
+    "op": "off",
+    "named": false
+  },
+  {
+    "id": "S1467",
+    "home": 1,
+    "question": "Hey Friday, Geh mal hin und mach das Regallicht doch mal aus",
+    "op": "off",
+    "named": true
+  }
+]

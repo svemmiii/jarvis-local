@@ -150,7 +150,9 @@ class Planner:
             self.invalid.add(key)
             self.rt.spawn(self.cancel(key, "overridden"), "external control")
 
-    async def cancel(self, key, status, actor=None, *, expected=None, exclusive=False, expires=None):
+    async def cancel(
+        self, key, status, actor=None, *, expected=None, exclusive=False, expires=None, guard=None
+    ):
         async with self.store.lock:
             row = self.tasks.get(key)
             if actor:
@@ -173,6 +175,8 @@ class Planner:
                     raise Rejected("targets_changed")
                 require(self.rt, actor, item, 1)
                 self.rt.check_request()
+                if guard:
+                    guard()
             if row:
                 jobs = dict(self.tasks)
                 jobs.pop(key)
@@ -354,6 +358,8 @@ class Planner:
         self.validate(actor, item, key, row)
         sess.kind, sess.ids = "plan", (key,)
         sess.remember("plan_target", ((item.entity_id, item.identity),))
+        if not duration:
+            sess.remember("reviewed_plan", (sess.sequence + 1, plan_stamp(key, row)))
         trace_data.record(stage="scheduled", plan_mode=mode, operation="create_plan", persisted=True)
         return msg.reply(
             "plan_duration" if duration else "plan_" + action,
@@ -562,12 +568,75 @@ def plan_stamp(key, row):
     return key, row["identity"], row["due"], row["action"]
 
 
+async def retract_reviewed(rt, actor, msg, sess, key, *, elliptical):
+    """Bind the two-clause request to exactly the plan just displayed."""
+    await check_actor(rt, actor)
+    planner = rt.planner
+    row = planner.tasks.get(key)
+    if not row or actor.key != row["owner"] or actor.shared or sess.invalidated:
+        raise Rejected("targets_changed")
+    expected = plan_stamp(key, row)
+
+    def unchanged():
+        return (
+            not sess.invalidated
+            and planner.tasks.get(key) is row
+            and row["mode"] != "duration"
+            and sess.recall("reviewed_plan", 30) == (sess.sequence, expected)
+            and len(planner.owned(actor)) == 1
+            and not (
+                elliptical
+                and any(
+                    job["owner"] == actor.key and job["status"] in {"active", "arrival", "paused"}
+                    for job in rt.db.jobs.values()
+                )
+            )
+        )
+
+    def guard():
+        if not unchanged():
+            raise Rejected("targets_changed")
+
+    if not unchanged():
+        return msg.reply("plan_cancel_help")
+    stamp, _ = sess.refs["reviewed_plan"]
+    if sess.last_request < stamp:
+        raise Rejected("no_pending")
+    item = rt.catalog.live(row["entity"])
+    if not item or item.identity != row["identity"]:
+        raise Rejected("targets_changed")
+    require(rt, actor, item, 1)
+    rt.note("cancel_plan")
+    await planner.cancel(
+        key,
+        "cancelled",
+        actor,
+        expected=expected,
+        exclusive=True,
+        expires=stamp + min(30, sess.ttl),
+        guard=guard,
+    )
+    trace_data.record(plan_result="cancelled")
+    return msg.reply("plan_cancelled", name=item.name, when=date_text(row["due"]))
+
+
 async def cancellation(rt, actor, msg, sess, raw, s, old, ids, pending):
     """A cancellation refers only to the owner's unclaimed persisted job IDs."""
     choice = pending.get("type") == "cancel_plan"
     named = CANCEL_NAMED.fullmatch(s)
     keep_off = old == "plan" and KEEP_OFF.fullmatch(s)
     contextual = old == "plan" and (CANCEL_CONTEXT.fullmatch(s) or keep_off)
+    if (
+        old == "plan"
+        and not pending
+        and len(ids) == 1
+        and re.fullmatch(r"[a-zäöüß, ]+[.!]?", raw.strip(), re.I)
+        and re.fullmatch(r"(?:ne|nee|nein) lass(?:e)? (?:das|es)(?: doch)?", s)
+    ):
+        prior = rt.planner.tasks.get(ids[0])
+        if not prior or prior["mode"] == "duration":
+            raise Rejected("targets_changed")
+        contextual = True
     if not choice and not BLOCK.search(s):
         normalized = re.sub(r"^(?:(?:okay )?dann |jetzt )", "", s)
         if old == "plan" and CANCEL_VARIANT.fullmatch(normalized):
@@ -907,9 +976,12 @@ async def list_reply(rt, actor, msg, sess):
             require(rt, actor, i, 1)
             lines.append((k, msg.say("plan_" + r["action"], name=i.name, when=date_text(r["due"]))))
     if len(lines) == 1:
-        sess.kind, sess.ids = "plan", (lines[0][0],)
-    if len(lines) == 1:
-        return msg.reply("one_plan", name=lines[0][1])
+        key, label = lines[0]
+        sess.kind, sess.ids = "plan", (key,)
+        row = planner.tasks[key]
+        if row["mode"] != "duration":
+            sess.remember("reviewed_plan", (sess.sequence + 1, plan_stamp(key, row)))
+        return msg.reply("one_plan", name=label)
     if not lines:
         return msg.reply("plans_empty")
     return msg.reply("job_list", count=len(lines), names=" ".join(line for _, line in lines))

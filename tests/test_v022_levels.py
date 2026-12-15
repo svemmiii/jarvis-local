@@ -18,7 +18,14 @@ async def test_relative_light_sequence_and_proven_off(installed):
     await ask("Schalte das Fensterlicht ein")
     h = rt.hass
     h.states.async_set(
-        eid, "on", {**h.states.get(eid).attributes, "brightness": 123, "color_temp_kelvin": 4000}
+        eid,
+        "on",
+        {
+            **h.states.get(eid).attributes,
+            "brightness": 123,
+            "color_mode": "color_temp",
+            "color_temp_kelvin": 4000,
+        },
     )
     for line, field, expected in [
         ("Mach 100%", "brightness_pct", 100),
@@ -62,6 +69,7 @@ async def test_current_bounds_unsupported_and_unknown(installed):
         h.states.async_set(eid, status, {**base, **attrs})
         out = await ask(line)
         assert not log and answer in out, (line, out)
+    base = {**base, "color_mode": "color_temp"}
     for attrs, line, key, target in [
         ({"brightness": 3}, "Mach Fensterlicht dunkler", "brightness_pct", 1),
         ({"brightness": 245}, "Mach Fensterlicht heller", "brightness_pct", 100),
@@ -164,12 +172,17 @@ async def test_volume_is_not_power_or_mute(installed):
     assert "Lautstärke" in await ask("Mach den Fernseher leiser")
     rt.hass.states.async_set(eid, "standby", {"supported_features": Media.VOLUME_STEP})
     assert "Standby" in await ask("Mach den Fernseher lauter")
+    # R23-09 supersedes the former suppression of native steps at 0/1.
+    # A stale endpoint is no proof of a physical limit. The synthetic device
+    # returns out-of-range data, which must not count as confirmation.
+    assert not log
+    rt.settings.update(confirmation_seconds=0.07)
     for value, word in ((1, "lauter"), (0, "leiser")):
         rt.hass.states.async_set(
             eid, "playing", {"supported_features": Media.VOLUME_STEP, "volume_level": value}
         )
-        assert "Grenze" in (await ask("Mach den Fernseher " + word)).replace("grenze", "Grenze")
-    assert not log
+        assert "nicht bestätigt" in await ask("Mach den Fernseher " + word)
+    assert [row[:2] for row in log] == [("volume_up", eid), ("volume_down", eid)]
 
 
 async def test_volume_timeout_and_revocation_while_queued(installed):

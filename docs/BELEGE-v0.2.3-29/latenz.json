@@ -1,0 +1,514 @@
+[
+  {
+    "run": "latency",
+    "exit": 0,
+    "data": {
+      "core": "2026.11.3",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.211,
+          "friday_p95_ms": 1.185,
+          "delta_ms": -0.026
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.131,
+          "friday_p95_ms": 1.119,
+          "delta_ms": -0.013
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.824,
+          "friday_p95_ms": 1.901,
+          "delta_ms": 0.078
+        }
+      },
+      "phase_trace": []
+    }
+  },
+  {
+    "run": "latency",
+    "exit": 0,
+    "data": {
+      "core": "2026.12.2",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.092,
+          "friday_p95_ms": 3.025,
+          "delta_ms": 1.933
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.119,
+          "friday_p95_ms": 3.004,
+          "delta_ms": 1.884
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.82,
+          "friday_p95_ms": 6.426,
+          "delta_ms": 4.607
+        }
+      },
+      "phase_trace": []
+    }
+  },
+  {
+    "run": "control",
+    "exit": 0,
+    "data": {
+      "core": "2026.11.3",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.079,
+          "friday_p95_ms": 1.34,
+          "delta_ms": 0.261
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.092,
+          "friday_p95_ms": 1.193,
+          "delta_ms": 0.101
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.642,
+          "friday_p95_ms": 1.933,
+          "delta_ms": 0.291
+        }
+      },
+      "phase_trace": [
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0.548,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.038,
+          "max_after_emit_ms": 2.45,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "friday",
+          "max_gc_ms": 0.572,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.14,
+          "max_after_emit_ms": 0.854,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "friday",
+          "max_gc_ms": 0.659,
+          "automation_over_50ms": 1,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 42.626,
+          "max_after_emit_ms": 24.419,
+          "slow_actions": [
+            {
+              "due_ms": 575.0,
+              "before_emit_ms": 42.626,
+              "after_emit_ms": 24.419
+            }
+          ],
+          "intervals": [
+            {
+              "kind": "call",
+              "callback": "Presence.readable",
+              "begin_ms": 566.531,
+              "duration_ms": 9.888,
+              "thread_cpu_ms": 10.12,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "call",
+              "callback": "StateMachine.async_set",
+              "begin_ms": 558.604,
+              "duration_ms": 21.287,
+              "thread_cpu_ms": 21.445,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "callback",
+              "callback": "test_event_loop_responsiveness.<locals>.events",
+              "begin_ms": 558.573,
+              "duration_ms": 23.154,
+              "thread_cpu_ms": 23.955,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "callback",
+              "callback": "test_event_loop_responsiveness.<locals>.light_reads",
+              "begin_ms": 591.695,
+              "duration_ms": 14.652,
+              "thread_cpu_ms": 14.832,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "callback",
+              "callback": "test_event_loop_responsiveness.<locals>.light_reads",
+              "begin_ms": 618.089,
+              "duration_ms": 11.978,
+              "thread_cpu_ms": 11.984,
+              "overlaps_slow_action": true
+            }
+          ]
+        },
+        {
+          "mode": "baseline",
+          "max_gc_ms": 1.046,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 2.494,
+          "max_after_emit_ms": 1.444,
+          "slow_actions": [],
+          "intervals": []
+        }
+      ]
+    }
+  },
+  {
+    "run": "control",
+    "exit": 0,
+    "data": {
+      "core": "2026.11.3",
+      "machine": "x86_64",
+      "comparison": "control",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.098,
+          "control_p95_ms": 1.11,
+          "delta_ms": 0.012
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.091,
+          "control_p95_ms": 1.14,
+          "delta_ms": 0.049
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.8,
+          "control_p95_ms": 1.719,
+          "delta_ms": -0.08
+        }
+      },
+      "phase_trace": [
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0.794,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.112,
+          "max_after_emit_ms": 1.289,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "control",
+          "max_gc_ms": 0.493,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 2.533,
+          "max_after_emit_ms": 4.232,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "control",
+          "max_gc_ms": 0,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.29,
+          "max_after_emit_ms": 0.653,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0.604,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.151,
+          "max_after_emit_ms": 0.907,
+          "slow_actions": [],
+          "intervals": []
+        }
+      ]
+    }
+  },
+  {
+    "run": "control",
+    "exit": 0,
+    "data": {
+      "core": "2026.12.2",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.087,
+          "friday_p95_ms": 46.688,
+          "delta_ms": 45.601
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.101,
+          "friday_p95_ms": 36.706,
+          "delta_ms": 35.605
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.905,
+          "friday_p95_ms": 36.974,
+          "delta_ms": 35.069
+        }
+      },
+      "phase_trace": [
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0.664,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.217,
+          "max_after_emit_ms": 2.314,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "friday",
+          "max_gc_ms": 0.58,
+          "automation_over_50ms": 2,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 68.486,
+          "max_after_emit_ms": 9.818,
+          "slow_actions": [
+            {
+              "due_ms": 500.0,
+              "before_emit_ms": 68.486,
+              "after_emit_ms": 6.626
+            },
+            {
+              "due_ms": 525.0,
+              "before_emit_ms": 59.33,
+              "after_emit_ms": 1.607
+            }
+          ],
+          "intervals": [
+            {
+              "kind": "callback",
+              "callback": "AutomationEntity._async_trigger_if_enabled",
+              "begin_ms": 481.614,
+              "duration_ms": 10.96,
+              "thread_cpu_ms": 11.014,
+              "overlaps_slow_action": false
+            },
+            {
+              "kind": "callback",
+              "callback": "RequestHandler._handle_request",
+              "begin_ms": 496.772,
+              "duration_ms": 13.502,
+              "thread_cpu_ms": 16.097,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "callback",
+              "callback": "test_event_loop_responsiveness.<locals>.light_reads",
+              "begin_ms": 513.517,
+              "duration_ms": 31.25,
+              "thread_cpu_ms": 31.46,
+              "overlaps_slow_action": true
+            },
+            {
+              "kind": "callback",
+              "callback": "test_event_loop_responsiveness.<locals>.light_reads",
+              "begin_ms": 555.711,
+              "duration_ms": 8.334,
+              "thread_cpu_ms": 8.341,
+              "overlaps_slow_action": true
+            }
+          ]
+        },
+        {
+          "mode": "friday",
+          "max_gc_ms": 0.859,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.213,
+          "max_after_emit_ms": 0.71,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0.934,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.12,
+          "max_after_emit_ms": 1.431,
+          "slow_actions": [],
+          "intervals": []
+        }
+      ]
+    }
+  },
+  {
+    "run": "control",
+    "exit": 0,
+    "data": {
+      "core": "2026.12.2",
+      "machine": "x86_64",
+      "comparison": "control",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 8.77,
+          "control_p95_ms": 1.143,
+          "delta_ms": -7.627
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 8.781,
+          "control_p95_ms": 1.149,
+          "delta_ms": -7.632
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 14.383,
+          "control_p95_ms": 1.89,
+          "delta_ms": -12.494
+        }
+      },
+      "phase_trace": [
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 11.817,
+          "max_after_emit_ms": 20.473,
+          "slow_actions": [],
+          "intervals": [
+            {
+              "kind": "callback",
+              "callback": "AutomationEntity._async_trigger_if_enabled",
+              "begin_ms": 410.586,
+              "duration_ms": 9.814,
+              "thread_cpu_ms": 9.895,
+              "overlaps_slow_action": false
+            },
+            {
+              "kind": "callback",
+              "callback": "AutomationEntity._async_trigger_if_enabled",
+              "begin_ms": 463.113,
+              "duration_ms": 20.295,
+              "thread_cpu_ms": 20.407,
+              "overlaps_slow_action": false
+            }
+          ]
+        },
+        {
+          "mode": "control",
+          "max_gc_ms": 4.934,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.255,
+          "max_after_emit_ms": 5.576,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "control",
+          "max_gc_ms": 0.648,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.749,
+          "max_after_emit_ms": 1.081,
+          "slow_actions": [],
+          "intervals": []
+        },
+        {
+          "mode": "baseline",
+          "max_gc_ms": 0,
+          "automation_over_50ms": 0,
+          "max_overlapping_gc_ms": 0,
+          "max_before_emit_ms": 1.052,
+          "max_after_emit_ms": 0.697,
+          "slow_actions": [],
+          "intervals": []
+        }
+      ]
+    }
+  },
+  {
+    "run": "reverse",
+    "exit": 0,
+    "data": {
+      "core": "2026.12.2",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.103,
+          "friday_p95_ms": 1.751,
+          "delta_ms": 0.648
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.119,
+          "friday_p95_ms": 1.565,
+          "delta_ms": 0.446
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.674,
+          "friday_p95_ms": 2.527,
+          "delta_ms": 0.853
+        }
+      },
+      "phase_trace": []
+    }
+  },
+  {
+    "run": "reverse",
+    "exit": 1,
+    "data": {
+      "core": "2026.11.3",
+      "machine": "x86_64",
+      "comparison": "friday",
+      "p07": {
+        "heartbeat": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.111,
+          "friday_p95_ms": 126.842,
+          "delta_ms": 125.731
+        },
+        "state_listener": {
+          "n_per_mode": 240,
+          "baseline_p95_ms": 1.109,
+          "friday_p95_ms": 126.863,
+          "delta_ms": 125.754
+        },
+        "automation": {
+          "n_per_mode": 48,
+          "baseline_p95_ms": 1.886,
+          "friday_p95_ms": 117.766,
+          "delta_ms": 115.881
+        }
+      },
+      "phase_trace": []
+    }
+  }
+]

@@ -17,6 +17,7 @@ from .delivery import authorized_scope, job_rights
 from .durations import countdown_seconds
 from .intents import search_items
 from .model import Rejected
+from .personality import STYLE_KEYS
 
 FILTERS = (
     "blocked_users",
@@ -28,7 +29,7 @@ FILTERS = (
     "no_control",
     "blocked_functions",
 )
-FLAGS = ("everyday", "wide_read", "adopt_existing", "research_enabled")
+FLAGS = ("everyday", "wide_read", "household_read", "adopt_existing", "research_enabled")
 FUNCTIONS = (
     "on",
     "off",
@@ -50,11 +51,48 @@ FUNCTIONS = (
 )
 
 
-def version(rt):
+def _view(rt):
     return (
-        f"{rt.rights_revision}-{rt.catalog.selection_version}-{rt.journal.data['revision']}"
+        f"{rt.settings_epoch}-{rt.rights_revision}-{rt.catalog.selection_version}"
         f"-{rt.db.revision}-{rt.settings_revision}"
     )
+
+
+def version(rt):
+    return f"{_view(rt)}-{rt.journal.data['revision']}"
+
+
+def _save_style(rt, user, msg):
+    """Persist the complete, global presentation settings. No model or policy changes."""
+    changes = msg.get("changes")
+    if (
+        not user.is_admin
+        or not user.is_active
+        or not isinstance(changes, dict)
+        or changes.keys() != set(STYLE_KEYS)
+        or type(changes["formal"]) is not bool
+        or any(
+            type(changes[k]) is not int or changes[k] not in range(0, 101, 5)
+            for k in ("humor", "length", "formality", "initiative")
+        )
+        or any(
+            not isinstance(changes[k], str)
+            or len(changes[k]) > 30
+            or (changes[k] and not changes[k].isprintable())
+            for k in ("profile_name", "honorific")
+        )
+    ):
+        raise Rejected("denied")
+    if rt.closed or rt.entry.runtime_data is not rt or msg.get("revision") != version(rt):
+        raise Rejected("conflict")
+    # Keep check, merge and HA's synchronous config entry update in one event loop turn.
+    options = {**rt.entry.options, **changes}
+    if options != rt.entry.options:
+        if not rt.hass.config_entries.async_update_entry(rt.entry, options=options):
+            raise Rejected("conflict")
+        rt.settings.update(changes)
+        rt.settings_revision += 1
+    return {"saved": True, "version": version(rt)}
 
 
 def editable(rt):
@@ -134,6 +172,7 @@ async def dashboard(rt, actor, user):
     out = {
         "name": user.name,
         "admin": user.is_admin,
+        "owner": actor.owner,
         "version": version(rt),
         "facts": [
             {
@@ -162,6 +201,9 @@ async def dashboard(rt, actor, user):
         "device_issues": issues,
         "devices": people.cards(rt, actor, devices),
     }
+    if actor.owner:
+        reason, suggestion = rt.presence.guidance()
+        out["presence_help"] = {"reason": reason, "sources": list(suggestion)}
     if user.is_admin:
         accounts = [u for u in accounts if u.is_active and not u.system_generated]
         out.update(
@@ -212,22 +254,23 @@ async def impact(rt, user, draft, cutoff, *, prepared=None):
     registry = er.async_get(rt.hass)
     digest = sha256()
     rows = []
-    for_display = draft["everyday"]
     async for item in search_items(rt.catalog.items.values()):
         eid = item.entity_id
         row = registry.async_get(eid)
         if not row:
             raise Rejected("conflict")
         saved = rt.db.grants.get(eid)
-        auto = (
-            policy.eligible(item, draft["wide_read"], draft["adopt_existing"], row) if for_display else None
-        )
+        auto = policy.derive(projected.settings, item, row, saved is not None)
         old = bool(cutoff and row.created_at.timestamp() <= cutoff)
+        if (
+            old
+            and not saved
+            and draft["everyday"]
+            and policy.eligible(item, draft["wide_read"], draft["adopt_existing"], row)
+        ):
+            counts["ambiguous"] += 1
         if auto:
-            if old and not saved:
-                counts["ambiguous"] += 1
-            if saved or not draft["legacy_before"] or not old:
-                projected.automatic[eid] = auto
+            projected.automatic[eid] = auto
         before = level(rt, actor, item)
         after = level(projected, actor, item)
         protected = item.restricted or item.excluded
@@ -285,6 +328,8 @@ async def prepare(rt, user, changes):
             or any(not isinstance(x, str) or not x or len(x) > 255 for x in v)
         ):
             raise Rejected("denied")
+    if "household_read" in changes and (not user.is_owner or user.id != rt.entry.data["owner"]):
+        raise Rejected("denied")
     draft = {**old, **changes}
     if not draft["everyday"]:
         draft["wide_read"] = False
@@ -366,6 +411,8 @@ async def execute(rt, user, context, msg):
     if op == "analysis":
         await habits.configure(rt, actor, msg.get("changes", {}), msg.get("revision"))
         return {"saved": True}
+    if op == "style_save":
+        return _save_style(rt, user, msg)
     if op in {"habit_policy", "power_wait"}:
         # Validate privilege and input first. Only an authorized editor should
         # learn that their snapshot has gone stale. Never retry a write.
@@ -449,6 +496,9 @@ async def execute(rt, user, context, msg):
         async with rt.journal.lock:
             if msg["revision"] != version(rt):
                 raise Rejected("conflict")
+            # A concurrent change outside this locked journal must still invalidate
+            # any other drafts in the same browser.
+            view = _view(rt)
             prefs = rt.journal.data["prefs"]
             await rt.journal.save(
                 prefs={**prefs, actor.key: {**prefs.get(actor.key, {}), "owner": actor.key, **values}}
@@ -456,6 +506,7 @@ async def execute(rt, user, context, msg):
             for k, session in rt.dialogs.sessions.items():
                 if k[0] == actor.key:
                     session.reset()
+            return {"saved": True, "version": f"{view}-{rt.journal.data['revision']}"}
     elif op in {"forget", "edit"}:
         row = rt.journal.data["facts"].get(key)
         if not row or row["owner"] != actor.key:
@@ -486,7 +537,7 @@ async def execute(rt, user, context, msg):
                 raise Rejected("denied")
             if msg["revision"] != version(rt):
                 raise Rejected("conflict")
-            await rt.scheduler._operation(key, j, op, None, rt.messages("de"), None)
+            await rt.scheduler._operation(key, j, op, None, rt.messages("de"), None, actor=actor)
     else:
         raise Rejected("unsupported")
     return {"saved": True}

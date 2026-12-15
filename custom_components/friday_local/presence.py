@@ -10,6 +10,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util.dt import get_default_time_zone
 
+from . import people
 from .access import Actor, permitted
 from .model import Rejected
 from .presence_sources import belongs_to_profile, current, direction, measurement, signature
@@ -63,7 +64,70 @@ class Presence:
 
     def readable(self, key):
         item = self.rt.catalog.items.get(key)
-        return item if item and permitted(self.rt, self.owner, item, 1, fresh=True) else None
+        if not item or not permitted(self.rt, self.owner, item, 1, fresh=True):
+            return None
+        if item.domain == "device_tracker":
+            # A manually assigned standalone tracker can remain in use. Conflicting
+            # person memberships and reassigned phone registrations always veto it.
+            if any(
+                p.attributes.get("user_id") not in (None, self.owner.key)
+                and isinstance(ids := p.attributes.get("device_trackers"), (tuple, list, set))
+                and key in ids
+                for p in self.rt.hass.states.async_all("person")
+            ):
+                return None
+            if (
+                item.platform == "mobile_app"
+                and item.device_id
+                and not people.owns(self.rt, self.owner.key, item, user=self.owner.users[0])
+            ):
+                return None
+        return item
+
+    def guidance(self):
+        """Owner-only configuration hints. Never disclose a denied label or grant access here."""
+        rt = self.rt
+        if not rt.settings.get("presence_enabled"):
+            return "disabled", ()
+        if self.reason == "conflict":
+            return "conflict", ()
+        if self.state != "unknown":
+            return "configured", ()
+        if any(
+            rt.db.grants[k].role in {"gps", "router"}
+            and (item := self.readable(k))
+            and item.domain == "device_tracker"
+            for k in self.roots
+            if k in rt.db.grants
+        ):
+            return "stale", ()
+        own = [
+            p for p in rt.hass.states.async_all("person") if p.attributes.get("user_id") == self.owner.key
+        ]
+        if not own:
+            return "person", ()
+        if len(own) != 1:
+            return "conflict", ()
+        profile = own[0]
+        person = self.readable(profile.entity_id)
+        if not person or person.platform != "person" or person.entity_id not in rt.db.grants:
+            return "person_access", ()
+        if not current(profile):
+            return "stale", ()
+        tracker_id = profile.attributes.get("source")
+        if not (
+            isinstance(tracker_id, str)
+            and tracker_id.startswith("device_tracker.")
+            and belongs_to_profile(profile, tracker_id, self.owner.key)
+        ):
+            return "tracker", ()
+        if tracker_id not in rt.db.grants or not (tracker := self.readable(tracker_id)):
+            return "tracker_access", ()
+        if not current(rt.hass.states.get(tracker_id)):
+            return "stale", ()
+        if rt.db.grants[person.entity_id].role not in {"gps", "router"}:
+            return "role", (person.entity_id, tracker.entity_id)
+        return "stale", ()
 
     @callback
     def bind(self, from_observation=False):

@@ -1,59 +1,72 @@
-"""Prepare the system and profile catalogs once for direct sync renderer tests."""
-import importlib.util
+"""Boot the installed component in a temporary Home Assistant test home."""
+
+import shutil
 from pathlib import Path
 
-import pytest
+import aiohttp
+import ifaddr
+import pytest_asyncio
+from homeassistant import bootstrap, loader
+from homeassistant.config_entries import SOURCE_USER
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+from lab_socket import reserve_http
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.fixture(scope="session", autouse=True)
-def installed_test_catalogs():
-    if importlib.util.find_spec("homeassistant") is not None:
-        from custom_components.lueftungsberater import language_packs
-        for path in Path(language_packs.__file__).with_name("translations").glob("*.json"):
-            language_packs._prepare(path.stem)
+@pytest_asyncio.fixture
+async def loopback_install(installed):
+    """Use a real HTTP client without multicast discovery for loopback-only model fixtures."""
+    _, entry, _ = installed
+    async with aiohttp.ClientSession() as session:
+        entry.runtime_data.provider.http = session
+        yield installed
 
 
-@pytest.fixture(scope="session")
-def region_database():
-    import os
-    database = Path(os.environ.get(
-        "LB_REGION_DB", Path(__file__).resolve().parents[1] / ".geotests" / "regions.sqlite",
-    )).resolve()
-    if not database.is_file():
-        pytest.fail("Prepare the approved test fixture first: python tools/prepare_region_tests.py")
-    return database
-
-
-@pytest.fixture(scope="session", autouse=True)
-def standalone_regions():
-    """Only direct synchronous parser tests need an implicit database."""
-    if importlib.util.find_spec("homeassistant") is None:
-        yield
-        return
-    import os
-    from custom_components.lueftungsberater import warning_regions as wr
-
-    original = wr._DATABASE
-    path = Path(os.environ.get("LB_REGION_DB", Path(__file__).resolve().parents[1] / ".geotests/regions.sqlite"))
-    if path.is_file():
-        wr._DATABASE = path.resolve()
+@pytest_asyncio.fixture
+async def installed(tmp_path, monkeypatch, request):
     try:
-        yield
+        ifaddr.get_adapters()
+    except PermissionError:
+        adapter = ifaddr.Adapter("lo", "lo", [ifaddr.IP("127.0.0.1", 8, "lo")], 1)
+        monkeypatch.setattr(ifaddr, "get_adapters", lambda: [adapter])
+    shutil.copytree(
+        ROOT / "custom_components",
+        tmp_path / "custom_components",
+        ignore=shutil.ignore_patterns("__pycache__"),
+    )
+    hass = HomeAssistant(str(tmp_path))
+    loader.async_setup(hass)
+    hass.config.skip_pip = True
+    config = {
+        "homeassistant": {
+            "name": "Fixture",
+            "unit_system": "metric",
+            "time_zone": "Europe/Berlin",
+            "latitude": 0.0,
+            "longitude": 0.0,
+            "elevation": 0,
+        },
+    }
+    if getattr(request, "param", None) == "recorder":
+        config["recorder"] = {"commit_interval": 0}
+    try:
+        with reserve_http(hass) as http_config:
+            config["http"] = http_config
+            assert await bootstrap.async_from_config_dict(config, hass) is not None
+        owner = await hass.auth.async_create_user("Fixture owner")
+        assert owner.is_owner
+        assert await async_setup_component(hass, "friday_local", {})
+        flow = await hass.config_entries.flow.async_init("friday_local", context={"source": SOURCE_USER})
+        assert flow["step_id"] == "user"
+        result = await hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"name": "FRIDAY Local", "language": "de", "use_model": False}
+        )
+        assert result["type"] == "create_entry"
+        await hass.async_block_till_done()
+        entry = result["result"]
+        assert entry.state.value == "loaded"
+        yield hass, entry, owner
     finally:
-        wr.geocode_geometry.cache_clear()
-        wr._DATABASE = original
-
-
-@pytest.fixture
-async def installed_regions(hass, region_database, tmp_path):
-    """Provide an actual, preinstalled cache for the existing simulated feed tests."""
-    from custom_components.lueftungsberater import region_store as store
-    import shutil
-    manager = store.Store(tmp_path, tmp_path / "absent.sqlite")
-    await hass.async_add_executor_job(shutil.copyfile, region_database, manager.active)
-    hass.data[store.KEY] = manager
-    manager.request(hass)
-    await manager.task
-    assert manager.version == manager.release
-    yield manager
-    await manager.task
+        await hass.async_stop(force=True)

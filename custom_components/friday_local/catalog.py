@@ -262,6 +262,16 @@ class Catalog:
         return tuple(sorted(found)) if found else None
 
     @property
+    def selection_ready(self):
+        """A room-wide choice needs a complete, stable snapshot."""
+        if self.closed or self.over_limit or self._building or self._full or len(self._dirty) > 32:
+            return False
+        # A queued registry event can refer to an already indexed entry or
+        # our own excluded conversation entity. live() reuses an Item only
+        # when *all* values, including exposure, are still identical.
+        return all(self.live(key) is self.items.get(key) for key in self._dirty)
+
+    @property
     def selection_version(self):
         """Detect catalog replacement and registry edits still awaiting the debounced rebuild."""
         return self.revision, self._epoch

@@ -4,6 +4,7 @@ import asyncio
 import ipaddress
 import json
 import re
+from dataclasses import dataclass
 from datetime import date
 from difflib import SequenceMatcher
 from time import monotonic
@@ -368,6 +369,32 @@ def birth(excerpt):
     return dates.pop() if len(dates) == 1 else None
 
 
+@dataclass(frozen=True, slots=True)
+class Article:
+    """Short-lived evidence from a confirmed fetch, never permission to fetch again."""
+
+    sequence: int
+    language: str
+    title: str
+    source: str
+    retrieved: date
+    born: date | None
+
+
+def biographical_date(title, extract):
+    """Accept an unambiguous date at the head of the subject's own biography only."""
+    if re.search(r"\b(?:gestorben|died|verstorben|starb|deceased|tot)\b|†", extract, re.I):
+        return None
+    lead = " ".join(extract.split())
+    if lead.casefold().startswith(title.casefold() + " "):
+        lead = lead[len(title) :].lstrip()
+    if not re.match(r"^(?:\(\s*\*|\(?\s*(?:geboren|born)\b)", lead, re.I):
+        return None
+    # A relative's birth date in a later sentence is not evidence about the title.
+    first = birth(lead.split(")", 1)[0][:110])
+    return first if first and first == birth(extract) else None
+
+
 async def household_name(rt, term):
     labels = getattr(rt.catalog, "exact_names", {})
     # Lookup terms have a bounded length. Check their contiguous names against the index.
@@ -426,6 +453,35 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
     if not (actor.owner or actor.personal) or actor.shared:
         return None
     mode = pending.get("type")
+    if re.fullmatch(r"(?:und )?wie alt ist (?:er|sie)(?: heute| jetzt)?", text):
+        article = sess.recall("public_article", 120)
+        if (
+            not article
+            or mode
+            or article.sequence != sess.sequence
+            or article.language != msg.lang
+            or not rt.settings.get("research_enabled")
+            or not article.born
+        ):
+            return msg.reply("birth_unknown")
+        await check_actor(rt, actor)
+        rt.check_request()
+        if (
+            sess.invalidated
+            or not rt.settings.get("research_enabled")
+            or sess.recall("public_article", 120) is not article
+        ):
+            return msg.reply("birth_unknown")
+        today = now().date()
+        reply = msg.say(
+            "research_age",
+            name=article.title,
+            born=article.born.isoformat(),
+            age=age(article.born, today),
+            date=today.isoformat(),
+            source=article.source,
+        )
+        return msg.read_reply("article_age", text=reply, retrieved=article.retrieved.isoformat())
     if mode == "public_retry":
         if text in {"nein", "no", "abbrechen", "cancel"}:
             return msg.reply("cancelled")
@@ -523,11 +579,13 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
                 source = "https://" + HOSTS[msg.lang] + "/?curid=" + str(page)
                 if not safe_content(extract) or not safe_content(title):
                     raise Rejected("research_filter")
+                today = now().date()
+                born = biographical_date(title, extract)
+                if born and born > today:
+                    born = None
                 if pending["age"]:
-                    born = birth(extract)
-                    if not born or re.search(r"\b(?:gestorben|died|verstorben)\b|†", extract, re.I):
+                    if not born:
                         raise Rejected("birth_unknown")
-                    today = now().date()
                     return msg.reply(
                         "research_age",
                         name=title,
@@ -540,11 +598,17 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
                     260 if actor.channel.startswith("sat:") or msg.settings.get("length", 40) <= 20 else 600
                 )
                 excerpt = complete_sentences(extract, limit)
+                if words(title) != words(term):
+                    born = None
+                sess.remember(
+                    "public_article", Article(sess.sequence + 1, msg.lang, title, source, today, born)
+                )
+                sess.kind = "article"
                 return msg.reply(
                     "research_result",
                     title=title,
                     text=excerpt,
-                    date=now().date().isoformat(),
+                    date=today.isoformat(),
                     source=source,
                 )
             except Rejected as exc:
@@ -575,6 +639,10 @@ async def handle(rt, actor, msg, sess, raw, text, pending):
     subject = scientific_request(text)
     request = lookup_request(text) if not subject else text
     phrase = lookup_phrase(request) if not subject else None
+    # An unqualified search starts a Wikipedia preview. The term is still
+    # checked for private content, household collisions and explicit consent.
+    if not phrase and not subject and (short := re.fullmatch(r"suche? (?:mal )?nach (.{2,72})", text)):
+        phrase = short[1]
     explicit = SEARCH.fullmatch(text)
     if explicit and not re.search(r"wikipedia|recherch|research|im internet|online", text):
         explicit = None

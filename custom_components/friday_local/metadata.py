@@ -110,9 +110,13 @@ MATCHERS = {
 MATCHERS["ph"] = re.compile(r"\bph(?:wert(?:e|en|s)?|level[s]?)?\b")
 VARIANTS = {
     "forecast": r"vorhersage|forecast|prognose|prediction",
-    "trend": r"ableitung|derivative|trend|aenderungsrate|differenz|delta|difference|taupunkt|dew point|dewpoint|gefuehlt|feels like|heat index",
+    "trend": (
+        r"ableitung|derivative|trend|aenderungsrate|differenz|delta|difference|taupunkt|dew point|dewpoint|gefuehlt|feels like|heat index|"
+        r"(?:feuchte|feuchtigkeit|temperatur|co2|luftdruck|messwert) ?(?:anstieg|abfall|aenderung|zunahme|abnahme)|"
+        r"\b(?:anstieg|abfall|aenderung|zunahme|abnahme) (?:der |des |von )?(?:luft)?(?:feuchte|feuchtigkeit|temperatur|co2|druck)\b"
+    ),
     "historical": r"historie|historisch|historical|yesterday|gestern|durchschnitt|average",
-    "setpoint": r"sollwert|solltemperatur|setpoint|target temp|zieltemperatur|(?:eco|komfort|comfort|soll|ziel) ?temperatur|preset",
+    "setpoint": r"sollwert|solltemperatur|setpoint|target temp|zieltemperatur|(?:eco|komfort|comfort|soll|ziel) ?temperatur|(?:soll|ziel|target) ?(?:luft)?(?:feuchte|feuchtigkeit|humidity|co2)\b|preset",
     "assessment": r"status|bewertung|assessment|rating",
 }
 VARIANT = {k: re.compile(v) for k, v in VARIANTS.items()}
@@ -310,6 +314,10 @@ def correction(item, grant):
 
 
 def supports_sensor_role(item, role):
+    # An explicit window assignment describes an exterior opening for queries.
+    # It never changes HA device classes, capabilities, or a switch permission.
+    if role == "window" and item.domain == "binary_sensor" and item.kind in {"door", "opening"}:
+        return True
     return (
         (item.domain == "sensor" and role in NUMERIC or item.domain == "binary_sensor" and role in BINARY)
         and (not item.kind or item.kind == role)

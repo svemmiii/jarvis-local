@@ -2,15 +2,28 @@
 
 import asyncio
 from contextlib import ExitStack, contextmanager
-from functools import wraps
+from functools import partial, wraps
 from time import thread_time
 from unittest.mock import patch
 
-from homeassistant.core import EventBus, StateMachine
+from homeassistant.core import EventBus, HassJob, StateMachine
 
 from custom_components.friday_local.catalog import Catalog
 from custom_components.friday_local.presence import Presence
 from custom_components.friday_local.runtime import Runtime
+
+
+def _callback_name(handle):
+    """Resolve the scheduled job, never its arguments, repr or user-supplied label."""
+    callback = handle._callback
+    task = getattr(callback, "__self__", None)
+    if isinstance(task, asyncio.Task):
+        callback = task.get_coro()
+    elif handle._args and isinstance(handle._args[0], HassJob):
+        callback = handle._args[0].target
+    while isinstance(callback, partial):
+        callback = callback.func
+    return getattr(callback, "__qualname__", type(callback).__name__)
 
 
 @contextmanager
@@ -27,11 +40,7 @@ def observe_loop(loop, intervals, *, detail=False):
         finally:
             end = loop.time()
             if end - begin >= 0.008:
-                cb = handle._callback
-                task = getattr(cb, "__self__", None)
-                if isinstance(task, asyncio.Task):
-                    cb = task.get_coro()
-                name = getattr(cb, "__qualname__", type(cb).__name__)
+                name = _callback_name(handle)
                 intervals.append((begin, end, "callback", name, thread_time() - cpu))
 
     def timed_select(timeout=None):

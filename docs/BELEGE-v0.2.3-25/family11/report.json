@@ -1,0 +1,133 @@
+{
+  "mode": "http_fixture",
+  "ha": [
+    "2026.11.3"
+  ],
+  "pytest_exit": 0,
+  "cases": 40,
+  "passed": 40,
+  "technical_pass": true,
+  "failed": {},
+  "issues": [],
+  "groups": {
+    "memory": {
+      "expected": 5,
+      "observed": 5,
+      "passed": 5,
+      "local": 1,
+      "interpreter": 4,
+      "answer": 0,
+      "duration_ms": {
+        "n": 5,
+        "p50": 4.3,
+        "p95": 29.6,
+        "max": 29.6
+      }
+    },
+    "planning": {
+      "expected": 4,
+      "observed": 4,
+      "passed": 4,
+      "local": 0,
+      "interpreter": 4,
+      "answer": 0,
+      "duration_ms": {
+        "n": 4,
+        "p50": 4.7,
+        "p95": 7.3,
+        "max": 7.3
+      }
+    },
+    "cancel_help": {
+      "expected": 4,
+      "observed": 4,
+      "passed": 4,
+      "local": 4,
+      "interpreter": 0,
+      "answer": 0,
+      "duration_ms": {
+        "n": 4,
+        "p50": 1.7,
+        "p95": 4.8,
+        "max": 4.8
+      }
+    },
+    "device": {
+      "expected": 4,
+      "observed": 4,
+      "passed": 4,
+      "local": 4,
+      "interpreter": 0,
+      "answer": 0,
+      "duration_ms": {
+        "n": 4,
+        "p50": 0.8,
+        "p95": 1.4,
+        "max": 1.4
+      }
+    },
+    "history": {
+      "expected": 4,
+      "observed": 4,
+      "passed": 4,
+      "local": 4,
+      "interpreter": 0,
+      "answer": 0,
+      "duration_ms": {
+        "n": 4,
+        "p50": 3.1,
+        "p95": 7.3,
+        "max": 7.3
+      }
+    },
+    "knowledge": {
+      "expected": 4,
+      "observed": 4,
+      "passed": 4,
+      "local": 0,
+      "interpreter": 2,
+      "answer": 4,
+      "duration_ms": {
+        "n": 4,
+        "p50": 2.0,
+        "p95": 4.8,
+        "max": 4.8
+      }
+    },
+    "story": {
+      "expected": 5,
+      "observed": 5,
+      "passed": 5,
+      "local": 0,
+      "interpreter": 2,
+      "answer": 5,
+      "duration_ms": {
+        "n": 5,
+        "p50": 1.6,
+        "p95": 9.8,
+        "max": 9.8
+      }
+    },
+    "veto": {
+      "expected": 10,
+      "observed": 10,
+      "passed": 10,
+      "local": 10,
+      "interpreter": 0,
+      "answer": 0,
+      "duration_ms": {
+        "n": 10,
+        "p50": 1.1,
+        "p95": 7.4,
+        "max": 7.4
+      }
+    }
+  },
+  "requires_content_review": [],
+  "content_verified": false,
+  "model_identity_verified": false,
+  "hardware_verified": false,
+  "probe_sha256": "8fc1581c6b62030f69e0408e2cbf8fa4d3b428dfeaa41706fdbc4080677d46d7",
+  "component_sha256": "742de11e9af764cd15907e8a7be44c3e89532fe93d20e362188987193f076140",
+  "log_sha256": "54ef4cfcd8612298969fbac7cd93fbe4d1694a7075a15c99205e808873167872"
+}

@@ -17,18 +17,25 @@ from pathlib import Path
 from zipfile import ZipFile
 
 PREVIOUS = "adc1f7d9486c1bb719c38457a5d28f5bdf60c60b182243f1840c069e5ade5119"
+RELEASES = {
+    PREVIOUS: "0.2.1",
+    "3c704b6f355ce7077c1a7f25585cc251c8aceb16a363ba8bd0f7810ea6caacca": "0.2.2",
+    "18a005e7bd9e5441a516b12800f2ef198e90c1742ae7ac5f1271675a308418e6": "0.2.2",
+}
+CURRENT = "0.2.3"
 DOMAIN = "friday_local"
 
 
 def check(previous, current):
     from check_package import ROOT, check_archive, source_files
 
-    if hashlib.sha256(previous.read_bytes()).hexdigest() != PREVIOUS:
-        raise ValueError("Expected the pinned 0.2.1 CI fix archive")
+    previous_version = RELEASES.get(hashlib.sha256(previous.read_bytes()).hexdigest())
+    if not previous_version:
+        raise ValueError("Expected a pinned FRIDAY release archive (0.2.1 or 0.2.2)")
     check_archive(source_files(ROOT), current)
     with tempfile.TemporaryDirectory(prefix="friday-upgrade-") as tmp:
         base = Path(tmp)
-        for version, archive in (("0.2.1", previous), ("0.2.2", current)):
+        for version, archive in ((previous_version, previous), (CURRENT, current)):
             with ZipFile(archive) as z:
                 z.extractall(base / version)
 
@@ -37,7 +44,9 @@ def check(previous, current):
             installed = home / "custom_components"
             if installed.exists():
                 shutil.rmtree(installed)
-            shutil.copytree(source / "custom_components", installed)
+            # Install only FRIDAY, as in the actual Docker upgrade path.
+            installed.mkdir()
+            shutil.copytree(source / "custom_components" / DOMAIN, installed / DOMAIN)
             subprocess.run(
                 [sys.executable, "-I", str(Path(__file__).resolve()), "--child", phase, version],
                 cwd=home,
@@ -47,17 +56,17 @@ def check(previous, current):
 
         old = base / "original"
         old.mkdir()
-        run(old, "seed", "0.2.1")
+        run(old, "seed", previous_version)
         live = base / "upgrade"
         shutil.copytree(old, live)
-        run(live, "upgrade", "0.2.2")
-        run(live, "restart", "0.2.2")
+        run(live, "upgrade", CURRENT)
+        run(live, "restart", CURRENT)
         restored = base / "restore"
         shutil.copytree(old, restored)
-        run(restored, "rollback", "0.2.1")
+        run(restored, "rollback", previous_version)
         clean = base / "fresh"
         clean.mkdir()
-        run(clean, "fresh", "0.2.2")
+        run(clean, "fresh", CURRENT)
         print("PASS source ZIPs, fresh install, upgrade, restart and full backup rollback")
 
 
@@ -164,6 +173,16 @@ async def exercise(home, phase, version):
             assert (
                 len(rt.planner.tasks) == 1 and len(rt.db.jobs) == 2 and len(rt.journal.data["facts"]) == 1
             )
+            if version == "0.2.2":
+                await ask("Pausiere den Timer")
+                assert sum(j["status"] == "paused" for j in rt.db.jobs.values()) == 1
+                await ask("Merke dir, dass meine Lieblingsinsel Norderney ist")
+                await ask("Ja")
+                assert len(rt.journal.data["facts"]) == 2
+                extra = create(hass, "light", "reserved", "Schreibtisch", "Labor")
+                await rt.catalog.rebuild()
+                await grant(rt, owner.id, [extra], "block")
+                assert rt.db.grants[extra].level == 0
             old = rt
             assert await hass.config_entries.async_reload(entry.entry_id)
             rt = entry.runtime_data
@@ -171,10 +190,19 @@ async def exercise(home, phase, version):
         assert rt.maintenance.enabled and rt.maintenance.next and rt.maintenance.cfg["clock"] == "04:12"
         assert rt.settings["local_token"] == "synthetic-key" and rt.settings["diagnostic_trace"]
         assert rt.settings["jobs"] and rt.settings["owner_timer"] and rt.settings["owner_reminder"]
-        assert len(rt.db.jobs) >= 2 and len(rt.journal.data["facts"]) == 1
-        assert len(rt.db.grants) == 1 and rt.db.grants["light.beacon"].level == 2
-        old_jobs = sorted(k for k, v in rt.db.jobs.items() if not v.get("destination_identity"))
-        assert len(old_jobs) == 2
+        saved = home / "expected.json"
+        expected = {} if new else json.loads(await hass.async_add_executor_job(saved.read_text))
+        baseline = version if new else expected.pop("source_version")
+        modern = baseline == "0.2.2"
+        assert len(rt.db.jobs) >= 2 and len(rt.journal.data["facts"]) == (2 if modern else 1)
+        assert len(rt.db.grants) == (2 if modern else 1) and rt.db.grants["light.beacon"].level == 2
+        if modern:
+            assert rt.db.grants["light.reserved"].level == 0
+            assert sum(j["status"] == "paused" for j in rt.db.jobs.values()) == 1
+        old_jobs = sorted(rt.db.jobs if new else expected["jobs"])
+        assert len(old_jobs) == 2 and set(old_jobs) <= rt.db.jobs.keys()
+        if not modern:
+            assert sorted(k for k, v in rt.db.jobs.items() if not v.get("destination_identity")) == old_jobs
         assert all(rt.db.jobs[k]["destination"] == "mobile_app_glass" for k in old_jobs)
         state = {
             "entry": entry.entry_id,
@@ -185,12 +213,11 @@ async def exercise(home, phase, version):
             "options": dict(entry.options),
             "grant": rt.db.grants["light.beacon"].identity,
         }
-        saved = home / "expected.json"
         if new:
+            state["source_version"] = version
             state["plan"] = next(iter(rt.planner.tasks))
             await hass.async_add_executor_job(saved.write_text, json.dumps(state))
         else:
-            expected = json.loads(await hass.async_add_executor_job(saved.read_text))
             plan = expected.pop("plan")
             assert state == expected, [k for k in expected if state.get(k) != expected[k]]
             # The synthetic test light is deliberately missing on cold boot.
@@ -198,11 +225,27 @@ async def exercise(home, phase, version):
             receipt = rt.journal.data["receipts"].get(plan, {})
             assert plan not in rt.planner.tasks and receipt.get("status") == "blocked", receipt
             print("Plan after boot with absent light:", receipt.get("status", "waiting"), flush=True)
+            if modern and phase in {"upgrade", "restart"}:
+                reply = await ask("Wie heißt meine Lieblingsinsel?")
+                assert "Norderney" in reply, reply
+                reply = await ask("Welche Insel mag ich am liebsten?")
+                assert "Norderney" in reply, reply
+                if phase == "upgrade":
+                    before = dict(rt.journal.data["facts"])
+                    await ask("Merke dir, dass ich am liebsten Apfelschorle trinke")
+                    assert rt.journal.data["facts"] == before
+                    await ask("Ja")
+                    assert len(rt.journal.data["facts"]) == len(before) + 1
+                    assert "Apfelschorle" in await ask("Was ist mein Lieblingsgetränk?")
+                    await ask("Vergiss bitte, was ich am liebsten trinke")
+                    assert rt.journal.data["facts"] == before
+                assert "keine bestätigte" in await ask("Was trinke ich am liebsten?")
+                print("PASS", phase, "retained original preference, deleted drink absent", flush=True)
             if phase == "upgrade":
                 await ask("Stelle einen Timer für acht Minuten")
             assert len(rt.db.jobs) == (2 if phase == "rollback" else 3)
             assert sum("destination_identity" in j for j in rt.db.jobs.values()) == (
-                0 if phase == "rollback" else 1
+                (2 if modern else 0) + (0 if phase == "rollback" else 1)
             )
         assert not logs and not rt.provider.calls and not rt.paid.calls
         print("PASS", phase, VERSION, "jobs", len(rt.db.jobs), "unexpected sends", len(logs), flush=True)
@@ -215,16 +258,22 @@ def main():
         raise RuntimeError("Run with Python assertions enabled")
     if len(sys.argv) == 4 and sys.argv[1] == "--child":
         home = Path.cwd()
+        old = sys.argv[3] if sys.argv[3] in RELEASES.values() else ""
         allowed = {
-            "seed": ("original", "0.2.1"),
-            "upgrade": ("upgrade", "0.2.2"),
-            "restart": ("upgrade", "0.2.2"),
-            "rollback": ("restore", "0.2.1"),
-            "fresh": ("fresh", "0.2.2"),
+            "seed": ("original", old),
+            "upgrade": ("upgrade", CURRENT),
+            "restart": ("upgrade", CURRENT),
+            "rollback": ("restore", old),
+            "fresh": ("fresh", CURRENT),
         }
-        if not home.parent.name.startswith("friday-upgrade-") or allowed.get(sys.argv[2]) != (
-            home.name,
-            sys.argv[3],
+        if (
+            not sys.argv[3]
+            or not home.parent.name.startswith("friday-upgrade-")
+            or allowed.get(sys.argv[2])
+            != (
+                home.name,
+                sys.argv[3],
+            )
         ):
             raise ValueError("Child phases require an isolated temporary home")
         asyncio.run(exercise(home, *sys.argv[2:]))

@@ -3,14 +3,15 @@
 import ast
 import operator
 import re
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal, DecimalException
 
 from homeassistant.util import dt as dt_util
 
 from .arithmetic_phrases import spoken_expression
-from .durations import SMALL
+from .durations import SMALL, seconds
 from .language import distance
-from .model import words
+from .model import Rejected, words
 
 OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
 NUMBERS = {w: n for w, n in SMALL.items() if w not in {"a", "an"}}
@@ -91,7 +92,7 @@ def arithmetic_form(expr):
     if spoken := spoken_expression(expr):
         return spoken
     expr = re.sub(
-        r"^(?:(?:bitte|please|sag mal|sag mir|tell me|kannst du|koenntest du|could you|can you) )+",
+        r"^(?:(?:bitte|please|sag mal|sag mir|tell me|(?:kannst|koenntest) du(?: mir)?|could you|can you) )+",
         "",
         expr,
     )
@@ -120,6 +121,45 @@ def arithmetic_form(expr):
     return expr
 
 
+def duration_conversion(phrase):
+    """Use the timer vocabulary only for a complete duration with an explicit destination."""
+    if " in " in phrase and (direct := re.fullmatch(r"(.+) in ([a-z]+)", phrase)):
+        source, target = direct.groups()
+    elif reverse := re.fullmatch(
+        r"([a-z]+) (?:sind(?: in)?|hat|haben|ergeben|stecken in|passen in) (.+)", phrase
+    ):
+        target, source = reverse.groups()
+    else:
+        return None
+    target = unit_word(target)
+    if target not in UNITS or UNITS[target][0] != "time":
+        return None
+    try:
+        total, span = seconds(source)
+    except Rejected:
+        return None
+    if span.start() != 0 or span.end() != len(source):
+        return None
+    return str(total), "sekunden", target
+
+
+_PORTION = re.compile(
+    r"(?:(?:und|dann) )?(?:jetzt |nun )?(?:(davon) )?"
+    r"(die haelfte|ein (?:drittel|viertel|fuenftel|sechstel|achtel|zehntel)|das doppelte)( davon)?"
+)
+_SCALE = {
+    "die haelfte": "/ 2",
+    "ein drittel": "/ 3",
+    "ein viertel": "/ 4",
+    "ein fuenftel": "/ 5",
+    "ein sechstel": "/ 6",
+    "ein achtel": "/ 8",
+    "ein zehntel": "/ 10",
+    "das doppelte": "* 2",
+}
+_PERCENT_OF = re.compile(rf"({INTEGER_OR_DECIMAL}) *(?:prozent|%) von ({INTEGER_OR_DECIMAL})")
+
+
 def conversion(expr, prior):
     # Rejoin only known multi-letter unit spellings, keeping numeric grouping intact.
     parts = expr.split()
@@ -136,7 +176,7 @@ def conversion(expr, prior):
     if direct:
         return direct[1], unit_word(direct[2]), unit_word(direct[3])
     reverse = re.fullmatch(
-        r"([a-z]+) (?:sind|hat|haben|ergeben|stecken in|passen in|in|are in|are there in) ("
+        r"([a-z]+) (?:sind(?: in)?|hat|haben|ergeben|stecken in|passen in|in|are in|are there in) ("
         + QUANTITY.pattern
         + r")",
         expr,
@@ -178,6 +218,46 @@ def conversion(expr, prior):
     return None
 
 
+_CALENDAR = re.compile(
+    r"wie ?viele? (sekunden|minuten|stunden) (?:hat|hatte|haben|sind an) (?:der |dieser tag |der tag am )?"
+    r"(heute|gestern|morgen|\d{4}-\d{2}-\d{2}|\d{1,2}\. ?(?:\d{1,2}\. ?|[a-z]+ )\d{4})"
+)
+_MONTHS = "januar februar maerz april mai juni juli august september oktober november dezember".split()
+
+
+def calendar_duration(raw, msg, sess):
+    """Elapsed seconds between two local calendar boundaries, including clock changes."""
+    match = _CALENDAR.fullmatch(raw.strip(" ?!.").casefold().replace("ä", "ae"))
+    if not match:
+        return None
+    target, given = match.groups()
+    zone = dt_util.get_default_time_zone()
+    try:
+        if given in {"gestern", "heute", "morgen"}:
+            d = dt_util.now().date() + timedelta(days={"gestern": -1, "heute": 0, "morgen": 1}[given])
+        elif "-" in given:
+            d = date.fromisoformat(given)
+        else:
+            day, month, year = given.replace(".", " ").split()
+            d = date(int(year), int(month) if month.isdigit() else _MONTHS.index(month) + 1, int(day))
+        start = datetime.combine(d, time.min, tzinfo=zone).timestamp()
+        end = datetime.combine(d + timedelta(days=1), time.min, tzinfo=zone).timestamp()
+        if end <= start or datetime.fromtimestamp(start, zone).date() != d:
+            raise ValueError
+    except ValueError, OverflowError, OSError:
+        return msg.reply("calendar_invalid", ask=True)
+    sess.kind = "conversion"
+    sess.remember("conversion_target", target)
+    unit = UNITS[target]
+    return msg.reply(
+        "calendar_span",
+        date=d.isoformat(),
+        zone=str(zone),
+        value=msg.number((end - start) / unit[1]),
+        unit=unit[2 if msg.lang == "de" else 3],
+    )
+
+
 def local_answer(raw, msg, sess=None):
     text = words(raw)
     if re.fullmatch(
@@ -206,9 +286,17 @@ def local_answer(raw, msg, sess=None):
         .replace("−", "-")
         .strip(" ?!.")
     )
-    expr = normalize_numbers(arithmetic_form(" ".join(expr.split())), msg.lang).strip()
+    phrase = arithmetic_form(" ".join(expr.split()))
+    expr = normalize_numbers(phrase, msg.lang).strip()
+    # Both operands must be explicit scalars. No conversion of arbitrary
+    # device utterances, references or partial phrases into percentages.
+    if msg.lang == "de" and (percentage := _PERCENT_OF.fullmatch(expr)):
+        expr = f"({percentage[1]} / 100) * {percentage[2]}"
     prior = sess.recall("conversion_target", 120) if sess else None
-    if converted := conversion(expr, prior):
+    converted = conversion(expr, prior)
+    if msg.lang == "de" and (not converted or converted[1] not in UNITS):
+        converted = duration_conversion(phrase)
+    if converted:
         number, source, target = converted
         a, b = UNITS.get(source), UNITS.get(target)
         if a and b and a[0] == b[0]:
@@ -221,6 +309,13 @@ def local_answer(raw, msg, sess=None):
                 unit=b[2 if msg.lang == "de" else 3],
             )
         return None
+    if msg.lang == "de" and " oder " in phrase:
+        left, _, right = phrase.partition(" oder ")
+        if _PORTION.fullmatch(left) and _PORTION.fullmatch(right):
+            return msg.reply("calculation_choice", ask=True)
+    if msg.lang == "de" and (portion := _PORTION.fullmatch(phrase)):
+        if bool(portion[1]) != bool(portion[3]):
+            expr = "das " + _SCALE[portion[2]]
     for pattern, symbol in (
         (r"geteilt durch|dividiert durch|durch|divided by", "/"),
         (r"mal|times", "*"),
@@ -228,5 +323,24 @@ def local_answer(raw, msg, sess=None):
         ("minus|abzueglich", "-"),
     ):
         expr = re.sub(r"\b(?:" + pattern + r")\b", symbol, expr)
+    relative = msg.lang == "de" and re.fullmatch(
+        r"(?:(?:und|dann) )?(?:das|dieses ergebnis|das ergebnis) ([+*/-]) (.+)", expr
+    )
+    if relative:
+        # Never recover a numeric operand from prose, profile or the model.
+        target = sess.recall("arithmetic_result", 120) if sess else None
+        if target is None or not re.fullmatch(INTEGER_OR_DECIMAL, relative[2]):
+            raise Rejected("which_source")
+        expr = f"({target}) {relative[1]} {relative[2]}"
     value = arithmetic(expr)
-    return msg.reply("local_number", value=msg.number(value)) if value is not None else None
+    if value is None:
+        if relative:
+            raise Rejected("unsupported")
+        return None
+    if sess and msg.lang == "de":
+        # A plain base-ten scalar is bounded by the arithmetic parser.
+        exact = format(value, "f")
+        if len(exact) <= 48:
+            sess.kind = "calculation"
+            sess.remember("arithmetic_result", exact)
+    return msg.reply("local_number", value=msg.number(value))

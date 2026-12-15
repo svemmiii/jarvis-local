@@ -1,6 +1,7 @@
 """Shared automatic rules. Derived grants never become bulk or saved exceptions."""
 
 import asyncio
+import re
 from collections import ChainMap
 from dataclasses import replace
 
@@ -103,23 +104,98 @@ def all_grants(rt):
     return ChainMap(rt.db.grants, rt.automatic) if getattr(rt, "automatic", None) else rt.db.grants
 
 
+def active(settings):
+    return settings.get("everyday") or settings.get("household_read") is True
+
+
+# The status of a contact may have "Tür" in its name. That does not make
+# locks, door actuators or arbitrary templates safe. Do not change Item.bulk,
+# the registry fingerprint or the control rules to accommodate a read.
+CONTACTS = {"window", "opening", "door"}
+ORDINARY_BINARY = CONTACTS | {
+    "light",
+    "moisture",
+    "power",
+    "plug",
+    "running",
+    "heat",
+    "cold",
+    "battery",
+    "battery_charging",
+}
+PRIVATE = re.compile(
+    r"passcode|secret|geheim|apikey|api key|credential|pin code|zugang|schluessel|"
+    r"standort|location|position|ssid|bssid|ip address|ip adresse|bluetooth|mac address|"
+    r"latitude|longitude|ortung|tracker|handy|smartphone|tablet|person|schlafstatus|"
+    r"bewegung|motion|occupancy|belegung|alarm|einbruch|sabotage|tamper|kamera|camera|"
+    r"diagnos|konfiguration|configuration|webhook|authent|notification|nachricht"
+)
+UNSAFE_STATUS = (UNTRUSTED - {"group", "template"}) | {
+    "mobile_app",
+    "browser_mod",
+    "fully_kiosk",
+    "fully_kiosk_browser",
+    "mqtt_room",
+    "proximity",
+    "person",
+    "device_tracker",
+    "restful",
+    "scrape",
+    "systemmonitor",
+}
+
+
+def household_reason(item, row):
+    """Only allow typed household values and binary device status. Never inspect a secret state."""
+    if not row or item.excluded or row.disabled_by:
+        return "disabled"
+    if row.hidden_by:
+        return "hidden"
+    if row.entity_category:
+        return "category"
+    if item.domain not in {"sensor", "binary_sensor", "light", "switch", "fan", "input_boolean"}:
+        return "unsupported"
+    if item.platform in UNSAFE_STATUS:
+        return "platform"
+    if item.selection_only:
+        return "manual"
+    text = words(" ".join((item.entity_id, item.name, item.device, *item.aliases, *item.labels)))
+    if PRIVATE.search(text):
+        return "private"
+    if item.restricted:
+        if item.domain != "binary_sensor" or item.kind not in CONTACTS:
+            return "private"
+        if sensitive_name(re.sub(r"tuer|door", " ", text)):
+            return "private"
+    if item.domain == "sensor" and not item.bulk:
+        return "manual"
+    if item.domain == "binary_sensor" and item.kind not in ORDINARY_BINARY:
+        return "manual"
+    return ""
+
+
+def derive(settings, item, row, has_saved):
+    """Identical policy for preview, complete catalog and registry deltas."""
+    if not row:
+        return None
+    cutoff = settings.get("legacy_before", 0)
+    if settings.get("everyday") and (has_saved or not cutoff or row.created_at.timestamp() > cutoff):
+        prior = eligible(item, settings.get("wide_read"), settings.get("adopt_existing"), row)
+        if prior:
+            return prior
+    if settings.get("household_read") is True and not household_reason(item, row):
+        # Ephemeral only. Saved decisions including an explicit zero always win.
+        return Grant(item.identity, 1, rule="inherit")
+    return None
+
+
 def _derived(rt, registry, key, item):
-    cutoff = rt.settings.get("legacy_before", 0)
-    if cutoff and key not in rt.db.grants:
-        row = registry.async_get(key)
-        if not row or row.created_at.timestamp() <= cutoff:
-            return None
-    return eligible(
-        item,
-        rt.settings.get("wide_read"),
-        rt.settings.get("adopt_existing"),
-        registry.async_get(key) if item.platform == "mobile_app" else None,
-    )
+    return derive(rt.settings, item, registry.async_get(key), key in rt.db.grants)
 
 
 async def prepare_catalog(rt, items):
     """Build privately. Nothing becomes visible before the last validation."""
-    if not rt.settings.get("everyday"):
+    if not active(rt.settings):
         return {}
     registry = er.async_get(rt.hass)
     grants = rt.db.grants
@@ -136,30 +212,18 @@ async def prepare_catalog(rt, items):
 
 
 def rebuild(rt, changed=None):
-    if changed is not None and rt.settings.get("everyday"):
+    if changed is not None and active(rt.settings):
         registry = er.async_get(rt.hass)
         patch = rt.automatic.copy()
-        cutoff = rt.settings.get("legacy_before", 0)
         for key in changed:
             patch.pop(key, None)
             item = rt.catalog.items.get(key)
-            row = registry.async_get(key)
-            if (
-                not item
-                or not row
-                or cutoff
-                and key not in rt.db.grants
-                and row.created_at.timestamp() <= cutoff
-            ):
-                continue
-            if grant := eligible(
-                item, rt.settings.get("wide_read"), rt.settings.get("adopt_existing"), row
-            ):
+            if item and (grant := _derived(rt, registry, key, item)):
                 patch[key] = grant
         rt.automatic = patch
         return
     rt.automatic = {}
-    if not rt.settings.get("everyday"):
+    if not active(rt.settings):
         return
     registry = er.async_get(rt.hass)
     rt.automatic = {
@@ -215,6 +279,15 @@ def allows(rt, actor, item, level, g):
                 return False
         else:
             return True
+    if g.rule == "inherit" and not saved and s.get("household_read") is True:
+        # This opt-in belongs to the owner. It must not activate guest profiles
+        # or inherit the independent control opt-in.
+        return bool(
+            level == 1
+            and actor.owner
+            and not actor.shared
+            and not household_reason(item, er.async_get(rt.hass).async_get(item.entity_id))
+        )
     if not s.get("everyday") or actor.shared or item.excluded or g.identity != item.identity:
         return False
     exposure = rt.hass.data.get(DATA_EXPOSED_ENTITIES)

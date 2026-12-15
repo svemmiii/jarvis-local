@@ -101,13 +101,18 @@ class Journal:
             self.rt.scheduler.arm()
 
     def receipts(self, key, row, status):
-        recent = {k: v for k, v in self.data["receipts"].items() if v["ended"] > time() - 604800}
-        recent[key] = {
-            "owner": row["owner"],
-            "ended": time(),
-            "status": status,
-            "kind": row.get("mode", row.get("kind")),
-        }
+        return self.receipt_batch({key: row}, status)
+
+    def receipt_batch(self, rows, status):
+        ended = time()
+        recent = {k: v for k, v in self.data["receipts"].items() if v["ended"] > ended - 604800}
+        for key, row in rows.items():
+            recent[key] = {
+                "owner": row["owner"],
+                "ended": ended,
+                "status": status,
+                "kind": row.get("mode", row.get("kind")),
+            }
         return dict(list(recent.items())[-128:])
 
     async def save(self, **changes):

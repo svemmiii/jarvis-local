@@ -127,6 +127,7 @@ class Session:
     revision: int = 0
     slot_revision: int = 0
     rights_revision: int = 0
+    rights_changed: bool = False
     expired: str = ""
     bound_users: tuple = ()
     ttl: int = 120
@@ -220,6 +221,15 @@ class Session:
         now = monotonic()
         self.expire(now, ttl)
         subjects = tuple(user.id for user in actor.users)
+        # One-turn explanation only. Never preserve a target across a policy change.
+        self.rights_changed = (
+            not self.invalidated
+            and not actor.shared
+            and self.language == lang
+            and self.bound_users == subjects
+            and self.rights_revision != rights
+            and now - self.updated < ttl
+        )
         if (
             self.invalidated
             or self.language
@@ -245,6 +255,14 @@ class Session:
             self.clear_dialog()
             return
         self.expired = ""
+        if self.kind != "plan":
+            self.refs.pop("reviewed_plan", None)
+        if self.kind != "direction_question":
+            self.refs.pop("direction_target", None)
+        if self.kind != "article":
+            self.refs.pop("public_article", None)
+        if self.kind != "calculation":
+            self.refs.pop("arithmetic_result", None)
         if self.kind != "conversion":
             self.refs.pop("conversion_target", None)
         if self.kind != "general":
@@ -260,6 +278,8 @@ class Session:
             if self.pending is not previous:
                 self.revision += 1
                 self.slot_revision = self.revision
+                if self.pending.get("type") == "proposed_control":
+                    self.pending["issued"] = monotonic()
             self.pending.setdefault("expires", monotonic() + self.ttl)
             self.pending["expires"] = min(self.pending["expires"], monotonic() + self.ttl)
             trace_data.record(

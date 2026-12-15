@@ -584,6 +584,10 @@ class Provider:
                 if self.on_call:
                     self.on_call()
                 body = {"model": model, "messages": messages, "max_tokens": output, "stream": False}
+                details = trace_data.current.get()
+                if details is not None:
+                    role = "answer" if decode is decode_answer else "interpreter"
+                    details.setdefault("model_roles", []).append(role)
                 trace_data.record(
                     stage="generation",
                     model_state=observed,

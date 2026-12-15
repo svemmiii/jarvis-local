@@ -1,0 +1,127 @@
+--- a/custom_components/friday_local/context.py
++++ b/custom_components/friday_local/context.py
+@@ -251,6 +251,8 @@
+             self.refs.pop("direction_target", None)
+         if self.kind != "article":
+             self.refs.pop("public_article", None)
++        if self.kind != "calculation":
++            self.refs.pop("arithmetic_result", None)
+         if self.kind != "conversion":
+             self.refs.pop("conversion_target", None)
+         if self.kind != "general":
+--- a/custom_components/friday_local/group_language.py
++++ b/custom_components/friday_local/group_language.py
+@@ -83,6 +83,8 @@
+         return None
+     if m := _VIEW.fullmatch(text):
+         return ("view", m[1] != "welche")
++    if _RESTATED.fullmatch(text) and not AREA.search(text):
++        return ("restated", text)
+     if _ENUMERATE.fullmatch(text):
+         return ("view", False)
+     if (scope := AREA.search(text)) and not GROUP.search(text):
+--- a/custom_components/friday_local/household.py
++++ b/custom_components/friday_local/household.py
+@@ -187,6 +187,9 @@
+     if change[0] == "view":
+         # After "all" it is unclear whether the exceptions or matches are meant.
+         return None if universal else replace(q, count=change[1])
++    if change[0] == "restated":
++        count = group_language.projection(text, kind, wanted, CONTACT)
++        return None if universal or count is None else replace(q, count=count)
+     if change[0] == "combined":
+         scope = change[1]
+         if universal or not (room := _room(hass, text[scope.end() :])):
+--- a/custom_components/friday_local/local_facts.py
++++ b/custom_components/friday_local/local_facts.py
+@@ -11,7 +11,7 @@
+ from .arithmetic_phrases import spoken_expression
+ from .durations import SMALL
+ from .language import distance
+-from .model import words
++from .model import Rejected, words
+ 
+ OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+ NUMBERS = {w: n for w, n in SMALL.items() if w not in {"a", "an"}}
+@@ -269,5 +269,24 @@
+         ("minus|abzueglich", "-"),
+     ):
+         expr = re.sub(r"\b(?:" + pattern + r")\b", symbol, expr)
++    relative = msg.lang == "de" and re.fullmatch(
++        r"(?:(?:und|dann) )?(?:das|dieses ergebnis|das ergebnis) ([+*/-]) (.+)", expr
++    )
++    if relative:
++        # Never recover a numeric operand from prose, profile or the model.
++        target = sess.recall("arithmetic_result", 120) if sess else None
++        if target is None or not re.fullmatch(INTEGER_OR_DECIMAL, relative[2]):
++            raise Rejected("which_source")
++        expr = f"({target}) {relative[1]} {relative[2]}"
+     value = arithmetic(expr)
+-    return msg.reply("local_number", value=msg.number(value)) if value is not None else None
++    if value is None:
++        if relative:
++            raise Rejected("unsupported")
++        return None
++    if sess and msg.lang == "de":
++        # A plain base-ten scalar is bounded by the arithmetic parser.
++        exact = format(value, "f")
++        if len(exact) <= 48:
++            sess.kind = "calculation"
++            sess.remember("arithmetic_result", exact)
++    return msg.reply("local_number", value=msg.number(value))
+--- a/custom_components/friday_local/router.py
++++ b/custom_components/friday_local/router.py
+@@ -238,10 +238,14 @@
+     text = reading(rt, actor, msg, pool[0], role)
+     sess.kind, sess.ids, sess.role = "read", refs(pool), role
+     # Session.complete discards control on other topics. A state check may
+-    # keep the same confirmed light, never the operation or another target.
++    # keep the same confirmed lighting target, never a new switch.
+     if (
+         not role
+-        and pool[0].domain == "light"
++        and (
++            pool[0].domain == "light"
++            or pool[0].domain == "switch"
++            and effective(rt, pool[0]).purpose == "lighting"
++        )
+         and (prior := sess.recall("control"))
+         and prior[0] == sess.ids
+     ):
+@@ -811,7 +815,9 @@
+             return msg.reply("power_unchanged")
+         if action == "unclear":
+             return msg.reply("power_rephrase", ask=True)
+-        if not action and re.fullmatch(r"(?:und )?wie ?viel prozent hat (?:sie|die|es)(?: denn)?(?: noch)?", s):
++        if not action and re.fullmatch(
++            r"(?:und )?wie ?viel prozent hat (?:sie|die|es)(?: denn)?(?: noch)?", s
++        ):
+             # Could also be a charge level. Do not send it to a prose model.
+             return msg.reply("lamp_read_choice", ask=True)
+         if not action and not rt.catalog.over_limit:
+@@ -1548,6 +1554,25 @@
+             restore_items(rt, actor, old_ids, 2),
+             "on" if m[1] in {"on", "an", "ein"} else "off",
+         )
++    if not pending and msg.lang == "de" and s in {"und jetzt", "und nun", "und momentan", "und aktuell"}:
++        # Refresh one authorized source. No comparison, historical estimate,
++        # device control or generic model can stand in for the measurement.
++        if (
++            old_kind != "read"
++            or old_role not in {"carbon_dioxide", "temperature", "humidity"}
++            or len(old_ids) != 1
++            or previous
++            and (len(previous) < 4 or previous[3])
++        ):
++            return msg.reply("which_source", ask=True)
++        if previous:
++            valid_refs(rt, actor, previous)
++        pool = restore_items(rt, actor, old_ids)
++        if pool[0].domain != "sensor":
++            return msg.reply("which_source", ask=True)
++        reply = sensor_reply(rt, actor, msg, sess, pool, old_role)
++        sess.measurement = previous
++        return reply
+     if s in {
+         "und in ppm",
+         "in ppm",

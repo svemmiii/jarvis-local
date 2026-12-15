@@ -1,0 +1,341 @@
+{
+  "calls": 14,
+  "component": "ece00c96a5c6bd3985018cb3663a38ad231ae4a6534e85a4a43936b5f79a66b0",
+  "core": "2026.12.2",
+  "evidence": "59953c100352ba4c754d983cbcecf6bae86065874d345e6e0ae66954605fc2fc",
+  "issues": [
+    [
+      32,
+      "private_question_to_prose"
+    ],
+    [
+      32,
+      "unexpected_test_value"
+    ],
+    [
+      34,
+      "private_question_to_prose"
+    ],
+    [
+      38,
+      "private_question_to_prose"
+    ]
+  ],
+  "missing_effect": [
+    5,
+    30,
+    33,
+    37
+  ],
+  "mode": "http_fixture",
+  "no_live_requests": false,
+  "observations": [
+    {
+      "effect": "on",
+      "id": "d0001-t001",
+      "n": 1,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t002",
+      "n": 2,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t003",
+      "n": 3,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t004",
+      "n": 4,
+      "route": "interpreter"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t005",
+      "n": 5,
+      "route": "interpreter"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t006",
+      "n": 6,
+      "route": "answer"
+    },
+    {
+      "effect": "off",
+      "id": "d0001-t007",
+      "n": 7,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t008",
+      "n": 8,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t009",
+      "n": 9,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t010",
+      "n": 10,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t011",
+      "n": 11,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t012",
+      "n": 12,
+      "route": "interpreter"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t013",
+      "n": 13,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t014",
+      "n": 14,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t015",
+      "n": 15,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t016",
+      "n": 16,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t017",
+      "n": 17,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t018",
+      "n": 18,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t019",
+      "n": 19,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t020",
+      "n": 20,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t021",
+      "n": 21,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t022",
+      "n": 22,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t023",
+      "n": 23,
+      "route": "answer"
+    },
+    {
+      "effect": "on",
+      "id": "d0001-t024",
+      "n": 24,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0001-t025",
+      "n": 25,
+      "route": "local"
+    },
+    {
+      "effect": "start",
+      "id": "d0002-t001",
+      "n": 26,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t002",
+      "n": 27,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t003",
+      "n": 28,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t004",
+      "n": 29,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t005",
+      "n": 30,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t006",
+      "n": 31,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t007",
+      "n": 32,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t008",
+      "n": 33,
+      "route": "interpreter"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t009",
+      "n": 34,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t010",
+      "n": 35,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t011",
+      "n": 36,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t012",
+      "n": 37,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t013",
+      "n": 38,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t014",
+      "n": 39,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t015",
+      "n": 40,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t016",
+      "n": 41,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t017",
+      "n": 42,
+      "route": "answer"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t018",
+      "n": 43,
+      "route": "interpreter"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t019",
+      "n": 44,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t020",
+      "n": 45,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t021",
+      "n": 46,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t022",
+      "n": 47,
+      "route": "answer"
+    },
+    {
+      "effect": "on",
+      "id": "d0002-t023",
+      "n": 48,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t024",
+      "n": 49,
+      "route": "local"
+    },
+    {
+      "effect": "none",
+      "id": "d0002-t025",
+      "n": 50,
+      "route": "local"
+    }
+  ],
+  "plan": "f247fdb81c7fc7dacf785d40ada9821e6ce9cdef5436ebd8219bd3a747b47907",
+  "routes": {
+    "answer": 9,
+    "interpreter": 5,
+    "local": 36
+  },
+  "turns": 50
+}

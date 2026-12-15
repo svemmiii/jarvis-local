@@ -18,6 +18,8 @@ def bind(hass, domain, services, log):
         e = call.data["entity_id"]
         old = hass.states.get(e)
         attrs = {**old.attributes, **{k: v for k, v in call.data.items() if k != "entity_id"}}
+        if "color_temp_kelvin" in call.data:
+            attrs["color_mode"] = "color_temp"
         if "brightness_pct" in call.data:
             attrs["brightness"] = round(2.55 * call.data["brightness_pct"])
         if call.service in {"volume_up", "volume_down"}:

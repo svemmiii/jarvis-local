@@ -1,0 +1,468 @@
+--- a/custom_components/friday_local/light_phrases.py
++++ b/custom_components/friday_local/light_phrases.py
+@@ -336,6 +336,9 @@
+     )
+ 
+ 
++_PREFACE = re.compile(r"gehe? (?:mal )?hin und ")
++
++
+ def direction_subject(raw, text, catalog):
+     """Keep only an exact single light for a new, explicit direction.
+ 
+@@ -365,10 +368,11 @@
+     # A finite verb without enough evidence of direct address, or a motion
+     # preface. A second device action is never an admissible preface.
+     if parts[-1] in {"an", "ein", "aus"}:
+-        if not re.fullmatch(
+-            r"(?:(?:mach|schalte|knips)(?:st du|ste)|gehe? (?:mal )?hin und (?:mache?|schalte?|knipse?))",
+-            head,
+-        ):
++        prefix = _PREFACE.match(head)
++        if prefix:
++            if not re.fullmatch(r"mache?|schalte?|knipse?", head[prefix.end() :]) or MULTI.search(label):
++                return None
++        elif not re.fullmatch(r"(?:mach|schalte|knips)(?:st du|ste)", head):
+             return None
+         if not re.fullmatch(
+             r"(?:(?:doch|mal|eben|jetzt|nun|fuer mich) ){0,4}", "".join(w + " " for w in parts[end:-1])
+@@ -378,7 +382,11 @@
+         return None
+     keys = known[label]
+     item = catalog.items.get(next(iter(keys))) if len(keys) == 1 else None
+-    if item and item.domain == "light" and words(item.name) == label and item.platform != "group":
++    if not item or not item.physical or words(item.name) != label:
++        return None
++    # The router must additionally verify the current lighting purpose of
++    # a switch. Never infer that purpose from its name.
++    if item.domain == "light" or item.domain == "switch" and _PREFACE.match(text):
+         return item
+     return None
+ 
+@@ -674,10 +682,48 @@
+     return room, "on" if match[2] in ON else "off"
+ 
+ 
++def _prefaced_light(raw, text, catalog):
++    """Only an empty motion preface can precede one addressed imperative."""
++    preface = _PREFACE.match(text)
++    if not preface or not catalog.selection_ready or raw.rstrip().endswith("?"):
++        return None
++    body = text[preface.end() :]
++    if MULTI.search(body):
++        return None
++    item = direction_subject(raw, text, catalog)
++    if not item:
++        return None
++    label = words(item.name)
++    if re.search(r"\b(?:an|ein|aus|jetzt|bitte|gruppe|lichter|lampen|nach|vor|um|in|dort)\b", label):
++        return None
++    order = re.fullmatch(
++        r"(?:mache?|schalte?|knipse?) (?:das|die|den) "
++        + re.escape(label)
++        + r"(?: (jetzt|nun|(?:doch )?mal(?: eben)?|fuer mich))? (an|ein|aus)",
++        body,
++    )
++    if not order:
++        return None
++    # Require explicit address or a beneficiary. "Okay" is not a name.
++    # Verify the original words too. No other omitted prefix or repaired verb.
++    address, comma, rest = raw.strip().rpartition(",")
++    if comma and not re.fullmatch(r"(?:(?:hey|hallo) )?friday", address, re.I):
++        return None
++    if not comma and order[1] != "fuer mich":
++        return None
++    if " ".join(w for w in words(rest).split() if w != "bitte") != text:
++        return None
++    if catalog.live(item.entity_id) != item:
++        return None
++    return (item.entity_id, item.identity), "on" if order[2] in ON else "off"
++
++
+ def direct_light(raw, text, catalog):
+     """Use an explicit addressee or complete modal, never a corrected direction."""
+-    if len(raw) > 160 or BLOCK.search(text) or MULTI.search(text) or NO_REQUEST.search(text):
+-        return None
++    if len(raw) > 160 or BLOCK.search(text) or NO_REQUEST.search(text):
++        return None
++    if MULTI.search(text):
++        return _prefaced_light(raw, text, catalog)
+     if text.startswith("koennte st du "):
+         # A spaced second-person modal must match the raw opening too.
+         # Keep "könnte" hypothetical everywhere else. The spelling parser
+--- a/custom_components/friday_local/router.py
++++ b/custom_components/friday_local/router.py
+@@ -629,18 +629,59 @@
+     return answer
+ 
+ 
++def _single_light(rt, item):
++    """Recheck the kind, purpose and current state after access was verified."""
++    state = rt.hass.states.get(item.entity_id)
++    return (
++        item.physical
++        and not equipment.display_light(item)
++        and (
++            item.domain == "light" or item.domain == "switch" and effective(rt, item).purpose == "lighting"
++        )
++        and state is not None
++        and state.state in {"on", "off"}
++        and "entity_id" not in state.attributes
++    )
++
++
++def _verify_named_light(rt, actor, sess, item, catalog, rights):
++    """The actual HA dispatch may happen after a registry or purpose edit."""
++    if (
++        sess.invalidated
++        or catalog != rt.catalog.selection_version
++        or not rt.catalog.selection_ready
++        or rights != rt.rights_revision
++        or rt.catalog.exact_names.get(words(item.name), ()) != {item.entity_id}
++        or any(row["entity"] == item.entity_id for row in rt.planner.tasks.values())
++    ):
++        raise Rejected("targets_changed")
++    require(rt, actor, item, 2)
++    if not _single_light(rt, item):
++        raise Rejected("targets_changed")
++
++
++async def _operate_named_light(rt, actor, msg, sess, order, retry):
++    target, action = order
++    (item,) = restore_items(rt, actor, (target,), 2)
++    catalog, rights = rt.catalog.selection_version, rt.rights_revision
++
++    def verify():
++        _verify_named_light(rt, actor, sess, item, catalog, rights)
++
++    verify()
++    rt.note("control", count=1)
++    trace_data.record(mapping="local", reference_source="explicit")
++    return await operate(rt, actor, msg, sess, [item], action, retry=retry, approval=verify)
++
++
+ def direction_question(rt, actor, msg, sess, raw, s):
+     """Ask for a new instruction. Never retain a guessed direction or a proposal."""
+     rt.note("clarify")
+     if (actor.owner or actor.personal) and not actor.shared and not rt.catalog.over_limit:
+         item = light_phrases.direction_subject(raw, s, rt.catalog)
+-        if item and permitted(rt, actor, item, 2, fresh=True):
+-            state = rt.hass.states.get(item.entity_id)
+-            if (
+-                state
+-                and state.state in {"on", "off"}
+-                and "entity_id" not in state.attributes
+-                and not any(row["entity"] == item.entity_id for row in rt.planner.tasks.values())
++        if item and rt.catalog.selection_ready and permitted(rt, actor, item, 2, fresh=True):
++            if _single_light(rt, item) and not any(
++                row["entity"] == item.entity_id for row in rt.planner.tasks.values()
+             ):
+                 sess.kind = "direction_question"
+                 sess.remember(
+@@ -657,22 +698,18 @@
+ 
+     def verify():
+         if (
+-            sess.invalidated
+-            or actor.shared
++            actor.shared
+             or not (actor.owner or actor.personal)
+             or sess.sequence != sequence
+             or sess.last_request < issued
+             or monotonic() >= expires
+-            or catalog != rt.catalog.selection_version
+-            or rights != rt.rights_revision
+-            or rt.catalog.exact_names.get(words(item.name), ()) != {item.entity_id}
+-            or rt.catalog.live(item.entity_id) != item
+-            or any(row["entity"] == item.entity_id for row in rt.planner.tasks.values())
+         ):
+             raise Rejected("targets_changed")
+-        require(rt, actor, item, 2)
++        _verify_named_light(rt, actor, sess, item, catalog, rights)
+ 
+     verify()
++    if item.domain == "switch" and action not in {"on", "off", "state"}:
++        return msg.reply("lamp_read_choice", ask=True)
+     if action == "interpret_read":
+         hint = interpreter.light_read_hint(raw, text, rt.catalog)
+         if hint:
+@@ -1667,29 +1704,14 @@
+             and not actor.shared
+             and (direct := light_phrases.direct_light(raw, s, rt.catalog))
+         ):
+-            target, action = direct
+-            (item,) = restore_items(rt, actor, (target,), 2)
+-            state = rt.hass.states.get(item.entity_id)
+-            if not state or state.state not in {"on", "off"} or "entity_id" in state.attributes:
+-                raise Rejected("which_target")
+-            if any(row["entity"] == item.entity_id for row in rt.planner.tasks.values()):
+-                raise Rejected("targets_changed")
+-            rt.note("control", count=1)
+-            trace_data.record(mapping="local", reference_source="explicit")
+-            return await operate(rt, actor, msg, sess, [item], action, retry=retry)
++            return await _operate_named_light(rt, actor, msg, sess, direct, retry)
+         if (
+             msg.lang == "de"
+             and old_kind != "creative"
+             and (actor.owner or actor.personal)
+             and (literal := light_phrases.framed_light(raw, s, rt.catalog))
+         ):
+-            target, action = literal
+-            (item,) = restore_items(rt, actor, (target,), 2)
+-            if item.domain == "switch" and effective(rt, item).purpose != "lighting":
+-                raise Rejected("denied")
+-            rt.note("control", count=1)
+-            trace_data.record(mapping="local")
+-            return await operate(rt, actor, msg, sess, [item], action, retry=retry)
++            return await _operate_named_light(rt, actor, msg, sess, literal, retry)
+         if (actor.owner or actor.personal) and (
+             request := light_phrases.addressed_light(raw, s, rt.catalog, previous_light)
+         ):
+--- /dev/null
++++ b/tests/test_v023_light_preface.py
+@@ -0,0 +1,182 @@
++"""One immediate light order, or a fresh direction after an unbound question."""
++
++import pytest
++from test_household import create, grant
++from test_v022_unit_dialog import session
++from test_v023_framed_light import setup
++from test_v023_meaning import ON, selection, server
++
++ASK = "Geh mal hin und mach bitte das Leselicht an."
++ORDER = "Hey Friday, geh mal hin und mach das Leselicht jetzt an!"
++
++
++@pytest.mark.parametrize("domain", ["switch", "light"])
++@pytest.mark.parametrize(
++    ("text", "target"),
++    [
++        (ORDER, "on"),
++        ("Friday, gehe hin und schalte bitte das Leselicht ein.", "on"),
++        ("Geh mal hin und knips das Leselicht für mich an", "on"),
++        ("Geh mal hin und mach das Leselicht für mich bitte aus", "off"),
++        ("Hallo Friday, geh hin und schalte das Leselicht doch mal aus", "off"),
++        ("Friday, geh mal hin und mach das Leselicht mal eben aus", "off"),
++    ],
++)
++async def test_single_imperative(installed, domain, text, target):
++    rt, eid, calls, ask = await setup(installed, domain=domain)
++    request = server(rt, selection(ON))
++    if target == "off":
++        rt.hass.states.async_set(eid, "on", dict(rt.hass.states.get(eid).attributes))
++    reply = await ask(text)
++    assert [row[:2] for row in calls] == [("turn_" + target, eid)], reply
++    assert rt.hass.states.is_state(eid, target)
++    assert ("eingeschaltet" if target == "on" else "ausgeschaltet") in reply
++    await ask("Ja")
++    assert len(calls) == 1 and not request.called and not rt.paid.calls
++    assert not rt.db.jobs and not rt.planner.tasks
++
++
++@pytest.mark.parametrize(
++    "text",
++    [
++        ASK,
++        "Geh mal hin und mach das Leselicht jetzt an",
++        "Okay, geh mal hin und mach das Leselicht jetzt an",
++        "Friday, geh mal hin und mach das Leselicht an?",
++        "Friday, geh mal hin und mach das Leselicht jetzt nicht an",
++        "Hey Friday, geh mal hin und mach das Leselicht nciht an",
++        "Geh mal hin und schalte das Leselicht für mich morgen ein",
++        "Geh mal hin und schalte das Leselicht für mich ein oder aus",
++        "Friday, geh mal hin und mach das Leselicht an und schalte es aus",
++        "Friday, geh mal hin und mach das Leselicht an und das Radio aus",
++        "Friday, geh zur Tür und mach das Leselicht an",
++        "Hey Friday, geh hin und mach das Leselicht und den Flur an",
++        "Wenn du kannst geh mal hin und mach das Leselicht für mich an",
++        "„Hey Friday, geh mal hin und mach das Leselicht jetzt an!“",
++        "Friday, geh mal hin und mach das Leslelicht an",
++        "Geh mal hin und knips alle Lichter für mich an",
++        "Friday, geh mal hin und mach es an",
++        "Geh mal hin und mach das Leselicht für mich au",
++        "Geh mal hin und mach das Leselicht für mich nicht aus",
++    ],
++)
++async def test_no_inferred_order(installed, text):
++    rt, eid, calls, ask = await setup(installed)
++    reply = await ask(text)
++    await ask("Ja")
++    assert not calls and rt.hass.states.is_state(eid, "off"), reply
++    assert not rt.db.jobs and not rt.planner.tasks and not rt.paid.calls
++
++
++@pytest.mark.parametrize(
++    "issue", ["duplicate", "purpose", "group", "block", "read_only", "address", "prefix"]
++)
++async def test_unsafe_target(installed, issue):
++    rt, eid, calls, ask = await setup(
++        installed,
++        duplicate=issue == "duplicate",
++        purpose="decoration" if issue == "purpose" else "lighting",
++    )
++    if issue in {"block", "read_only"}:
++        await grant(rt, installed[2].id, [eid], issue)
++    if issue == "group":
++        rt.hass.states.async_set(
++            eid, "off", dict(rt.hass.states.get(eid).attributes, entity_id=["switch.second"])
++        )
++    if issue in {"address", "prefix"}:
++        create(rt.hass, "light", "second", "Friday" if issue == "address" else "Hin", "Flur")
++        await rt.catalog.rebuild()
++    first = await ask(ORDER)
++    await ask("Ja")
++    assert not calls and rt.hass.states.is_state(eid, "off"), first
++    assert not rt.planner.tasks and not rt.db.jobs
++
++
++@pytest.mark.parametrize(
++    "after", ["Einschalten", "Ausschalten", "Ja", "Abbrechen", "revoke", "duplicate", "purpose", "group"]
++)
++async def test_switch_direction(installed, after):
++    rt, eid, calls, ask = await setup(installed)
++    if after == "Ausschalten":
++        rt.hass.states.async_set(eid, "on", dict(rt.hass.states.get(eid).attributes))
++    reply = await ask(ASK)
++    assert "Leselicht" in reply and "an oder aus" in reply and not calls, reply
++    assert not session(installed, "framed").pending
++    if after == "revoke":
++        await grant(rt, installed[2].id, [eid], "revoke")
++    elif after == "duplicate":
++        create(rt.hass, "switch", "second", "Leselicht", "Flur")
++        await rt.catalog.rebuild()
++    elif after == "purpose":
++        from custom_components.friday_local import admin
++
++        plan = await admin.prepare(rt, installed[2].id, "selected", "control", [eid], purpose="decoration")
++        await admin.apply(rt, installed[2].id, plan["token"])
++    elif after == "group":
++        rt.hass.states.async_set(
++            eid, "off", dict(rt.hass.states.get(eid).attributes, entity_id=["switch.second"])
++        )
++    out = await ask(after if after in {"Einschalten", "Ausschalten", "Ja", "Abbrechen"} else "Einschalten")
++    expected = {"Einschalten": "turn_on", "Ausschalten": "turn_off"}.get(after)
++    assert [row[:2] for row in calls] == ([(expected, eid)] if expected else []), out
++    assert not rt.db.jobs and not rt.planner.tasks and not rt.paid.calls
++
++
++@pytest.mark.parametrize("change", ["purpose", "duplicate", "block", "group", "session", "stable"])
++@pytest.mark.parametrize("line", [ORDER, "Leselicht an, bitte", "Einschalten"])
++async def test_last_check_at_hardware_slot(installed, change, line):
++    """Edit the environment only after parsing, just before the HA service."""
++    from unittest.mock import patch
++
++    from custom_components.friday_local import admin
++
++    rt, eid, calls, ask = await setup(installed)
++    owner = installed[2].id
++    visited = []
++
++    class Gate:
++        async def __aenter__(self):
++            visited.append(True)
++            if change == "purpose":
++                plan = await admin.prepare(rt, owner, "selected", "control", [eid], purpose="decoration")
++                await admin.apply(rt, owner, plan["token"])
++            elif change == "duplicate":
++                create(rt.hass, "light", "second", "Leselicht", "Arbeitszimmer")
++                await rt.catalog.rebuild()
++            elif change == "block":
++                await grant(rt, owner, [eid], "block")
++            elif change == "group":
++                rt.hass.states.async_set(
++                    eid, "off", dict(rt.hass.states.get(eid).attributes, entity_id=["switch.second"])
++                )
++            elif change == "session":
++                session(installed, "framed").invalidated = True
++
++        async def __aexit__(self, *args):
++            pass
++
++    if line == "Einschalten":
++        assert "an oder aus" in await ask(ASK)
++        assert not calls
++    with patch.object(rt, "hardware_slots", Gate()):
++        response = await ask(line)
++    assert visited == [True], response
++    expected = [("turn_on", eid)] if change == "stable" else []
++    assert [row[:2] for row in calls] == expected, response
++    assert rt.hass.states.is_state(eid, "on" if expected else "off")
++    assert not rt.paid.calls and not rt.db.jobs and not rt.planner.tasks
++
++
++@pytest.mark.parametrize(
++    "reply", ["Wie hell ist es?", "Wie viel Kelvin hat es?", "Ist es an?", "Wie viel Prozent hat es noch?"]
++)
++async def test_lighting_switch_has_no_light_level(installed, reply):
++    rt, eid, calls, ask = await setup(installed)
++    request = server(rt, selection(ON))
++    assert "an oder aus" in await ask(ASK)
++    out = await ask(reply)
++    assert "Kelvin" not in out and "%" not in out and not calls, out
++    if reply == "Ist es an?":
++        assert "ausgeschaltet" in out
++    await ask("Ja")
++    assert not calls and not request.called and rt.hass.states.is_state(eid, "off")
+--- a/tools/check_green.py
++++ b/tools/check_green.py
+@@ -86,6 +86,7 @@
+     "tests/test_v023_local_transfer.py",
+     "tests/test_v023_light_address.py",
+     "tests/test_v023_light_reselection.py",
++    "tests/test_v023_light_preface.py",
+ )
+ SEQUENCE = (("base", "friday"), ("friday", "base"), ("base", "friday"))
+ BUDGET = {"idle": 30_000_000, "normal": 60_000_000, "peak": 100_000_000, "rest": 30_000_000}
+@@ -473,7 +474,7 @@
+     ]
+     rc = invoke(env, args, folder / f"{label}.log", 5400)
+     cases = list(ElementTree.parse(xml).iter("testcase"))
+-    require(len(cases) == (2540 if label == "tests" else 1), "Falsche Anzahl an Tests")
++    require(len(cases) == (2608 if label == "tests" else 1), "Falsche Anzahl an Tests")
+     passed = sum(not any(c.find(key) is not None for key in ("error", "skipped", "failure")) for c in cases)
+     return {"tests": len(cases), "ok": passed, "exit": rc, "passed": rc == 0 and len(cases) == passed}
+ 
+--- a/tools/green_app/app.yaml
++++ b/tools/green_app/app.yaml
+@@ -1,7 +1,7 @@
+ name: FRIDAY Local · Green-Labor
+ slug: friday_green
+ description: Einmalige synthetische Messung auf einem eigenen Home Assistant Green
+-version: "0.2.3-28"
++version: "0.2.3-29"
+ arch:
+   - aarch64
+ machine:
+--- a/tools/green_app/komponente.sha256
++++ b/tools/green_app/komponente.sha256
+@@ -1 +1 @@
+-9d2593c776ec12a10476ca6dbab2694e72d2ca50bac42724d83c9fc92365f55a
++a110ba17043d8aa167cfc75610d905e1b583c773263076934b42b128757cfb6f
+--- a/tools/package_green.py
++++ b/tools/package_green.py
+@@ -85,6 +85,7 @@
+     "test_v023_local_transfer.py",
+     "test_v023_light_address.py",
+     "test_v023_light_reselection.py",
++    "test_v023_light_preface.py",
+ )
+ 
+ 
+@@ -134,7 +135,7 @@
+         for name, template in (("Dockerfile", "Dockerfile"), ("config.yaml", "app.yaml")):
+             text = (APP / template).read_text().replace("@HA@", ha)
+             if ha != HA[0] and name == "config.yaml":
+-                text = text.replace("0.2.3-28", "0.2.3-28-ha113")
++                text = text.replace("0.2.3-29", "0.2.3-29-ha113")
+             (tmp / name).write_text(text, encoding="utf-8", newline="\n")
+         meta = tmp / "green-manifest.json"
+         meta.write_text(json.dumps(data, sort_keys=True, indent=2) + "\n", encoding="utf-8", newline="\n")
+@@ -146,7 +147,7 @@
+                 f"{SLUG}/config.yaml": tmp / "config.yaml",
+                 f"{SLUG}/Dockerfile": tmp / "Dockerfile",
+                 f"{SLUG}/DOCS.md": APP / "DOCS.md",
+-                f"{SLUG}/README.md": ROOT / "docs/GREEN-v0.2.3-28.md",
++                f"{SLUG}/README.md": ROOT / "docs/GREEN-v0.2.3-29.md",
+                 f"{SLUG}/LICENSE": ROOT / "LICENSE",
+             }
+         )

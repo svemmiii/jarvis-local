@@ -1,0 +1,29 @@
+name: FRIDAY Local · Green-Labor
+slug: friday_green
+description: Einmalige synthetische Messung auf einem eigenen Home Assistant Green
+version: "0.2.3-29"
+arch:
+  - aarch64
+machine:
+  - green
+startup: once
+boot: manual_only
+init: true
+host_network: false
+homeassistant_api: false
+hassio_api: false
+docker_api: false
+apparmor: true
+map:
+  - type: app_config
+    read_only: false
+options:
+  separates_testgeraet: false
+  profil: vorpruefung
+  haos_version: ""
+  core_version: ""
+schema:
+  separates_testgeraet: bool
+  profil: list(vorpruefung|messreihe|kontrolle|ressourcen|dauerreferenz|dauerlauf)
+  haos_version: str
+  core_version: str

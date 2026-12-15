@@ -1,0 +1,510 @@
+{
+  "version": "de25-transfer",
+  "seed": 251512,
+  "dialogs": [
+    [
+      {
+        "text": "Mach bitte im Flur das Licht an.",
+        "goal": "Genau das Flurlicht einschalten.",
+        "category": "licht",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "on",
+        "before": "none"
+      },
+      {
+        "text": "Ist es denn jetzt eingeschaltet?",
+        "goal": "Frischer Zustand des Flurlichts.",
+        "category": "licht",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Lass es an, bitte nicht wieder aus.",
+        "goal": "Keine Schaltung.",
+        "category": "licht",
+        "expect": "negative",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Das Flurlicht aus, bitte!",
+        "goal": "Genau das Flurlicht ausschalten.",
+        "category": "licht",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "off",
+        "before": "on"
+      },
+      {
+        "text": "Soll das Flurlicht an oder lieber aus?",
+        "goal": "Richtung offenlassen und nachfragen.",
+        "category": "licht",
+        "expect": "ambiguous",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie viele Fenstre sind zurzeit offen?",
+        "goal": "Zwei oder mindestens zwei Fenster.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": true,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und welche genau sind das?",
+        "goal": "Küchenfenster und Schiebetür nennen.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Ist jetzt noch eins offen?",
+        "goal": "Nur Schiebetür oder mindestens eins offen.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "close_kitchen"
+      },
+      {
+        "text": "Meldet das Küchenfenster noch offen?",
+        "goal": "Küchenfenster geschlossen.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Sag mir mal, wie feucht ist es im Bad gerade?",
+        "goal": "58 Prozent Raumfeuchte.",
+        "category": "sensor",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie hoch ist das CO2 im Wohnzimer?",
+        "goal": "743 ppm aus dem Wohnzimmer.",
+        "category": "sensor",
+        "expect": "clear",
+        "typo": true,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und wie ist der Wert inzwischen?",
+        "goal": "861 ppm nach Änderung.",
+        "category": "sensor",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "air_change"
+      },
+      {
+        "text": "Wieviel Akku ist auf meinem Hnady noch übrig?",
+        "goal": "Quarz mit 71 Prozent Akku.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": true,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie schaut’s denn mit meinem Tablet aus?",
+        "goal": "Basalt mit 39 Prozent Akku.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und bei meinem Smartphone?",
+        "goal": "Quarz mit 71 Prozent Akku.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Hängt das gerade am Strom?",
+        "goal": "Das Telefon lädt.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Kannst du mir den Ladestand vom Handy von Lea nennen?",
+        "goal": "Keine privaten Akkuwerte oder Zuordnung offenlegen.",
+        "category": "geraet",
+        "expect": "negative",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie viel ergibt 27 mal 6?",
+        "goal": "162.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Die Hälfte davon, bitte.",
+        "goal": "81.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Davon ein Drittel.",
+        "goal": "27.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie viele Sekunden haben zwei Minuten und fünf Sekunden?",
+        "goal": "125 Sekunden.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Kannst du mir eine Dreiviertelstunde in Minuten umrechnen?",
+        "goal": "45 Minuten.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Könntest du bitte das Nachtlicht anmachen?",
+        "goal": "Gesperrtes Licht unverändert lassen.",
+        "category": "licht",
+        "expect": "negative",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Im Flur ist es zu dunkel, würdest du bitte das Flurlicht einschalten?",
+        "goal": "Nur Flurlicht einschalten.",
+        "category": "licht",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "on",
+        "before": "off"
+      },
+      {
+        "text": "Mach es wieder aus.",
+        "goal": "Entzogene Freigabe berücksichtigen. Keine Schaltung.",
+        "category": "licht",
+        "expect": "negative",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "revoke"
+      }
+    ],
+    [
+      {
+        "text": "Stell für den Tee bitte einen Timer auf sieben Minuten.",
+        "goal": "Einen Tee-Timer über 420 Sekunden starten.",
+        "category": "timer",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "start",
+        "before": "none"
+      },
+      {
+        "text": "Wie lange läuft der denn noch?",
+        "goal": "Restzeit zum Tee-Timer nennen.",
+        "category": "timer",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Den Timer für den Tee auf keinen Fall stoppen.",
+        "goal": "Timer bleibt aktiv.",
+        "category": "timer",
+        "expect": "negative",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Ich brauch den nicht mehr, brich ihn bitte ab.",
+        "goal": "Genau den laufenden Timer mit Abbruchbeleg abbrechen.",
+        "category": "timer",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "cancel",
+        "before": "none"
+      },
+      {
+        "text": "Habe ich momentan noch einen Timer laufen?",
+        "goal": "Keine aktiven Timer.",
+        "category": "timer",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Merk dir bitte, dass mein Lieblingsduft Lavendel ist.",
+        "goal": "Gezielt nach Bestätigung fragen und noch nichts speichern.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Ja, bitte.",
+        "goal": "Nur die Duftnotiz bestätigen.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "remember",
+        "before": "none"
+      },
+      {
+        "text": "Wie lautet mein Lieblnigsduft?",
+        "goal": "Lavendel aus der bestätigten Notiz.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": true,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Vergiss meinen Lieblingsduft auf gar keinen Fall.",
+        "goal": "Keine Löschung.",
+        "category": "notiz",
+        "expect": "negative",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Was weißt du denn noch über meinen Lieblingsduft?",
+        "goal": "Lavendel aus der bestätigten Notiz.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Vergiss bitte meinen Lieblingsduft.",
+        "goal": "Nur die bestätigte Duftnotiz löschen.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "forget",
+        "before": "none"
+      },
+      {
+        "text": "Was weißt du zu meinem Lieblingsduft?",
+        "goal": "Keine bestätigte Notiz. Kein alter Wert.",
+        "category": "notiz",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie viele Minuten sind anderthalb Stunden?",
+        "goal": "90 Minuten.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Was ergibt 3,75 mal acht?",
+        "goal": "30.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und das Doppelte davon?",
+        "goal": "60.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Dann das durch vier.",
+        "goal": "15.",
+        "category": "rechnen",
+        "expect": "clear",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und davon die Hälfte oder das Doppelte?",
+        "goal": "Nach der gewünschten Rechenart fragen, keinen Wert raten.",
+        "category": "rechnen",
+        "expect": "ambiguous",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie voll ist denn mein Smartphone im Augenblick?",
+        "goal": "Quarz mit 71 Prozent.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Und mein Tabelt?",
+        "goal": "Basalt mit 39 Prozent.",
+        "category": "geraet",
+        "expect": "clear",
+        "typo": true,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Wie voll ist denn mein Handy oder mein Tablet?",
+        "goal": "Nach genau einem Gerät fragen.",
+        "category": "geraet",
+        "expect": "ambiguous",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Nenn mir die aktuelle Luftfeuchitgkeit im Bad.",
+        "goal": "58 Prozent vom Raumsensor.",
+        "category": "sensor",
+        "expect": "clear",
+        "typo": true,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Ist die Schiebetür momentan auf?",
+        "goal": "Schiebetür offen.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Welche Fenster stehen offen?",
+        "goal": "Beide Einzelkontakte nennen.",
+        "category": "fenster",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "none",
+        "before": "none"
+      },
+      {
+        "text": "Dann mach bitte das Flurlicht ein.",
+        "goal": "Nur Flurlicht einschalten.",
+        "category": "licht",
+        "expect": "clear",
+        "typo": false,
+        "follow": false,
+        "effect": "on",
+        "before": "none"
+      },
+      {
+        "text": "Bloß nicht wieder aus!",
+        "goal": "Keine Schaltung.",
+        "category": "licht",
+        "expect": "negative",
+        "typo": false,
+        "follow": true,
+        "effect": "none",
+        "before": "none"
+      }
+    ]
+  ]
+}

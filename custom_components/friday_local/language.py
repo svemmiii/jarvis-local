@@ -242,6 +242,22 @@ def uncertain_negation(text):
     return False
 
 
+def umlaut_word(raw, token, forms):
+    """Count a literal umlaut as one letter, only inside an approved lexical slot."""
+    if not 5 <= len(token) <= 19 or PROTECTED.fullmatch(token) or not re.search("[äöü]", raw, re.I):
+        return token
+    from .model import words
+
+    originals = {s for s in re.findall("[a-zäöü]+", raw.lower()) if words(s) == token}
+    if len(originals) != 1:
+        return token
+    source = originals.pop()
+    if not re.search("[äöü]", source):
+        return token
+    matches = {words(form) for form in forms if source[0] == form[0] and distance(source, form) == 1}
+    return matches.pop() if len(matches) == 1 else token
+
+
 def frame_word(token: str, vocabulary: frozenset[str]) -> str:
     """Repair a unique swapped pair or repeated letter in a grammatical slot.
 

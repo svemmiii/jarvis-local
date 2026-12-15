@@ -24,10 +24,12 @@ from .delivery import (
     phone_route,
     room_group,
 )
-from .durations import TIME_CAP, countdown_seconds, seconds
-from .intents import BLOCK, MULTI, STOP, clean, strip_address
-from .language import frame_word
+from .durations import DE, TIME_CAP, countdown_seconds, integer, seconds
+from .intents import BLOCK, MULTI, POLITE_COMMAND, STOP, clean, strip_address
+from .language import distance, frame_word
+from .meaning import Intent, Request
 from .model import Rejected, original_label, words
+from .timer_questions import TimerQuestion
 
 ACTIVE = {"active", "arrival", "paused"}
 OP = {
@@ -206,7 +208,22 @@ def new_timer(raw, s, now, language="de"):
         r"timer (?:fuer|for) (?:(?:mein(?:e[nms]?)?|das|die|den|my|the) )?([\w]+(?: [\w]+){0,5}) (?:fuer|for|auf|von)",
         bare,
     )
-    if for_item and not after:
+    # The purpose can precede the timer noun. Reuse the same fully
+    # parsed duration. A complete imperative and one literal noun are required.
+    purpose_first = re.fullmatch(
+        r"(?:stelle?|starte?|setze?) (?:mir )?fuer (?:die|den|das) ([a-z]{3,30}) "
+        r"(?:bitte )?(?:einen|den) timer (?:auf|fuer)",
+        before,
+    )
+    if purpose_first and not after and language == "de":
+        name = purpose_first[1]
+        if (
+            name in {"timer", "erinnerung", "erinnerungen", "sekunde", "sekunden", "minuten", "stunden"}
+            or MULTI.search(before)
+            or not re.fullmatch(r"[a-zäöüß0-9 ,]+[.!]?", raw.strip(), re.I)
+        ):
+            raise Rejected("duration")
+    elif for_item and not after:
         name = for_item[1]
     elif ordinary:
         name = ordinary["explicit"] or ordinary["name"]
@@ -215,9 +232,19 @@ def new_timer(raw, s, now, language="de"):
                 r"(?:(?:und )?(?:nenne ihn|nenn ihn|nenne den timer)|namens|named|called|and call it) ([\w ]{1,60})",
                 after,
             )
-            if not named:
+            # A trailing purpose is a name, never a second duration or instruction.
+            purpose = re.fullmatch(
+                r"fuer (?:(?:mein(?:e[nms]?)?|das|die|den) )?([a-z]+(?: [a-z]+){0,4})", after
+            )
+            if named:
+                name = named[1]
+            elif purpose and not re.search(
+                r"\b(?:und|oder|um|nach|in|fuer|timer|morgen|heute|sekunden?|minuten?|stunden?|tage?|schalte?|stoppe?|starte?|erinnere?|loesche?|brich|mache?|stelle?|setze?|beende?)\b",
+                purpose[1],
+            ):
+                name = purpose[1]
+            else:
                 raise Rejected("duration")
-            name = named[1]
         elif after:
             raise Rejected("duration")
     elif bare == "" and (ending := re.fullmatch(r"(?:(?P<name>[\w ]{1,60}) )?timer", after)):
@@ -325,7 +352,21 @@ def matching_jobs(jobs, s, op, kind):
         and re.fullmatch(r"brich (?:jetzt|nun) (?:den|meinen) timer ab", s)
     ):
         return list(jobs.items())
-    return [(k, j) for k, j in jobs.items() if words(j["name"]) == selector]
+    # A purpose preposition may also belong to a literal label. Keep
+    # every compatible reading, never choose between conflicting names.
+    names = {selector}
+    if (
+        kind == "timer"
+        and op == "delete"
+        and (
+            purpose := re.fullmatch(
+                r"brich (?:den|meinen) timer fuer ((?:die |den |das )?([a-z]{3,30})) ab", s
+            )
+        )
+    ):
+        if purpose[2] not in {"timer", "alle", "beide", "anderen", "letzten", "ersten", "laufenden"}:
+            names.update(purpose.groups())
+    return [(k, j) for k, j in jobs.items() if words(j["name"]) in names]
 
 
 def choose_job(jobs, s, op, kind):
@@ -362,10 +403,12 @@ def is_job_followup(s):
     )
 
 
-def _remember(session, key):
+def _remember(session, key, job=None):
     if session is not None:
         session.kind = "job"
         session.ids = (key,)
+        if job and job["kind"] == "timer" and job.get("scope") != "satellite":
+            session.remember("reviewed_timer", (session.sequence + 1, key, binding(job)))
 
 
 def choice_key(s, choices):
@@ -475,24 +518,133 @@ END_REQUEST = re.compile(
 )
 
 
-def is_timer_withdrawal(raw, s):
-    """Only the desire is negated. Require an intact, separate imperative."""
-    if not s.startswith(("den ", "ich ")) or not re.fullmatch(
-        r"[a-zäöü ]+, *[a-zäöü ]+[.!]?", raw.strip(), re.I
-    ):
+_WITHDRAWAL_PARTS = re.compile(
+    r"(?P<desire>[a-zäöü ]{1,100}? +(?:nicht|ned|net)(?P<more> +mehr)?)"
+    r"(?P<boundary> *[,.] *| +)(?P<request>[a-zäöü ]{1,100})(?P<end>[?!.]?)",
+    re.I,
+)
+_DESIRE_VERBS = frozenset({"moechte", "will", "brauche", "brauch"})
+
+
+def _withdrawal_command(part, target, *, plan, allow_polite):
+    """Match the full second clause. No correction of target, negation or verb."""
+    tokens = words(part["request"]).split()
+    if tokens.count("jetzt") > 1 or tokens.count("bitte") > 2:
         return False
-    first, last = raw.strip().split(",")
-    if not re.fullmatch(
-        r"(?:brich (?:den timer|ihn) ab|(?:stoppe?|beende|loesche?) (?:den timer|ihn))",
-        " ".join(part for part in words(last).split() if part != "bitte"),
-    ):
+    command = " ".join(w for w in tokens if w not in {"jetzt", "bitte"})
+    polite = POLITE_COMMAND.fullmatch(command)
+    if polite:
+        # A question about capability by itself never authorizes cancellation.
+        # Require a separate, negative statement of need and a direct request.
+        if not allow_polite or not command.startswith(("kannst du ", "koenntest du ", "wuerdest du ")):
+            return False
+        verbs = r"abbrechen|loeschen|stornieren" if plan else r"abbrechen|loeschen|stoppen|beenden"
+        return bool(re.fullmatch(rf"{target} (?:{verbs})", polite[1]))
+    if part["end"] == "?":
         return False
-    match = re.fullmatch(
-        r"(?:den(?: timer)? ([a-z]+) ich|ich ([a-z]+) (?:den timer|ihn)) (?:doch )?nicht(?: mehr)?",
-        words(first),
+    verbs = r"storniere?|loesche?" if plan else r"stoppe?|beende|loesche?"
+    return bool(re.fullmatch(rf"(?:brich {target} ab|(?:{verbs}) {target})", command))
+
+
+def withdrawal_request(raw, s, *, plan=False) -> str:
+    """Parse both clauses from the original transcript, including unpunctuated STT.
+
+    'mehr' establishes the end of the negated wish. Without it only the
+    legacy comma-delimited timer imperative is admissible. A correction can
+    affect the desire verb, never a target, a polarity or the requested action.
+    """
+    if not s.startswith(("den ", "ich ", "die ", "brauch")) or len(raw) > 220:
+        return ""
+    part = _WITHDRAWAL_PARTS.fullmatch(raw.strip())
+    if not part:
+        return ""
+    more = bool(part["more"])
+    if not more and (plan or part["boundary"].strip() != ","):
+        return ""
+    desire = words(part["desire"])
+    # Without a grammatical target keep the original narrow syntax. The
+    # planner must additionally exclude any competing timer or reminder.
+    if plan and re.fullmatch(r"brauch(?:e)? (?:ich )?(?:doch )?nicht mehr", desire):
+        command = " ".join(w for w in words(part["request"]).split() if w != "bitte")
+        if (
+            part["end"] != "?"
+            and part["boundary"].strip() == ","
+            and command in {"loesch", "loesche", "stornier", "storniere"}
+        ):
+            return "elliptical"
+        return ""
+    targets = (
+        (
+            (r"den(?: (?:plan|schaltauftrag|zeitauftrag))?", "ihn"),
+            (r"die(?: (?:geplante )?schaltung)?", "sie"),
+        )
+        if plan
+        else ((r"den(?: timer)?", "ihn"),)
     )
-    forms = frozenset({"moechte", "will", "brauche", "brauch"})
-    return bool(match and frame_word(match[1] or match[2], forms) in forms)
+    for noun, pronoun in targets:
+        target = rf"(?:{noun}|{pronoun})"
+        match = re.fullmatch(
+            rf"(?:{noun} ([a-z]+) ich|ich ([a-z]+) {target}) (?:doch )?(?:nicht|ned|net)(?: mehr)?",
+            desire,
+        )
+        if not match:
+            continue
+        verb = match[1] or match[2]
+        if frame_word(verb, _DESIRE_VERBS) not in _DESIRE_VERBS:
+            return ""
+        # A generic "Auftrag" is a back-reference only when the first
+        # clause explicitly identified the scheduled order.
+        if plan and re.search(r"\b(?:schalt|zeit)auftrag\b", desire):
+            target = rf"(?:{target}|den auftrag)"
+        if _withdrawal_command(part, target, plan=plan, allow_polite=more and verb in _DESIRE_VERBS):
+            return "bound"
+    return ""
+
+
+def timer_transition(raw, text):
+    """Only pause/resume have a polite interrogative form. Never infer cancellation."""
+    if "ihn" not in text or not re.fullmatch(r"[a-zäöüß ]+[.?!]?", raw.strip(), re.I):
+        return None
+    if not text.startswith(("can ", "could ", "would ")) and (polite := POLITE_COMMAND.fullmatch(text)):
+        action = re.fullmatch(
+            r"ihn (?:jetzt )?(?:(?:kurz )?(pausieren|anhalten)|(?:wieder )?(fortsetzen|weiterlaufen lassen))",
+            polite[1],
+        )
+        if not action:
+            return None
+        operation = "pause" if action[1] else "resume"
+    elif "?" not in raw and re.fullmatch(r"setze? ihn (?:wieder )?fort", text):
+        operation = "resume"
+    else:
+        return None
+    return Request(Intent.TIMER, operation, scope="self", reference_type="previous")
+
+
+KEEP_NAMED_TIMER = re.compile(
+    r"den timer fuer (?:die|den|das) ([a-z]{3,30}) (?:doch )?(?:nicht|auf (?:gar )?keinen fall) "
+    r"(?:stoppen|abbrechen|loeschen|beenden)"
+)
+KEEP_TIMER = re.compile(
+    r"(?:brich (?:den|meinen|diesen) timer (?:doch )?(?:nicht|auf (?:gar )?keinen fall) ab|"
+    r"(?:loesche?|beende?|stoppe?) (?:den|meinen|diesen) timer (?:doch )?(?:nicht|auf (?:gar )?keinen fall)|"
+    r"(?:(?:nee|nein|ne) )?(?:den|meinen|diesen) (?:laufenden |aktiven )?timer (?:doch )?"
+    r"(?:nicht|auf (?:gar )?keinen fall) (?:stoppen|abbrechen|loeschen|beenden))"
+)
+CHECK_TIMERS = re.compile(
+    r"(?:(?:ist (?:gerade |aktuell |noch )?kein timer (?:mehr )?aktiv|"
+    r"laeuft (?:gerade |aktuell )?kein timer(?: mehr)?)(?: oder wie)?|"
+    r"laeuft (?:gerade |aktuell |momentan )?(?:noch )?ein timer|"
+    r"habe? ich (?:gerade |aktuell |momentan )?(?:noch )?einen timer (?:laufen|aktiv))"
+)
+ALL_TIMERS = re.compile(
+    r"(?:brich (?:alle|saemtliche) (?:meine )?timer ab|(?:stoppe?|beende?|loesche?) (?:alle|saemtliche) (?:meine )?timer|(?:alle|saemtliche) (?:meine )?timer (?:abbrechen|beenden|stoppen|loeschen))"
+)
+RUNNING_TIMERS = re.compile(r"(bri[a-z]{2,3}) (?:alle|saemtliche) (?:meine )?timer ab die (?:noch )?laufen")
+BATCH_REPLY = re.compile(r"(?:(?:brich )?(alle|beide)(?: timer)?(?: ab)?)")
+TIMER_POSITION = re.compile(r"(?:(?:den|der) )?timer (?:nummer |nr\.? )?([1-9])", re.I)
+UNCLEAR_CHANGE = re.compile(
+    r"mache? (?:ihn|den timer) ([a-z]{3,15}) (sekunden?|minuten?|stunden?) (laenger|kuerzer)"
+)
 
 
 def job_slot(session, matches, op, kind, delta=None, *, end=False, expires=None):
@@ -513,6 +665,13 @@ def job_slot(session, matches, op, kind, delta=None, *, end=False, expires=None)
 def ask_job(msg, session, slot, jobs):
     session.pending = slot
     trace_data.record(slot_reason="need_cancellation" if slot["type"] == "timer_end" else "need_job")
+    if slot["type"] == "job_duration":
+        return msg.reply(
+            "timer_more" if slot["op"] == "extend" else "timer_less",
+            name=slot["choices"][0][1],
+            unit=slot["unit"].capitalize(),
+            ask=True,
+        )
     if slot["type"] == "timer_end":
         return msg.reply(
             "timer_end_clarify" if slot.get("conflict") else "short_timer",
@@ -530,7 +689,11 @@ def ask_job(msg, session, slot, jobs):
         else:
             when = due_text(row["due"], msg.lang)
         labels.append(f"{n}. {name} ({when}{area})")
-    return msg.reply("job_choices", names=", ".join(labels), ask=True)
+    return msg.reply(
+        "timer_cancel_choices" if slot.get("confirm_cancel") else "job_choices",
+        names=", ".join(labels),
+        ask=True,
+    )
 
 
 class Scheduler:
@@ -647,7 +810,7 @@ class Scheduler:
         """A fragment can only operate on jobs from this particular question."""
         if session.expired == "timer_end" and END_REQUEST.fullmatch(s):
             return msg.reply("no_pending")
-        if pending.get("type") not in {"job_choice", "timer_end"}:
+        if pending.get("type") not in {"job_choice", "timer_end", "job_duration"}:
             return None
         trace_data.record(slot_reason="topic_change")
         if s in STOP or re.fullmatch(
@@ -657,6 +820,45 @@ class Scheduler:
             return msg.reply("cancelled")
         if BLOCK.search(s) or MULTI.search(s) or "?" in raw and pending["op"] != "status":
             return None
+        if pending["type"] == "job_duration":
+            text = equipment.choice_body(raw).rstrip("!. ")
+            if re.fullmatch(r"(?:[a-zäöüß]+|[0-9]+) " + re.escape(pending["unit"]), text, re.I):
+                delta, before, after, _ = duration_parts(text, msg.lang)
+                if before or after:
+                    raise Rejected("duration")
+                return await self.resolve_choice(actor, msg, raw, s, session, {**pending, "delta": delta})
+            if s in {"ja", "ok", "okay", "yes"} or equipment.fragment(s) and "timer" not in s.split():
+                return await self.resolve_choice(actor, msg, raw, s, session, pending, retry=True)
+            return None
+        if pending["type"] == "job_choice" and pending["kind"] == "timer":
+            if number := TIMER_POSITION.fullmatch(equipment.choice_body(raw).rstrip("!. ")):
+                # Preserve conflicts with a timer literally named "Timer 2" or "2".
+                index = number[1]
+                conflict = any(
+                    words(name) in equipment.choice_labels(s) and n != int(index)
+                    for n, (_, name) in enumerate(pending["choices"], 1)
+                )
+                return await self.resolve_choice(
+                    actor,
+                    msg,
+                    raw,
+                    index,
+                    session,
+                    pending,
+                    retry=conflict or not self.is_choice(index, pending),
+                )
+            if batch := BATCH_REPLY.fullmatch(s):
+                cancel = s.startswith("brich ") and s.endswith(" ab")
+                if not (cancel or s in {"beide", "alle", "beide timer", "alle timer"}):
+                    raise Rejected("unsupported")
+                if (
+                    cancel
+                    and pending["op"] != "delete"
+                    or batch[1] == "beide"
+                    and len(pending["choices"]) != 2
+                ):
+                    return await self.resolve_choice(actor, msg, raw, s, session, pending, retry=True)
+                return await self.resolve_choice(actor, msg, raw, s, session, pending, batch=True)
         end = pending["type"] == "timer_end"
         retry = s in {"ja", "yes", "ok", "okay"}
         if not retry and not (end and END_REQUEST.fullmatch(s)):
@@ -682,6 +884,40 @@ class Scheduler:
             raise Rejected("no_job")
         return job
 
+    async def transition(self, actor, msg, session, key, request, *, keep_name=None):
+        """Revalidate a reference after waiting. A veto can never mint a fresh reference."""
+        rt = self.rt
+        async with rt.db.lock:
+            await check_actor(rt, actor)
+            rt.check_request()
+            scope = authorized_scope(rt, actor, "timer")
+            job = self._visible_jobs({key: rt.db.jobs.get(key)}, actor, scope, "timer").get(key)
+            if not job or session.invalidated or job["status"] not in {"active", "paused"}:
+                raise Rejected("no_job")
+            current = (session.sequence, key, binding(job))
+            rt.note("job")
+            if request is None:
+                if keep_name is not None and (
+                    words(job["name"]) != keep_name or self._sole_timer(actor, scope, key) is not job
+                ):
+                    return msg.reply("timer_keep")
+                # Carry only a prior inspection across the explicit veto. No
+                # extension of the deadline or promotion of a creation token.
+                if session.recall("reviewed_timer", 30) == current:
+                    stamp, _ = session.refs["reviewed_timer"]
+                    session.refs["reviewed_timer"] = (stamp, (session.sequence + 1, key, current[2]))
+                session.kind, session.ids = "job", (key,)
+                return msg.reply("timer_keep")
+            if request.intent != Intent.TIMER or request.operation not in {"pause", "resume"}:
+                raise Rejected("unsupported")
+            for slot in ("reviewed_timer", "new_timer"):
+                if session.recall(slot, 30) == current:
+                    expiry = session.refs[slot][0] + min(30, session.ttl)
+                    return await self._operation(
+                        key, job, request.operation, None, msg, session, actor=actor, expires=expiry
+                    )
+            raise Rejected("name_job")
+
     async def withdrawal_end(self, actor, msg, session, key):
         rt = self.rt
         async with rt.db.lock:
@@ -692,26 +928,36 @@ class Scheduler:
             # A direct retraction is bound to the preceding creation in this
             # session only. Check the version and expiry *after* taking the lock.
             recent = session.recall("new_timer", 30)
-            if (
-                recent == (session.sequence, key, binding(job))
-                and job["name"] == "Timer"
-                and job["status"] == "active"
-                and not session.invalidated
+            current = (session.sequence, key, binding(job))
+            reviewed = session.recall("reviewed_timer", 30)
+            if not session.invalidated and (
+                (recent == current and job["name"] == "Timer" and job["status"] == "active")
+                or (reviewed == current and job["status"] in {"active", "paused"})
             ):
+                slot = "reviewed_timer" if reviewed == current else "new_timer"
+                issued = session.refs[slot][0]
+                if session.last_request < issued:
+                    raise Rejected("no_pending")
+                expires = issued + min(30, session.ttl)
                 session.refs.pop("new_timer", None)
-                return await self._operation(key, job, "delete", None, msg, session)
+                session.refs.pop("reviewed_timer", None)
+                return await self._operation(
+                    key, job, "delete", None, msg, session, actor=actor, expires=expires, withdrawal=current
+                )
             slot = job_slot(session, [(key, job)], "delete", "timer", end=True)
             slot["conflict"] = True
             return ask_job(msg, session, slot, rt.db.jobs)
 
-    async def resolve_choice(self, actor, msg, raw, s, session, pending, *, retry=False):
+    async def resolve_choice(self, actor, msg, raw, s, session, pending, *, retry=False, batch=False):
         if BLOCK.search(s) or MULTI.search(s) or "?" in raw and pending["op"] != "status":
             raise Rejected("unsupported")
-        if pending["type"] == "timer_end":
+        if pending["type"] == "job_duration":
+            key = pending["choices"][0][0]
+        elif pending["type"] == "timer_end":
             key = pending["choices"][0][0] if END_REQUEST.fullmatch(s) else None
         else:
             key = choice_key(s, pending["choices"])
-        if not key and not retry:
+        if not key and not retry and not batch:
             raise Rejected("no_job")
         if not retry and pending["op"] != "status" and not equipment.plain_choice(raw):
             raise Rejected("unsupported")
@@ -742,6 +988,12 @@ class Scheduler:
                 return ask_job(msg, session, pending, visible)
             trace_data.record(slot_reason="answered", selection="resumed")
             session.pending = {}
+            if batch:
+                if any(words(j["name"]) in {"beide", "alle", s} for j in visible.values()):
+                    raise Rejected("name_job")
+                return await self._batch(
+                    actor, scope, visible, pending["op"], msg, expires=pending["expires"]
+                )
             return await self._operation(
                 key,
                 visible[key],
@@ -749,6 +1001,7 @@ class Scheduler:
                 pending.get("delta"),
                 msg,
                 session,
+                actor=actor,
                 expires=pending["expires"],
             )
 
@@ -778,13 +1031,64 @@ class Scheduler:
             and (j["owner"] == actor.key or group and group == j.get("room_group"))
         }
 
-    async def _operation(self, key, j, op, delta, msg, session, *, expires=None):
+    async def _batch(self, actor, scope, rows, op, msg, *, expires=None):
+        """One locked jobs snapshot, one receipt set. Never expand a displayed list."""
+        rt = self.rt
+        if not rows or len(rows) > MAX_JOBS["timer"] or op not in {"delete", "pause", "resume"}:
+            raise Rejected("name_job")
+        if scope not in {"owner", "personal"}:
+            raise Rejected("job_revoked")
+        request = Request(
+            Intent.TIMER, "cancel" if op == "delete" else op, target_refs=tuple(rows), scope=scope
+        )
+
+        def guard():
+            rt.check_request()
+            if expires is not None and monotonic() >= expires:
+                raise Rejected("no_pending")
+            if authorized_scope(rt, actor, "timer") != scope:
+                raise Rejected("job_revoked")
+            for key in request.target_refs:
+                j = rows[key]
+                if (
+                    rt.db.jobs.get(key) != j
+                    or j["owner"] != actor.key
+                    or j["kind"] != "timer"
+                    or j.get("scope", "owner") != scope
+                    or j["status"] not in {"paused", "active"}
+                    or self.remaining(key, j) <= 0
+                ):
+                    raise Rejected("no_job")
+
+        guard()
+        jobs = dict(rt.db.jobs)
+        for key, j in rows.items():
+            if request.operation == "cancel":
+                del jobs[key]
+            elif request.operation == "pause" and j["status"] == "active":
+                jobs[key] = dict(j, status="paused", due=None, left=self.remaining(key, j))
+            elif request.operation == "resume" and j["status"] == "paused":
+                jobs[key] = dict(j, status="active", due=time() + j["left"], left=0)
+            else:
+                raise Rejected("job_state")
+        await rt.db.commit(jobs=jobs, guard=guard)
+        trace_data.record(persisted=True, operation=op + "_timer", target_count=len(rows))
+        self.arm()
+        rt.changed("personal")
+        if op == "delete":
+            async with rt.journal.lock:
+                await rt.journal.save(receipts=rt.journal.receipt_batch(rows, "cancelled"))
+        return msg.reply("timers_" + op, count=len(rows))
+
+    async def _operation(self, key, j, op, delta, msg, session, *, actor, expires=None, withdrawal=None):
         rt = self.rt
         if j["kind"] == "reminder" and op not in {"status", "delete"}:
             raise Rejected("job_state")
         remain = self.remaining(key, j)
+        if j["status"] == "active" and remain <= 0:
+            raise Rejected("no_job")
         if op == "status":
-            _remember(session, key)
+            _remember(session, key, j)
             if j["status"] == "arrival":
                 return msg.read_reply("job_list", count=1, names=msg.say("job_arrival"))
             return timer_summary(msg, j, remain, False)
@@ -807,13 +1111,28 @@ class Scheduler:
             jobs[key] = dict(j, left=n) if j["status"] == "paused" else dict(j, due=time() + n)
         else:
             raise Rejected("job_state")
-        rt.check_request()
-        if expires is not None and monotonic() >= expires:
-            raise Rejected("no_pending")
-        await rt.db.commit(jobs=jobs)
+
+        def guard():
+            rt.check_request()
+            if expires is not None and monotonic() >= expires:
+                raise Rejected("no_pending")
+            scope = authorized_scope(rt, actor, j["kind"])
+            if self._visible_jobs({key: rt.db.jobs.get(key)}, actor, scope, j["kind"]).get(key) != j:
+                raise Rejected("job_revoked")
+            # The encoder yields before the durable write. A prior reference
+            # cannot outlive invalidation or a changed timer during that gap.
+            if withdrawal is not None and (
+                session.invalidated or (session.sequence, key, binding(j)) != withdrawal
+            ):
+                raise Rejected("targets_changed")
+            if j["status"] == "active" and self.remaining(key, j) <= 0:
+                raise Rejected("no_job")
+
+        guard()
+        await rt.db.commit(jobs=jobs, guard=guard)
         trace_data.record(persisted=True, operation=op + "_" + j["kind"])
         if op != "delete":
-            _remember(session, key)
+            _remember(session, key, jobs[key])
         self.arm()
         if op != "delete":
             return timer_summary(msg, jobs[key], self.remaining(key, jobs[key]), True)
@@ -821,6 +1140,123 @@ class Scheduler:
             async with rt.journal.lock:
                 await rt.journal.save(receipts=rt.journal.receipts(key, j, "cancelled"))
         return msg.reply("timer_cancelled", name=j["name"])
+
+    async def running_timers(self, actor, msg, session, request, text):
+        """Count live timers or resolve one explicit state-qualified cancellation."""
+        rt = self.rt
+        if (
+            request.intent != Intent.TIMER
+            or request.metric != "active"
+            or request.scope != "self"
+            or request.operation not in {"list", "cancel"}
+            or actor.shared
+            or not (actor.owner or actor.personal)
+        ):
+            raise Rejected("job_revoked")
+
+        def visible():
+            scope = authorized_scope(rt, actor, "timer")
+            if scope not in {"owner", "personal"}:
+                raise Rejected("job_revoked")
+            return self._visible_jobs(rt.db.jobs, actor, scope, "timer")
+
+        def current(own):
+            return [(k, j) for k, j in own.items() if j["status"] == "active" and self.remaining(k, j) > 0]
+
+        cancel = request.operation == "cancel"
+        revision = rt.rights_revision
+        # A timer can end, change or be replaced while waiting for the lock.
+        snapshot = [(k, binding(j)) for k, j in current(visible())] if cancel else []
+        async with rt.db.lock:
+            await check_actor(rt, actor)
+            rt.check_request()
+            own = visible()
+            matches = current(own)
+            if not cancel:
+                if not matches:
+                    return msg.read_reply("running_none")
+                if len(matches) == 1:
+                    return msg.read_reply("running_one")
+                return msg.read_reply("running_many", count=len(matches))
+            if (
+                session.invalidated
+                or revision != rt.rights_revision
+                or snapshot != [(k, binding(j)) for k, j in matches]
+            ):
+                raise Rejected("targets_changed")
+            if not matches:
+                raise Rejected("no_job")
+            # A paused timer can literally be called "Jetzt" or "Laufenden".
+            # Never reinterpret such a name as permission to delete another one.
+            if (
+                any(
+                    j["status"] in ACTIVE
+                    and (label := words(j["name"])) != "timer"
+                    and label
+                    and f" {label} " in f" {text} "
+                    for j in own.values()
+                )
+                or len(matches) > 8
+            ):
+                raise Rejected("name_job")
+            if len(matches) > 1:
+                return ask_job(msg, session, job_slot(session, matches, "delete", "timer"), own)
+            key, job = matches[0]
+            return await self._operation(
+                key,
+                job,
+                "delete",
+                None,
+                msg,
+                session,
+                actor=actor,
+                withdrawal=(session.sequence, key, snapshot[0][1]),
+            )
+
+    async def timer_status(self, actor, msg, session, question: TimerQuestion):
+        """Read only live personal timers under the jobs lock, with no creation fallback."""
+        rt = self.rt
+        async with rt.db.lock:
+            await check_actor(rt, actor)
+            rt.check_request()
+            scope = authorized_scope(rt, actor, "timer")
+            if scope not in {"owner", "personal"}:
+                raise Rejected("job_revoked")
+            own = self._visible_jobs(rt.db.jobs, actor, scope, "timer")
+            live = {
+                k: j
+                for k, j in own.items()
+                if j["status"] in {"active", "paused"} and self.remaining(k, j) > 0
+            }
+            if question.names:
+                matches = [(k, j) for k, j in live.items() if words(j["name"]) in question.names]
+            else:
+                # The reference can expire while waiting. Never replace a lost or
+                # completed job with the next timer in the house.
+                prior = session.recall("job")
+                if not prior or len(prior[0]) != 1 or prior[0][0] not in live:
+                    session.refs.pop("job", None)
+                    return msg.read_reply("timer_reference_missing")
+                key = prior[0][0]
+                matches = [(key, live[key])]
+                if question.last and len(live) > 1:
+                    # "Letzter" might mean last created or last discussed.
+                    # Rows without a reliable order also require a choice.
+                    latest = live[key].get("created", 0)
+                    if not latest or any(
+                        not j.get("created") or j["created"] >= latest for k, j in live.items() if k != key
+                    ):
+                        matches = list(live.items())
+            if not matches:
+                session.refs.pop("job", None)
+                raise Rejected("no_job")
+            if len(matches) > 8:
+                session.refs.pop("job", None)
+                raise Rejected("name_job")
+            if len(matches) > 1:
+                return ask_job(msg, session, job_slot(session, matches, "status", "timer"), live)
+            key, job = matches[0]
+            return await self._operation(key, job, "status", None, msg, session, actor=actor)
 
     async def handle_request(self, actor, msg, raw, s, *, session=None, reference=None):
         rt = self.rt
@@ -840,6 +1276,32 @@ class Scheduler:
             s,
         ):
             s = "setze den timer fort"
+        elif (
+            reference
+            and session is not None
+            and (unclear := UNCLEAR_CHANGE.fullmatch(s))
+            and re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I)
+            and integer(unclear[1]) is None
+            and any(distance(unclear[1], number) == 1 for number in DE[1:])
+        ):
+            # Never silently change a numeral. Keep the direction, the unit and the
+            # bound version. Ask for the complete amount, not a yes/no answer.
+            async with rt.db.lock:
+                await check_actor(rt, actor)
+                rt.check_request()
+                scope = authorized_scope(rt, actor, "timer")
+                job = self._visible_jobs(rt.db.jobs, actor, scope, "timer").get(reference)
+                if (
+                    not job
+                    or job["status"] not in {"paused", "active"}
+                    or self.remaining(reference, job) <= 0
+                ):
+                    raise Rejected("no_job")
+                slot = job_slot(
+                    session, [(reference, job)], "extend" if unclear[3] == "laenger" else "shorten", "timer"
+                )
+                slot.update(type="job_duration", unit=unclear[2])
+                return ask_job(msg, session, slot, rt.db.jobs)
         elif re.fullmatch(
             r"(?:mache? (?:ihn|den timer) .+ (?:laenger|kuerzer)|make it .+ (?:longer|shorter))", s
         ):
@@ -879,6 +1341,36 @@ class Scheduler:
             own = self._visible_jobs(rt.db.jobs, actor, scope, kind)
             open_jobs = {k: j for k, j in own.items() if j["status"] in ACTIVE}
             if reference and reference not in open_jobs:
+                raise Rejected("no_job")
+            if kind == "timer" and not reference and (running := RUNNING_TIMERS.fullmatch(s)):
+                if not re.fullmatch(r"[a-zäöüß ]+,? *[a-zäöüß ]+[.!]?", raw.strip(), re.I):
+                    raise Rejected("unsupported")
+                current = {
+                    k: j
+                    for k, j in open_jobs.items()
+                    if j["status"] == "active" and self.remaining(k, j) > 0
+                }
+                if not current:
+                    raise Rejected("no_job")
+                if running[1] == "brich":
+                    return await self._batch(actor, scope, current, "delete", msg)
+                if session is None or len(current) > 8 or distance(running[1], "brich") != 1:
+                    raise Rejected("unsupported")
+                slot = job_slot(session, list(current.items()), "delete", "timer")
+                slot["confirm_cancel"] = True
+                return ask_job(msg, session, slot, current)
+            if kind == "timer" and not reference and ALL_TIMERS.fullmatch(s):
+                if not re.fullmatch(r"[a-zäöüß ]+[.!]?", raw.strip(), re.I):
+                    raise Rejected("unsupported")
+                if not open_jobs:
+                    return msg.read_reply("timers_empty")
+                if any(
+                    words(j["name"]) in {"alle", "saemtliche", "alle timer", "saemtliche timer"}
+                    for j in open_jobs.values()
+                ):
+                    raise Rejected("name_job")
+                return await self._batch(actor, scope, open_jobs, "delete", msg)
+            if reference and reference not in open_jobs:
                 if (
                     kind == "timer"
                     and reference in own
@@ -894,6 +1386,8 @@ class Scheduler:
                 s,
             ):
                 receipts = "quittungen" in s or "receipts" in s
+                if kind == "timer" and not receipts:
+                    open_jobs = {k: j for k, j in open_jobs.items() if self.remaining(k, j) > 0}
                 rows = [j for j in own.values() if "ended" in j] if receipts else list(open_jobs.values())
                 text = ", ".join(j["name"] + " (" + msg.say("job_" + j["status"]) + ")" for j in rows[-12:])
                 if not rows:
@@ -906,6 +1400,7 @@ class Scheduler:
                     )
                 if len(rows) == 1:
                     if kind == "timer" and not receipts:
+                        _remember(session, next(iter(open_jobs)), rows[0])
                         return timer_summary(
                             msg, rows[0], self.remaining(next(iter(open_jobs)), rows[0]), False
                         )
@@ -963,7 +1458,7 @@ class Scheduler:
                     slot = job_slot(session, matches, op, kind, delta)
                     return ask_job(msg, session, slot, open_jobs)
                 key, j = matches[0]
-                return await self._operation(key, j, op, delta, msg, session)
+                return await self._operation(key, j, op, delta, msg, session, actor=actor)
             if reference:
                 raise Rejected("unsupported")
             if len(open_jobs) >= MAX_JOBS[kind] or len(rt.db.jobs) >= 1300:
@@ -1034,7 +1529,7 @@ class Scheduler:
         rt.check_request()
         if guard:
             guard()
-        if session is not None and kind == "timer" and name == "Timer" and scope != "satellite":
+        if session is not None and kind == "timer" and scope != "satellite":
             # Reserve bounded context before persisting. A failed commit leaves
             # no matching key and cannot authorise cancellation of another job.
             session.remember("new_timer", (session.sequence + 1, key, binding(job)))
@@ -1168,6 +1663,37 @@ def timer_variant(raw, s, has_reference, known):
     return None
 
 
+# A status question can only bind a timer. No open name, number, recipient,
+# duration or arbitrary trailing words are accepted by this projection.
+TIMER_SUBJECT = r"(?:er|der|es|(?:der |mein |dieser )?timer)"
+TIME_LEFT = re.compile(
+    rf"(?:wie (?:lang(?:e)?|viel zeit) (?:laeuft|geht|dauert|braucht|hat) {TIMER_SUBJECT} noch(?: uebrig)?"
+    r"|wie (?:lang(?:e)?|viel zeit) ist (?:da |davon )?noch uebrig"
+    r"|wie viel zeit (?:bleibt|verbleibt)(?: mir| uns)? noch(?: uebrig)?"
+    r"|wie viel zeit (?:habe? ich|haben wir) noch(?: uebrig)?"
+    r"|(?:was|wie) ist die restzeit"
+    r"|wie viel (?:zeit )?ist (?:da )?noch auf der uhr"
+    rf"|wann (?:klingelt {TIMER_SUBJECT}|ist {TIMER_SUBJECT} (?:soweit|fertig)|laeuft {TIMER_SUBJECT} ab)"
+    r"|(?:sag|nenn|zeig)e?(?: mir)?(?: mal)? (?:die )?restzeit (?:vom|von dem|des) timers?)"
+)
+
+
+def remaining_question(raw, text, bound, known):
+    """Keep the original prompt intact. Only discard particles in a closed read."""
+    if not text.startswith(("und ", "wie", "was ", "wann ", "sag", "zeig", "nenn")) or not re.fullmatch(
+        r"[a-zäöüß ,’']+[?!.]?", raw.strip(), re.I
+    ):
+        return False
+    from .spoken import preserved
+
+    phrase = text.removeprefix("und ").replace("wieviel ", "wie viel ", 1)
+    phrase = phrase.replace("dauert s ", "dauert es ", 1)
+    phrase = " ".join(w for w in phrase.split() if w not in {"eigentlich", "denn", "jetzt", "gerade"})
+    if not TIME_LEFT.fullmatch(phrase) or not preserved(text, phrase, known):
+        return False
+    return bound or "timer" in phrase.split() or phrase.endswith(" timers")
+
+
 def conversational_job(raw, s, has_reference, known=()):
     """Recognize a bounded timer operation without dropping a name or changing a duration."""
     if (
@@ -1176,8 +1702,22 @@ def conversational_job(raw, s, has_reference, known=()):
         or re.search(r"\b(?:oder|or|dann|danach|aber|then|but|sollte|vielleicht|spaeter)\b", s)
     ):
         return None
+    if (
+        has_reference
+        and re.fullmatch(
+            r"mache? ihn (?:[a-z]+|[0-9]+) (?:sekunden?|minuten?|stunden?) (?:laenger|kuerzer)", s
+        )
+        and re.fullmatch(r"[a-zäöüß0-9 ]+[.!]?", raw.strip(), re.I)
+    ):
+        return s, raw, True
+    if re.fullmatch(
+        r"(?:den|meinen) timer (?:loesche?|beende?|stoppe?) (?:ihn|den)(?: wieder)?", s
+    ) and re.fullmatch(r"[a-zäöüß ]+, *[a-zäöüß ]+[.!]?", raw.strip(), re.I):
+        return "beende timer", raw, False
     if "countdown" in s.split():
         return timer_variant(raw, s, has_reference, known)
+    if remaining_question(raw, s, has_reference, known):
+        return "restzeit timer", raw, has_reference
     if not (
         re.search(
             r"\bt(?:imer|iemr|im\w{1,4}|m\w{2,4}|i? ?mer|i ?me?r| ?imer)\b|\berin\w*|\b(?:er|der|ihn) (?:jetzt )?noch\b",
@@ -1187,8 +1727,6 @@ def conversational_job(raw, s, has_reference, known=()):
         or (s.startswith("in ") and s.endswith(" erinnern"))
     ):
         return None
-    from .language import distance
-
     # Spacing and transpositions in the timer noun are accepted only in the
     # job grammar. They are never substituted inside reminder messages.
     timer = re.search(r"(?<!\w)(t ?imer|ti ?mer|tim ?er|time ?r|t[a-z]{4,5})(?!\w)", raw, re.I)
@@ -1265,7 +1803,7 @@ def conversational_job(raw, s, has_reference, known=()):
         if re.search(r"\b(?:stelle|setze|starte|mach|erstelle|ich|timer)\b", s):
             return clean(raw), raw, False
     if has_reference and re.fullmatch(
-        r"(?:wie lang(?:e)? (?:laeuft|geht|braucht) (?:er|der|es) (?:jetzt )?noch|wie ?viel zeit bleibt (?:mir|uns)(?: noch)?|wie ?viel zeit bleibt noch|wie lang(?:e)? habe ich noch|what time is (?:left|remaining)|how much time do (?:i|we) have left)",
+        r"(?:wie lang(?:e)? (?:laeuft|geht|braucht) (?:er|der|es) (?:jetzt )?noch|wie ?viel zeit bleibt (?:mir|uns)(?: noch)?|wie ?viel zeit bleibt noch|(?:wie lang(?:e)?|wie ?viel zeit) (?:habe? ich|haben wir) noch|what time is (?:left|remaining)|how much time do (?:i|we) have left)",
         s,
     ):
         return "restzeit timer", raw, True

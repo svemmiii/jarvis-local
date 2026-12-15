@@ -5,7 +5,7 @@ from homeassistant.components.sensor import DEVICE_CLASS_UNITS
 
 DOMAIN = "friday_local"
 PANEL = "friday-local"
-VERSION = "0.2.2"
+VERSION = "0.2.3"
 MAX_INDEX = 10_000
 MAX_GROUP = 24
 MAX_SESSIONS = 32
@@ -43,6 +43,7 @@ DEFAULTS = {
     "analysis_scopes": [],
     "power_wait_seconds": 20,
     "wide_read": False,
+    "household_read": False,
     "auto_model": True,
     "history_days": 7,
     "memory_read": True,
